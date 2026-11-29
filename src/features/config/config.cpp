@@ -198,7 +198,6 @@ namespace config
 		settings::lighting::ambient::enabled = false;
 		settings::exploits::antiafk::enabled = false;
 		settings::exploits::freezeplayer::enabled = false;
-		settings::cilent::fpscaps::enabled = false;
 		settings::troll::animchanger = false;
 		settings::npc::esp_enabled = false;
 		settings::npc::esp_box = false;
@@ -212,15 +211,7 @@ namespace config
 		settings::skinchanger::auto_reapply = false;
 		settings::skinchanger::bone_claw_rifle = false;
 		settings::skinchanger::crystal_scythe = false;
-		settings::ui::watermark = false;
-		settings::watermark::show_cheat_name = false;
-		settings::watermark::show_display_name = false;
-		settings::watermark::show_username = false;
-		settings::watermark::show_fps = false;
-		settings::watermark::show_server_ip = false;
-		settings::watermark::rainbow = false;
 		settings::watermark::pos_initialized = false;
-		spotify::enabled = false;
 		render_config_state::set_dex_enabled(false);
 	}
 
@@ -460,15 +451,6 @@ namespace config
 
 		std::ostringstream ss;
 		ss << "{\n";
-
-		ss << "  \"menu\": {\n";
-		write_string(ss, "menu_keybind", keybind::get_key_name(settings::menu::menu_keybind));
-		write_bool(ss, "watermark", settings::menu::watermark);
-		write_bool(ss, "streamproof", settings::menu::streamproof);
-		write_bool(ss, "vsync", settings::menu::vsync);
-		write_bool(ss, "performance_mode", settings::menu::performance_mode);
-		write_int(ss, "panic_key", settings::menu::panic_key);
-		ss << "  },\n";
 
 		ss << "  \"aimbot\": {\n";
 		write_bool(ss, "enabled", settings::aimbot::enabled);
@@ -1230,12 +1212,6 @@ namespace config
 
 	void reset_to_defaults()
 	{
-		settings::menu::menu_keybind = VK_INSERT;
-		settings::menu::panic_key = VK_F7;
-		settings::menu::watermark = false;
-		settings::menu::streamproof = false;
-		settings::menu::vsync = false;
-		settings::menu::performance_mode = false;
 
 		settings::aimbot::enabled = false;
 		settings::aimbot::keybind = 0;
@@ -1445,7 +1421,6 @@ namespace config
 
 		reset_to_defaults();
 
-		std::string menu_section = extract_section(json, "menu");
 		std::string aimbot_section = extract_section(json, "aimbot");
 		std::string silentaim_section = extract_section(json, "silentaim");
 		std::string rage_section = extract_section(json, "rage");
@@ -1470,17 +1445,10 @@ namespace config
 			std::string menu_keybind_str = read_string(menu_section, "menu_keybind", "");
 			if (!menu_keybind_str.empty())
 			{
-				settings::menu::menu_keybind = key_name_to_code(menu_keybind_str);
 			}
 			else
 			{
-				settings::menu::menu_keybind = read_int(menu_section, "menu_keybind", settings::menu::menu_keybind);
 			}
-			settings::menu::watermark = read_bool(menu_section, "watermark", settings::menu::watermark);
-			settings::menu::streamproof = read_bool(menu_section, "streamproof", settings::menu::streamproof);
-			settings::menu::vsync = read_bool(menu_section, "vsync", settings::menu::vsync);
-			settings::menu::performance_mode = read_bool(menu_section, "performance_mode", settings::menu::performance_mode);
-			settings::menu::panic_key = read_int(menu_section, "panic_key", settings::menu::panic_key);
 		}
 
 		if (!aimbot_section.empty())
@@ -1774,7 +1742,6 @@ namespace config
 
 		// Older configs stored the watermark switch in the legacy menu section.
 		// Newer feature_snapshot data (when present) overrides this fallback.
-		settings::ui::watermark = settings::menu::watermark;
 
 		// Restore every saved feature setting after legacy config fields.
 		try
