@@ -27,9 +27,9 @@ namespace voidspam
         constexpr float kAnchorHeight = 50000.f;
         constexpr float kRandomRadius = 10000.f;
         constexpr float kTargetHeight = 3.5f;
-        constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(30);
-        constexpr auto kClickDuration = std::chrono::milliseconds(60);
-        constexpr auto kClickInterval = std::chrono::milliseconds(100); // 10 clicks per second
+        constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(75);
+        constexpr auto kClickDuration = std::chrono::milliseconds(200);
+        constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
 
         bool get_local_primitive(uintptr_t& primitive)
         {
