@@ -2223,8 +2223,17 @@ static const int   kFireModeCount = 2;
                 if (now - s_last_window_size_save >= std::chrono::seconds(1)) {
                     const ImVec2 current_size = ImGui::GetWindowSize();
                     CreateDirectoryA("configs", nullptr);
-                    std::ofstream size_file("configs/window.ini", std::ios::trunc);
-                    if (size_file) size_file << current_size.x << ' ' << current_size.y << '\\n';
+                    {
+                        std::ofstream size_file("configs/window.ini.tmp", std::ios::trunc);
+                        if (size_file) {
+                            size_file << current_size.x << ' ' << current_size.y << '\\n';
+                            size_file.close();
+                            if (size_file.good()) {
+                                MoveFileExA("configs/window.ini.tmp", "configs/window.ini",
+                                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+                            }
+                        }
+                    }
                     s_last_window_size_save = now;
                 }
             }
