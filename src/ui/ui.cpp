@@ -1915,20 +1915,6 @@ static const int   kFireModeCount = 2;
                 SaveUiWindowSize();
                 s_window_size_dirty = false;
             }
-            // Use the project's existing external-config autoload setting.
-            static bool s_last_config_checked = false;
-            if (!s_last_config_checked) {
-                s_last_config_checked = true;
-                external_config::load();
-                settings::menu::hide_console = external_config::hide_console;
-                if (!external_config::autoload_config.empty() &&
-                    config::config_exists(external_config::autoload_config)) {
-                    config::load_config(external_config::autoload_config);
-                }
-                // Restore the most recently used settings/features after the selected preset.
-                if (config::config_exists("__autosave"))
-                    config::load_config("__autosave");
-            }
             // Rolling autosave is handled by the main loop so it continues while the menu is hidden.
             AutoSaveAppearance();
             // render_t::start_render() owns the INSERT key, WS_EX_TRANSPARENT toggle, and F7 panic kill.
