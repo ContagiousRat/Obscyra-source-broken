@@ -1329,6 +1329,8 @@ static const int   kFireModeCount = 2;
 
     // ─── Independent UI theme persistence (separate from feature configs) ───────
     static float g_ui_roundness = 7.f;
+    static bool g_gradient_enabled = false;
+    static float g_gradient_end[4]{ 0.18f, 0.08f, 0.32f, 1.f };
     static bool g_theme_loaded = false;
     static void LoadUiTheme() {
         if (g_theme_loaded) return;
@@ -1345,6 +1347,16 @@ static const int   kFireModeCount = 2;
           >> T::DIM.x >> T::DIM.y >> T::DIM.z
           >> g_ui_roundness;
         int transparent = 0; if (f >> transparent) settings::ui::transparent = transparent != 0;
+        int gradient_enabled = 0;
+        if (f >> gradient_enabled) g_gradient_enabled = gradient_enabled != 0;
+        // Optional trailing values keep older theme.ini files fully compatible.
+        float end_r, end_g, end_b, end_a;
+        if (f >> end_r >> end_g >> end_b >> end_a) {
+            g_gradient_end[0] = Clamp01(end_r);
+            g_gradient_end[1] = Clamp01(end_g);
+            g_gradient_end[2] = Clamp01(end_b);
+            g_gradient_end[3] = Clamp01(end_a);
+        }
         settings::ui::accent_color[0] = T::ACCENT.x;
         settings::ui::accent_color[1] = T::ACCENT.y;
         settings::ui::accent_color[2] = T::ACCENT.z;
@@ -1362,7 +1374,10 @@ static const int   kFireModeCount = 2;
           << T::TXT.x << ' ' << T::TXT.y << ' ' << T::TXT.z << '\n'
           << T::BORDER.x << ' ' << T::BORDER.y << ' ' << T::BORDER.z << '\n'
           << T::DIM.x << ' ' << T::DIM.y << ' ' << T::DIM.z << '\n'
-          << g_ui_roundness << '\n' << (settings::ui::transparent ? 1 : 0) << '\n';
+          << g_ui_roundness << '\n' << (settings::ui::transparent ? 1 : 0) << '\n'
+          << (g_gradient_enabled ? 1 : 0) << '\n'
+          << g_gradient_end[0] << ' ' << g_gradient_end[1] << ' '
+          << g_gradient_end[2] << ' ' << g_gradient_end[3] << '\n';
     }
     // Persist appearance automatically; no manual theme-save control is needed.
     static void AutoSaveAppearance() {
@@ -1390,6 +1405,9 @@ static const int   kFireModeCount = 2;
         ImGui::SetNextItemWidth(roundness_width);
         ImGui::SliderFloat("##theme_corner_roundness", &g_ui_roundness, 0.f, 14.f, "%.0f px");
         Checkbox("theme.transparent", "Transparent window", settings::ui::transparent);
+        Checkbox("theme.gradient", "Enable accent gradient", g_gradient_enabled);
+        if (g_gradient_enabled)
+            ColorChip("theme.gradient_end", "Gradient end color", g_gradient_end);
         GEnd();
 
     }
@@ -1815,10 +1833,20 @@ static const int   kFireModeCount = 2;
         const ImVec2 pos = ImGui::GetWindowPos();
         const ImVec2 size = ImGui::GetWindowSize();
 
-        dl->AddRectFilledMultiColor(
-            { pos.x + 1.f, pos.y + 1.f }, { pos.x + size.x - 1.f, pos.y + size.y - 1.f },
-            IM_COL32(12, 22, 39, 255), IM_COL32(5, 12, 25, 255),
-            IM_COL32(3, 8, 18, 255), IM_COL32(8, 17, 31, 255));
+        if (g_gradient_enabled) {
+            const ImU32 gradient_start = U32(T::ACCENT);
+            const ImU32 gradient_end = ImGui::ColorConvertFloat4ToU32(
+                ImVec4(g_gradient_end[0], g_gradient_end[1], g_gradient_end[2], g_gradient_end[3]));
+            dl->AddRectFilledMultiColor(
+                { pos.x + 1.f, pos.y + 1.f }, { pos.x + size.x - 1.f, pos.y + size.y - 1.f },
+                gradient_start, gradient_start, gradient_end, gradient_end);
+        }
+        else {
+            dl->AddRectFilledMultiColor(
+                { pos.x + 1.f, pos.y + 1.f }, { pos.x + size.x - 1.f, pos.y + size.y - 1.f },
+                IM_COL32(12, 22, 39, 255), IM_COL32(5, 12, 25, 255),
+                IM_COL32(3, 8, 18, 255), IM_COL32(8, 17, 31, 255));
+        }
         dl->AddRectFilled({ pos.x, pos.y }, { pos.x + 2.f, pos.y + size.y }, AccA(180));
 
         const ImVec2 mark{ pos.x + 15.f, pos.y + 15.f };
