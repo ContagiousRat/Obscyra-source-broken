@@ -559,6 +559,7 @@ namespace config
 		write_int(ss, "voidspam_keybind", settings::rage::voidspam::keybind);
 		write_int(ss, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
 		write_int(ss, "voidspam_interval_ms", settings::rage::voidspam::interval_ms);
+		write_float(ss, "voidspam_target_height", settings::rage::voidspam::target_height);
 		write_bool(ss, "hipheight_enabled", settings::rage::hipheight::enabled);
 		write_float(ss, "hipheight_height", settings::rage::hipheight::height);
 		write_bool(ss, "spin360_enabled", settings::rage::spin360::enabled);
@@ -790,6 +791,7 @@ namespace config
 		feature_snapshot["settings::rage::voidspam::keybind"] = settings::rage::voidspam::keybind;
 		feature_snapshot["settings::rage::voidspam::activation_mode"] = settings::rage::voidspam::activation_mode;
 		feature_snapshot["settings::rage::voidspam::interval_ms"] = settings::rage::voidspam::interval_ms;
+		feature_snapshot["settings::rage::voidspam::target_height"] = settings::rage::voidspam::target_height;
 		feature_snapshot["settings::rage::infiniteshot::enabled"] = settings::rage::infiniteshot::enabled;
 		feature_snapshot["settings::rage::hitsounds"] = settings::rage::hitsounds;
 		feature_snapshot["settings::rage::playerlist::enabled"] = settings::rage::playerlist::enabled;
@@ -1442,6 +1444,7 @@ namespace config
 		settings::rage::voidspam::keybind = 0;
 		settings::rage::voidspam::activation_mode = 0;
 		settings::rage::voidspam::interval_ms = 1000;
+		settings::rage::voidspam::target_height = 2.f;
 
 		reset_saved_feature_toggles();
 	}
@@ -1593,6 +1596,7 @@ namespace config
 			settings::rage::voidspam::keybind = read_int(rage_section, "voidspam_keybind", settings::rage::voidspam::keybind);
 			settings::rage::voidspam::activation_mode = read_int(rage_section, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
 			settings::rage::voidspam::interval_ms = (std::max)(100, (std::min)(5000, read_int(rage_section, "voidspam_interval_ms", settings::rage::voidspam::interval_ms)));
+			settings::rage::voidspam::target_height = (std::max)(0.f, (std::min)(10.f, read_float(rage_section, "voidspam_target_height", settings::rage::voidspam::target_height)));
 			settings::rage::hipheight::enabled = read_bool(rage_section, "hipheight_enabled", settings::rage::hipheight::enabled);
 			settings::rage::hipheight::height = read_float(rage_section, "hipheight_height", settings::rage::hipheight::height);
 			settings::rage::spin360::enabled = read_bool(rage_section, "spin360_enabled", settings::rage::spin360::enabled);
@@ -1894,6 +1898,7 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::keybind", settings::rage::voidspam::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::activation_mode", settings::rage::voidspam::activation_mode);
 				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::interval_ms", settings::rage::voidspam::interval_ms);
+				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::target_height", settings::rage::voidspam::target_height);
 				apply_snapshot_value(feature_snapshot, "settings::rage::infiniteshot::enabled", settings::rage::infiniteshot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::hitsounds", settings::rage::hitsounds);
 				apply_snapshot_value(feature_snapshot, "settings::rage::playerlist::enabled", settings::rage::playerlist::enabled);
