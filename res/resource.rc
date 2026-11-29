@@ -1,0 +1,4 @@
+// lang: RC, file: resource.rc, target: Windows, MSVC
+#include <windows.h>
+
+IDI_ICON1 ICON "noir.ico"
