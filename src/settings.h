@@ -101,6 +101,7 @@ namespace settings
 			inline int keybind{ 0 };
 			inline int activation_mode{ 0 }; // 0=Toggle, 1=Hold, 2=Always
 			inline int interval_ms{ 1000 };
+			inline float target_height{ 2.f };
 		}
 
 		namespace infiniteshot
