@@ -48,16 +48,41 @@ namespace voidspam
             return primitive != 0;
         }
 
-        bool is_movement_blocked()
+        bool is_movement_key_down()
         {
-            const bool movement_key_down =
-                (GetAsyncKeyState('W') & 0x8000) ||
+            return (GetAsyncKeyState('W') & 0x8000) ||
                 (GetAsyncKeyState('A') & 0x8000) ||
                 (GetAsyncKeyState('S') & 0x8000) ||
                 (GetAsyncKeyState('D') & 0x8000);
+        }
 
+        bool is_movement_input_responding()
+        {
+            if (!is_movement_key_down())
+                return false;
+
+            cache::entity_t local{};
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                local = cache::cached_local_player;
+            }
+
+            if (!local.humanoid.address)
+                return true;
+
+            const math::vector3 direction = memory->read<math::vector3>(
+                local.humanoid.address + Offsets::Humanoid::MoveDirection);
+            const float movement_sq =
+                direction.x * direction.x +
+                direction.y * direction.y +
+                direction.z * direction.z;
+            return movement_sq > 0.01f;
+        }
+
+        bool is_movement_blocked()
+        {
             static auto no_movement_since = std::chrono::steady_clock::time_point{};
-            if (!movement_key_down)
+            if (!is_movement_key_down())
             {
                 no_movement_since = {};
                 return false;
@@ -249,20 +274,21 @@ namespace voidspam
             {
                 const auto now = std::chrono::steady_clock::now();
 
-                if (is_movement_blocked())
+                if (!movement_blocked && is_movement_blocked())
                 {
-                    if (!movement_blocked)
-                    {
-                        write_teleport(saved_primitive, original_position);
-                        movement_blocked = true;
-                        in_burst = false;
-                    }
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                    continue;
+                    write_teleport(saved_primitive, original_position);
+                    movement_blocked = true;
+                    in_burst = false;
                 }
 
                 if (movement_blocked)
                 {
+                    if (!is_movement_input_responding())
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                        continue;
+                    }
+
                     original_position = memory->read<math::vector3>(
                         saved_primitive + Offsets::Primitive::Position);
                     high_anchor = {
