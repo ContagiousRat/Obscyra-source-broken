@@ -776,6 +776,8 @@ namespace config
 		feature_snapshot["settings::rage::autokill::enabled"] = settings::rage::autokill::enabled;
 		feature_snapshot["settings::rage::autokill::keybind"] = settings::rage::autokill::keybind;
 		feature_snapshot["settings::rage::autokill::activation_mode"] = settings::rage::autokill::activation_mode;
+		feature_snapshot["settings::rage::combat_teleport::keybind"] = settings::rage::combat_teleport::keybind;
+		feature_snapshot["settings::rage::combat_teleport::activation_mode"] = settings::rage::combat_teleport::activation_mode;
 		feature_snapshot["settings::rage::infiniteshot::enabled"] = settings::rage::infiniteshot::enabled;
 		feature_snapshot["settings::rage::hitsounds"] = settings::rage::hitsounds;
 		feature_snapshot["settings::rage::playerlist::enabled"] = settings::rage::playerlist::enabled;
@@ -1930,6 +1932,8 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::enabled", settings::rage::autokill::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::keybind", settings::rage::autokill::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::activation_mode", settings::rage::autokill::activation_mode);
+				apply_snapshot_value(feature_snapshot, "settings::rage::combat_teleport::keybind", settings::rage::combat_teleport::keybind);
+				apply_snapshot_value(feature_snapshot, "settings::rage::combat_teleport::activation_mode", settings::rage::combat_teleport::activation_mode);
 				apply_snapshot_value(feature_snapshot, "settings::rage::infiniteshot::enabled", settings::rage::infiniteshot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::hitsounds", settings::rage::hitsounds);
 				apply_snapshot_value(feature_snapshot, "settings::rage::playerlist::enabled", settings::rage::playerlist::enabled);
