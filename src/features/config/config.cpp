@@ -1457,6 +1457,31 @@ namespace config
 		std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 		file.close();
 
+		// Preserve Settings-tab preferences while loading feature presets.
+		const int keep_menu_keybind = settings::menu::menu_keybind;
+		const int keep_panic_key = settings::menu::panic_key;
+		const bool keep_menu_watermark = settings::menu::watermark;
+		const bool keep_streamproof = settings::menu::streamproof;
+		const bool keep_vsync = settings::menu::vsync;
+		const bool keep_hide_console = settings::menu::hide_console;
+		const bool keep_performance_mode = settings::menu::performance_mode;
+		const bool keep_ui_watermark = settings::ui::watermark;
+		const bool keep_fps_cap = settings::cilent::fpscaps::enabled;
+		const bool keep_spotify = spotify::enabled;
+		const bool keep_wm_cheat = settings::watermark::show_cheat_name;
+		const bool keep_wm_display = settings::watermark::show_display_name;
+		const bool keep_wm_username = settings::watermark::show_username;
+		const bool keep_wm_fps = settings::watermark::show_fps;
+		const bool keep_wm_server = settings::watermark::show_server_ip;
+		const bool keep_wm_rainbow = settings::watermark::rainbow;
+		const int keep_wm_separator = settings::watermark::separator_type;
+		const float keep_wm_rainbow_speed = settings::watermark::rainbow_speed;
+		const float keep_wm_pos_x = settings::watermark::pos_x;
+		const float keep_wm_pos_y = settings::watermark::pos_y;
+		const bool keep_wm_pos_initialized = settings::watermark::pos_initialized;
+		float keep_wm_text_color[4];
+		for (int i = 0; i < 4; ++i) keep_wm_text_color[i] = settings::watermark::text_color[i];
+
 		reset_to_defaults();
 
 		std::string menu_section = extract_section(json, "menu");
@@ -2781,6 +2806,30 @@ namespace config
 			}
 		}
 		catch (...) {}
+
+		// Restore Settings-tab preferences after feature values have been loaded.
+		settings::menu::menu_keybind = keep_menu_keybind;
+		settings::menu::panic_key = keep_panic_key;
+		settings::menu::watermark = keep_menu_watermark;
+		settings::menu::streamproof = keep_streamproof;
+		settings::menu::vsync = keep_vsync;
+		settings::menu::hide_console = keep_hide_console;
+		settings::menu::performance_mode = keep_performance_mode;
+		settings::ui::watermark = keep_ui_watermark;
+		settings::cilent::fpscaps::enabled = keep_fps_cap;
+		spotify::enabled = keep_spotify;
+		settings::watermark::show_cheat_name = keep_wm_cheat;
+		settings::watermark::show_display_name = keep_wm_display;
+		settings::watermark::show_username = keep_wm_username;
+		settings::watermark::show_fps = keep_wm_fps;
+		settings::watermark::show_server_ip = keep_wm_server;
+		settings::watermark::rainbow = keep_wm_rainbow;
+		settings::watermark::separator_type = keep_wm_separator;
+		settings::watermark::rainbow_speed = keep_wm_rainbow_speed;
+		settings::watermark::pos_x = keep_wm_pos_x;
+		settings::watermark::pos_y = keep_wm_pos_y;
+		settings::watermark::pos_initialized = keep_wm_pos_initialized;
+		for (int i = 0; i < 4; ++i) settings::watermark::text_color[i] = keep_wm_text_color[i];
 		return true;
 	}
 
