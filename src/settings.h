@@ -140,6 +140,7 @@ namespace settings
 
 		namespace combat_teleport
 		{
+			inline bool enabled{ false }; // Persisted toggle state for toggle activation.
 			inline int keybind{ 0 };
 			inline int activation_mode{ 1 }; // 0=toggle, 1=hold, 2=always
 		}
