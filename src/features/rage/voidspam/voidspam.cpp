@@ -30,6 +30,7 @@ namespace voidspam
         constexpr float kMaximumFloorThickness = 30.f;
         constexpr float kFloorEdgeMargin = 2.f;
         constexpr float kTeleportHeightAboveFloor = 20.f;
+        constexpr float kMaximumFloorDistanceFromLoggedPosition = 175.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
@@ -188,7 +189,8 @@ namespace voidspam
         }
 
         bool random_point_on_floor(const std::vector<floor_surface_t>& floors,
-            std::mt19937& rng, math::vector3& result)
+            const math::vector3& logged_position, std::mt19937& rng,
+            math::vector3& result)
         {
             if (floors.empty())
                 return false;
@@ -209,6 +211,15 @@ namespace voidspam
                     floor.top_y + kTeleportHeightAboveFloor,
                     floor.position.z + z_offset(rng)
                 };
+
+                const float dx = candidate.x - logged_position.x;
+                const float dy = candidate.y - logged_position.y;
+                const float dz = candidate.z - logged_position.z;
+                const float max_distance_sq =
+                    kMaximumFloorDistanceFromLoggedPosition *
+                    kMaximumFloorDistanceFromLoggedPosition;
+                if (dx * dx + dy * dy + dz * dz > max_distance_sq)
+                    continue;
 
                 result = candidate;
                 return true;
@@ -285,7 +296,7 @@ namespace voidspam
                         in_burst = false;
                         collect_workspace_floors(workspace_floors);
                         math::vector3 initial_random{};
-                        if (random_point_on_floor(workspace_floors, rng, initial_random))
+                        if (random_point_on_floor(workspace_floors, original_position, rng, initial_random))
                             write_teleport(saved_primitive, initial_random,
                                 active_rotation, kTeleportWriteIterations);
                     }
@@ -366,7 +377,7 @@ namespace voidspam
                     if (elapsed < kTargetTeleportDuration + kClickDuration)
                     {
                         math::vector3 random_position{};
-                        if (random_point_on_floor(workspace_floors, rng, random_position))
+                        if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
                             write_teleport(saved_primitive, random_position, active_rotation);
 
                         // Keep the existing click cadence during attack bursts,
@@ -384,7 +395,7 @@ namespace voidspam
                         in_burst = false;
                         cycle_start = now;
                         math::vector3 random_position{};
-                        if (random_point_on_floor(workspace_floors, rng, random_position))
+                        if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
                             write_teleport(saved_primitive, random_position,
                                 active_rotation, kTeleportWriteIterations);
                     }
@@ -392,7 +403,7 @@ namespace voidspam
                 else
                 {
                     math::vector3 random_position{};
-                    if (random_point_on_floor(workspace_floors, rng, random_position))
+                    if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
                         write_teleport(saved_primitive, random_position, active_rotation);
                 }
             }
