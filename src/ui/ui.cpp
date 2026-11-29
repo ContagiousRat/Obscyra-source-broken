@@ -1907,6 +1907,14 @@ static const int   kFireModeCount = 2;
         void render() {
             LoadUiTheme();
             LoadUiWindowSize();
+            static bool s_window_size_dirty = false;
+            static auto s_last_window_size_change = std::chrono::steady_clock::now();
+            const auto window_size_now = std::chrono::steady_clock::now();
+            if (s_window_size_dirty &&
+                window_size_now - s_last_window_size_change >= std::chrono::milliseconds(400)) {
+                SaveUiWindowSize();
+                s_window_size_dirty = false;
+            }
             // Use the project's existing external-config autoload setting.
             static bool s_last_config_checked = false;
             if (!s_last_config_checked) {
@@ -2252,19 +2260,11 @@ static const int   kFireModeCount = 2;
             if (!ImGui::Begin("##noir", nullptr, wflags)) { ImGui::End(); return; }
 
             const ImVec2 actual_window_size = ImGui::GetWindowSize();
-            static bool s_window_size_dirty = false;
-            static auto s_last_window_size_change = std::chrono::steady_clock::now();
-            const auto window_size_now = std::chrono::steady_clock::now();
             if (std::fabs(g_saved_window_size.x - actual_window_size.x) > 1.f ||
                 std::fabs(g_saved_window_size.y - actual_window_size.y) > 1.f) {
                 g_saved_window_size = actual_window_size;
                 s_window_size_dirty = true;
-                s_last_window_size_change = window_size_now;
-            }
-            if (s_window_size_dirty &&
-                window_size_now - s_last_window_size_change >= std::chrono::milliseconds(400)) {
-                SaveUiWindowSize();
-                s_window_size_dirty = false;
+                s_last_window_size_change = std::chrono::steady_clock::now();
             }
 
             float win_w = ImGui::GetWindowWidth();
