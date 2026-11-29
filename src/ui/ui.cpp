@@ -89,9 +89,7 @@ static bool          s_rbot_tp_locked = false;
 static math::vector3 s_rbot_tp_lock_pos = {};
 static uint64_t      s_rbot_tp_lock_prim = 0;
 // ─── Rage Bot keybind teleport ───────────────────────────────────────────────
-static int  s_rbot_kb_activation = 1;   // 0=toggle 1=hold 2=always
-static int  s_rbot_keybind = 0;
-static bool s_rbot_kb_toggle_st = false; // toggle state
+static bool s_rbot_kb_toggle_st = false; // runtime toggle state
 
 static constexpr float kW = 700.f;   // window size (-5px narrower)
 static constexpr float kH = 760.f;   // (+5px taller)
@@ -1594,8 +1592,8 @@ static const int   kFireModeCount = 2;
 
         // ── Keybind teleport settings ─────────────────────────────────────────────
         GBegin("Auto Teleport");
-        ComboI("rbt.act", "Activation", kActMode, kActCount, s_rbot_kb_activation);
-        KeyBindVk("rbt.kb", "Keybind", s_rbot_keybind);
+        ComboI("rbt.act", "Activation", kActMode, kActCount, settings::rage::combat_teleport::activation_mode);
+        KeyBindVk("rbt.kb", "Keybind", settings::rage::combat_teleport::keybind);
         GEnd();
 
         std::vector<cache::entity_t> snap;
@@ -1924,13 +1922,13 @@ static const int   kFireModeCount = 2;
             // the per-row TELEPORT button but driven by the activation mode.
             {
                 keybind::keybind_t rbt_kb{};
-                rbt_kb.key = s_rbot_keybind;
-                rbt_kb.mode = static_cast<keybind::activation_mode>(s_rbot_kb_activation);
+                rbt_kb.key = settings::rage::combat_teleport::keybind;
+                rbt_kb.mode = static_cast<keybind::activation_mode>(settings::rage::combat_teleport::activation_mode);
 
                 bool kb_fire = false;
-                if (s_rbot_keybind != 0) {
+                if (settings::rage::combat_teleport::keybind != 0) {
                     bool is_now_active = keybind::is_active(rbt_kb);
-                    if (s_rbot_kb_activation == 0) {
+                    if (settings::rage::combat_teleport::activation_mode == 0) {
                         // toggle: fire once per press edge
                         static bool s_rbt_prev = false;
                         if (is_now_active && !s_rbt_prev) {
