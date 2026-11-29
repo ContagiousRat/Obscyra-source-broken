@@ -457,11 +457,15 @@ namespace config
 		ss << "{\n";
 
 		ss << "  \"menu\": {\n";
-		write_string(ss, "menu_keybind", keybind::get_key_name(settings::menu::menu_keybind));
-		write_bool(ss, "watermark", settings::menu::watermark);
-		write_bool(ss, "streamproof", settings::menu::streamproof);
-		write_bool(ss, "vsync", settings::menu::vsync);
-		write_bool(ss, "performance_mode", settings::menu::performance_mode);
+		// Only the internal autosave owns Settings-tab preferences.
+		if (name == "__autosave")
+		{
+			write_string(ss, "menu_keybind", keybind::get_key_name(settings::menu::menu_keybind));
+			write_bool(ss, "watermark", settings::menu::watermark);
+			write_bool(ss, "streamproof", settings::menu::streamproof);
+			write_bool(ss, "vsync", settings::menu::vsync);
+			write_bool(ss, "performance_mode", settings::menu::performance_mode);
+		}
 		ss << "  },\n";
 
 		ss << "  \"aimbot\": {\n";
@@ -1236,6 +1240,39 @@ namespace config
 		feature_snapshot["settings::watermark::pos_initialized"] = settings::watermark::pos_initialized;
 		feature_snapshot["settings::cilent::fpscaps::enabled"] = settings::cilent::fpscaps::enabled;
 		feature_snapshot["spotify::enabled"] = spotify::enabled;
+
+		// User-created presets contain feature settings only. Settings-tab options
+		// and the music-player visibility are persisted by __autosave instead.
+		if (name != "__autosave")
+		{
+			static const char* settings_only_keys[] = {
+				"settings::menu::menu_keybind",
+				"settings::menu::panic_key",
+				"settings::menu::watermark",
+				"settings::menu::streamproof",
+				"settings::menu::vsync",
+				"settings::menu::hide_console",
+				"settings::menu::performance_mode",
+				"settings::ui::watermark",
+				"settings::ui::transparent",
+				"settings::watermark::show_cheat_name",
+				"settings::watermark::show_display_name",
+				"settings::watermark::show_username",
+				"settings::watermark::show_fps",
+				"settings::watermark::show_server_ip",
+				"settings::watermark::rainbow",
+				"settings::watermark::separator_type",
+				"settings::watermark::text_color",
+				"settings::watermark::rainbow_speed",
+				"settings::watermark::pos_x",
+				"settings::watermark::pos_y",
+				"settings::watermark::pos_initialized",
+				"settings::cilent::fpscaps::enabled",
+				"spotify::enabled"
+			};
+			for (const char* key : settings_only_keys)
+				feature_snapshot.erase(key);
+		}
 
 		ss << "  \"feature_snapshot\": " << feature_snapshot.dump(4) << "\n";
 
