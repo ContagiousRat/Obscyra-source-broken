@@ -396,16 +396,48 @@ int main()
 
         log_loop_stall("frame_total", elapsed_ms(loop_start));
 
-        // Cap the overlay render loop at 60 FPS to avoid uncapped CPU/GPU usage.
-        static auto next_frame = std::chrono::steady_clock::now();
-        constexpr auto frame_duration = std::chrono::duration<double>(1.0 / 60.0);
-        next_frame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_duration);
-        std::this_thread::sleep_until(next_frame);
+        // Performance mode limits the overlay to half of the active monitor's refresh rate.
+        // With performance mode disabled, leave the render loop uncapped.
+        if (settings::menu::performance_mode)
+        {
+            static auto next_frame = std::chrono::steady_clock::now();
+            static auto last_refresh_check = std::chrono::steady_clock::time_point{};
+            static double target_fps = 30.0;
 
-        // If rendering stalls, resynchronize instead of trying to catch up.
-        const auto now = std::chrono::steady_clock::now();
-        if (now - next_frame > std::chrono::milliseconds(250))
-            next_frame = now;
+            const auto now = std::chrono::steady_clock::now();
+            if (last_refresh_check == std::chrono::steady_clock::time_point{} ||
+                now - last_refresh_check >= std::chrono::seconds(2))
+            {
+                MONITORINFOEXA monitor_info{};
+                monitor_info.cbSize = sizeof(monitor_info);
+                const HMONITOR monitor = MonitorFromWindow(render->detail->window, MONITOR_DEFAULTTONEAREST);
+
+                DEVMODEA display_mode{};
+                display_mode.dmSize = sizeof(display_mode);
+
+                if (monitor && GetMonitorInfoA(monitor, &monitor_info) &&
+                    EnumDisplaySettingsA(monitor_info.szDevice, ENUM_CURRENT_SETTINGS, &display_mode) &&
+                    display_mode.dmDisplayFrequency > 1)
+                {
+                    target_fps = static_cast<double>(display_mode.dmDisplayFrequency) / 2.0;
+                }
+                else
+                {
+                    target_fps = 30.0; // Safe fallback when Windows cannot report the refresh rate.
+                }
+
+                last_refresh_check = now;
+            }
+
+            const auto frame_duration = std::chrono::duration<double>(1.0 / target_fps);
+            next_frame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_duration);
+            std::this_thread::sleep_until(next_frame);
+
+            // If rendering stalls or performance mode was recently enabled, resynchronize.
+            const auto after_sleep = std::chrono::steady_clock::now();
+            if (after_sleep - next_frame > std::chrono::milliseconds(250))
+                next_frame = after_sleep;
+        }
     }
 
     return 0;
