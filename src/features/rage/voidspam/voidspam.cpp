@@ -281,24 +281,46 @@ namespace voidspam
             if (usable_x <= 0.f || usable_z <= 0.f)
                 return false;
 
-            std::uniform_real_distribution<float> x_offset(-usable_x, usable_x);
-            std::uniform_real_distribution<float> z_offset(-usable_z, usable_z);
+            // Restrict the random sampling area to the part of the floor that
+            // is actually within 175 studs of the logged position. Sampling the
+            // entire map-sized floor first made almost every point get rejected
+            // on large maps, so Voidspam could appear to stop moving.
             const float max_distance_sq =
                 kMaximumFloorDistanceFromLoggedPosition *
                 kMaximumFloorDistanceFromLoggedPosition;
+            const float fixed_y = floor.top_y + kTeleportHeightAboveFloor;
+            const float dy = fixed_y - logged_position.y;
+            const float remaining_radius_sq = max_distance_sq - dy * dy;
+            if (remaining_radius_sq <= 0.f)
+                return false;
 
-            for (int attempt = 0; attempt < 128; ++attempt)
+            const float horizontal_radius = std::sqrt(remaining_radius_sq);
+            const float floor_min_x = floor.position.x - usable_x;
+            const float floor_max_x = floor.position.x + usable_x;
+            const float floor_min_z = floor.position.z - usable_z;
+            const float floor_max_z = floor.position.z + usable_z;
+
+            const float min_x = (std::max)(floor_min_x, logged_position.x - horizontal_radius);
+            const float max_x = (std::min)(floor_max_x, logged_position.x + horizontal_radius);
+            const float min_z = (std::max)(floor_min_z, logged_position.z - horizontal_radius);
+            const float max_z = (std::min)(floor_max_z, logged_position.z + horizontal_radius);
+            if (min_x >= max_x || min_z >= max_z)
+                return false;
+
+            std::uniform_real_distribution<float> random_x(min_x, max_x);
+            std::uniform_real_distribution<float> random_z(min_z, max_z);
+
+            for (int attempt = 0; attempt < 512; ++attempt)
             {
                 const math::vector3 candidate{
-                    floor.position.x + x_offset(rng),
-                    floor.top_y + kTeleportHeightAboveFloor,
-                    floor.position.z + z_offset(rng)
+                    random_x(rng),
+                    fixed_y,
+                    random_z(rng)
                 };
 
                 const float dx = candidate.x - logged_position.x;
-                const float dy = candidate.y - logged_position.y;
                 const float dz = candidate.z - logged_position.z;
-                if (dx * dx + dy * dy + dz * dz > max_distance_sq)
+                if (dx * dx + dz * dz > remaining_radius_sq)
                     continue;
 
                 if (!point_is_clear(floor, obstacles, candidate))
