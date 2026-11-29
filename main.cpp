@@ -61,6 +61,7 @@ int main()
 
     // Load external config (rebranding) first
     external_config::load();
+    settings::menu::hide_console = external_config::hide_console;
 
     printf("=== %s ===\n\n", external_config::cheat_name.c_str());
 
@@ -299,7 +300,7 @@ int main()
     std::thread(console::run).detach();
     std::this_thread::sleep_for(std::chrono::milliseconds(25));
 
-    // Autoload config if set
+    // Load the selected preset first, then restore the last session's settings/features.
     if (!external_config::autoload_config.empty())
     {
         if (config::config_exists(external_config::autoload_config))
@@ -311,6 +312,13 @@ int main()
         {
             printf("Autoload config '%s' not found, using defaults\n", external_config::autoload_config.c_str());
         }
+    }
+
+    // Settings and feature state are restored independently of whether the menu is open.
+    if (config::config_exists("__autosave"))
+    {
+        if (!config::load_config("__autosave"))
+            printf("Warning: failed to restore __autosave; using the selected preset/defaults\n");
     }
 
     if (!render->create_window())
@@ -369,6 +377,15 @@ int main()
 
         render->start_render();
         log_loop_stall("start_render", elapsed_ms(stage_start));
+
+        // Keep session settings/features saving even while the menu is closed.
+        static auto last_config_autosave = std::chrono::steady_clock::now();
+        const auto autosave_now = std::chrono::steady_clock::now();
+        if (autosave_now - last_config_autosave >= std::chrono::seconds(1))
+        {
+            config::save_config("__autosave");
+            last_config_autosave = autosave_now;
+        }
 
         if (!should_render_ui())
         {
