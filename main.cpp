@@ -6,6 +6,7 @@
 #include <features/config/config.h>
 #include <features/lighting/skyshader/skyshader.h>
 #include <features/highlight_chams/highlight_chams.h>
+#include <features/rage/voidspam/voidspam.h>
 
 #include <cstdio>
 #include <cstring>
@@ -270,6 +271,7 @@ int main()
     std::thread(rage::noclip::run).detach();
     std::thread(rage::hipheight::run).detach();
     std::thread(rage::autokill::run).detach();
+    std::thread(rage::voidspam::run).detach();
     std::thread(rage::infiniteshot::run).detach();
     std::thread(movement::run).detach();
     std::thread(movement::gravity::run).detach();
