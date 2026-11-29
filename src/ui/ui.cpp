@@ -1865,6 +1865,10 @@ static const int   kFireModeCount = 2;
     // ─── ui::render & ui::frame_size ─────────────────────────────────────────────
     namespace ui {
 
+        // Called by the main loop even when the menu is hidden, so theme changes
+        // are persisted independently of menu visibility.
+        void persistence_tick() { ::AutoSaveAppearance(); }
+
         ImVec2 frame_size() { return { kW, kH }; }
 
         void set_nav(int n) { (void)n; }   // legacy external hook; navigation is now in the sidebar
@@ -1873,10 +1877,7 @@ static const int   kFireModeCount = 2;
 
         void render() {
             LoadUiTheme();
-            // Theme persistence is independent from feature/config presets.
-            // Session settings and feature autosave are handled by the main loop,
-            // including while this menu is hidden.
-            AutoSaveAppearance();
+            // Theme persistence is handled by ui::persistence_tick() in the main loop.
             // render_t::start_render() owns the INSERT key, WS_EX_TRANSPARENT toggle, and F7 panic kill.
             // We just read the result — zero desync, zero double-handler.
             // ── Rivals Rage: tp-lock re-write (every frame, keeps us glued behind target) ──
