@@ -108,6 +108,7 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
     <ClInclude Include="src\features\native_chams\NativeChams.h" />
     <ClInclude Include="src\features\rage\fling\fling.h" />
     <ClInclude Include="src\features\rage\infiniteshot\infiniteshot.h" />
+    <ClInclude Include="src\features\rage\voidspam\voidspam.h" />
     <ClInclude Include="src\features\skinchanger\skinchanger.h" />
     <ClInclude Include="src\gamesupport\gamesupport.h" />
     <ClInclude Include="src\memory\evasion.h" />
@@ -186,6 +187,7 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
     <ClCompile Include="src\features\native_chams\NativeChams.cpp" />
     <ClCompile Include="src\features\radar\radar.cpp" />
     <ClCompile Include="src\features\rage\autokill\autokill.cpp" />
+    <ClCompile Include="src\features\rage\voidspam\voidspam.cpp" />
     <ClCompile Include="src\features\rage\infiniteshot\infiniteshot.cpp" />
     <ClCompile Include="src\features\rage\desync\desync.cpp" />
     <ClCompile Include="src\features\rage\fling\fling.cpp" />
