@@ -34,8 +34,9 @@ namespace voidspam
         constexpr float kMaximumFloorDistanceFromLoggedPosition = 175.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
-        constexpr auto kCycleDuration = std::chrono::milliseconds(300);
-        constexpr auto kClickPhaseStart = std::chrono::milliseconds(100);
+        constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
+        constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
+        constexpr float kTeleportHeightAboveTarget = 5.f;
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
         constexpr float kMaximumLoggedFloorDrop = 12.f;
         constexpr float kCharacterHalfWidth = 2.f;
@@ -337,8 +338,9 @@ namespace voidspam
         floor_surface_t logged_floor{};
         bool logged_floor_valid = false;
 
-        auto cycle_start = std::chrono::steady_clock::now();
-        auto next_click = cycle_start + kClickPhaseStart;
+        auto phase_start = std::chrono::steady_clock::now();
+        auto next_click = phase_start; 
+        bool attack_phase = false;
 
         std::random_device rd;
         std::mt19937 rng(rd());
@@ -377,11 +379,12 @@ namespace voidspam
                         // If no clear locations can be found, remain at the captured position
                         // rather than falling back to the old high-altitude teleport.
                         active = true;
-                        cycle_start = std::chrono::steady_clock::now();
+                        phase_start = std::chrono::steady_clock::now();
+                        attack_phase = false;
                         collect_workspace_geometry(workspace_floors, workspace_obstacles);
                         logged_floor_valid = find_logged_floor(
                             workspace_floors, original_position, logged_floor);
-                        next_click = cycle_start + kClickPhaseStart;
+                        next_click = phase_start + kPlayerTeleportOnlyDuration;
                         math::vector3 initial_random{};
                         if (logged_floor_valid &&
                             random_point_on_floor(logged_floor, workspace_obstacles,
@@ -431,6 +434,7 @@ namespace voidspam
                     workspace_floors.clear();
                     workspace_obstacles.clear();
                     logged_floor_valid = false;
+                    attack_phase = false;
                 }
                 else
                 {
@@ -449,26 +453,54 @@ namespace voidspam
             {
                 const auto now = std::chrono::steady_clock::now();
 
-                auto elapsed = now - cycle_start;
-                if (elapsed >= kCycleDuration)
+                int interval_ms = settings::rage::voidspam::interval_ms;
+                if (interval_ms < 100) interval_ms = 100;
+                if (interval_ms > 5000) interval_ms = 5000;
+
+                auto elapsed = now - phase_start;
+
+                // Ground phase lasts for the configured Time between attacks.
+                // Then the 300ms player-attack phase begins.
+                if (!attack_phase &&
+                    elapsed >= std::chrono::milliseconds(interval_ms))
                 {
-                    cycle_start = now;
-                    next_click = cycle_start + kClickPhaseStart;
+                    attack_phase = true;
+                    phase_start = now;
+                    next_click = phase_start + kPlayerTeleportOnlyDuration;
+                    elapsed = std::chrono::steady_clock::duration::zero();
+                }
+                else if (attack_phase && elapsed >= kAttackPhaseDuration)
+                {
+                    attack_phase = false;
+                    phase_start = now;
                     elapsed = std::chrono::steady_clock::duration::zero();
                 }
 
-                // Keep teleporting to the same logged floor on every worker pass.
-                math::vector3 random_position{};
-                if (logged_floor_valid &&
-                    random_point_on_floor(logged_floor, workspace_obstacles,
-                        original_position, rng, random_position))
-                    write_teleport(saved_primitive, random_position, active_rotation);
-
-                // The final 200ms of each 300ms cycle emits left clicks at 20 CPS.
-                if (elapsed >= kClickPhaseStart && now >= next_click)
+                if (!attack_phase)
                 {
-                    emulate_left_click();
-                    next_click += kClickInterval;
+                    // Randomly move around the one floor directly beneath the logged position.
+                    math::vector3 random_position{};
+                    if (logged_floor_valid &&
+                        random_point_on_floor(logged_floor, workspace_obstacles,
+                            original_position, rng, random_position))
+                        write_teleport(saved_primitive, random_position, active_rotation);
+                }
+                else
+                {
+                    // For all 300ms of the attack phase, stay 5 studs above the target.
+                    math::vector3 target_position{};
+                    if (get_combat_target_head_position(target_position))
+                    {
+                        target_position.y += kTeleportHeightAboveTarget;
+                        write_teleport(saved_primitive, target_position, active_rotation);
+                    }
+
+                    // During only the final 200ms, also emulate left clicks at 20 CPS.
+                    if (elapsed >= kPlayerTeleportOnlyDuration && now >= next_click)
+                    {
+                        emulate_left_click();
+                        next_click += kClickInterval;
+                    }
                 }
             }
             catch (...)
