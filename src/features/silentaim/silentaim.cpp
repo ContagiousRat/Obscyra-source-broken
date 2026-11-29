@@ -271,145 +271,55 @@ static bool is_valid_target(const cache::entity_t& entity, const cache::entity_t
 
 static bool get_target_position(const cache::entity_t& entity, const math::matrix4& view, const math::vector2& dims, const math::vector2& mouse_pos, math::vector3& out_pos)
 {
-	if (settings::silentaim::target_part == 0)
+	const int selected_part = settings::silentaim::target_part;
+	const char* part_type = nullptr;
+
+	switch (selected_part)
 	{
-		float best_distance_squared = FLT_MAX;
-		math::vector3 best_pos;
-		bool found = false;
-
-		for (const auto& part_pair : entity.parts)
-		{
-			const std::string& part_name = part_pair.first;
-			rbx::part_t part = part_pair.second;
-
-			if (!part.address)
-				continue;
-
-			rbx::primitive_t prim = part.get_primitive();
-			if (!prim.address)
-				continue;
-
-			math::vector3 part_pos = prim.get_position();
-			math::vector3 part_size = prim.get_size();
-			math::matrix3 part_rot = prim.get_rotation();
-
-			if (part_size.x == 0.f && part_size.y == 0.f && part_size.z == 0.f)
-				continue;
-
-			const int num_samples_per_edge = 10;
-			const float step = 1.0f / static_cast<float>(num_samples_per_edge - 1);
-			math::vector3 half_size_local = { part_size.x * 0.5f, part_size.y * 0.5f, part_size.z * 0.5f };
-
-			struct face_definition_t
-			{
-				int normal_axis_idx;
-				float offset_sign;
-				int tangent1_axis_idx;
-				int tangent2_axis_idx;
-			};
-
-			const face_definition_t faces[6] = {
-				{ 0,  1.0f, 1, 2 },
-				{ 0, -1.0f, 1, 2 },
-				{ 1,  1.0f, 0, 2 },
-				{ 1, -1.0f, 0, 2 },
-				{ 2,  1.0f, 0, 1 },
-				{ 2, -1.0f, 0, 1 }
-			};
-
-			for (const auto& face : faces)
-			{
-				int n_idx = face.normal_axis_idx;
-				int t1_idx = face.tangent1_axis_idx;
-				int t2_idx = face.tangent2_axis_idx;
-				float offset = face.offset_sign * half_size_local[n_idx];
-
-				for (int i = 0; i < num_samples_per_edge; ++i)
-				{
-					for (int j = 0; j < num_samples_per_edge; ++j)
-					{
-						float u = i * step;
-						float v = j * step;
-
-						math::vector3 local_point{};
-						local_point[n_idx] = offset;
-
-						float t1_local = u * part_size[t1_idx] - half_size_local[t1_idx];
-						float t2_local = v * part_size[t2_idx] - half_size_local[t2_idx];
-						local_point[t1_idx] = t1_local;
-						local_point[t2_idx] = t2_local;
-
-						math::vector3 rotated_offset = part_rot * local_point;
-						math::vector3 world_point = part_pos + rotated_offset;
-
-						math::vector2 screen_point;
-						if (game::visengine.world_to_screen(world_point, screen_point, dims, view))
-						{
-							math::vector2 client_screen_point = screen_point;
-							client_screen_point.x -= game::window_offset_x;
-							client_screen_point.y -= game::window_offset_y;
-							if (client_screen_point.x > 0.0f && client_screen_point.y > 0.0f)
-							{
-								float dx = mouse_pos.x - client_screen_point.x;
-								float dy = mouse_pos.y - client_screen_point.y;
-								float distance_squared = dx * dx + dy * dy;
-
-								if (distance_squared < best_distance_squared)
-								{
-									best_distance_squared = distance_squared;
-									best_pos = world_point;
-									found = true;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-
-		if (!found)
-			return false;
-
-		out_pos = best_pos;
-	}
-	else if (settings::silentaim::target_part == 1)
+	case 0: part_type = "Head"; break;
+	case 1: part_type = "HumanoidRootPart"; break;
+	case 2: part_type = "Torso"; break;
+	case 3: part_type = "LeftArm"; break;
+	case 4: part_type = "RightArm"; break;
+	case 5: part_type = "LeftLeg"; break;
+	case 6: part_type = "RightLeg"; break;
+	case 7:
+	default:
 	{
+		const char* nearest_parts[] = {
+			"Head", "HumanoidRootPart", "Torso",
+			"LeftArm", "RightArm", "LeftLeg", "RightLeg"
+		};
 		float best_distance = FLT_MAX;
-		math::vector3 best_pos;
 		bool found = false;
-
-		for (int i = 0; i < PART_COUNT; ++i)
+		for (const char* candidate_type : nearest_parts)
 		{
-			math::vector3 pos;
-			if (bodyparts::get_part_position(entity, PART_NAMES[i], pos))
+			math::vector3 candidate_pos{};
+			if (!bodyparts::get_part_position(entity, candidate_type, candidate_pos))
+				continue;
+
+			math::vector2 screen_pos{};
+			if (!game::visengine.world_to_screen(candidate_pos, screen_pos, dims, view))
+				continue;
+
+			screen_pos.x -= game::window_offset_x;
+			screen_pos.y -= game::window_offset_y;
+			const float distance = get_distance_from_center(mouse_pos, screen_pos);
+			if (distance < best_distance)
 			{
-				math::vector2 screen_pos;
-				if (game::visengine.world_to_screen(pos, screen_pos, dims, view))
-				{
-					math::vector2 client_screen_pos = screen_pos;
-					client_screen_pos.x -= game::window_offset_x;
-					client_screen_pos.y -= game::window_offset_y;
-					float distance = get_distance_from_center(mouse_pos, client_screen_pos);
-					if (distance < best_distance)
-					{
-						best_distance = distance;
-						best_pos = pos;
-						found = true;
-					}
-				}
+				best_distance = distance;
+				out_pos = candidate_pos;
+				found = true;
 			}
 		}
-
 		if (!found)
 			return false;
+		break;
+	}
+	}
 
-		out_pos = best_pos;
-	}
-	else if (settings::silentaim::target_part >= 2 && settings::silentaim::target_part <= 7)
-	{
-		if (!bodyparts::get_part_position(entity, PART_NAMES[settings::silentaim::target_part - 2], out_pos))
-			return false;
-	}
+	if (part_type && !bodyparts::get_part_position(entity, part_type, out_pos))
+		return false;
 
 	if (settings::silentaim::enable_prediction)
 		out_pos = apply_prediction(const_cast<cache::entity_t&>(entity), out_pos);
@@ -522,60 +432,70 @@ static cache::entity_t get_closest_to_mouse()
 			if (custom_entity.root_part.position.x == 0 && custom_entity.root_part.position.y == 0 && custom_entity.root_part.position.z == 0)
 				continue;
 
-			std::vector<math::vector3> target_parts;
-
-			if (custom_entity.head.part.address)
+			cache::entity_t custom_wrapper{};
+			custom_wrapper.instance = custom_entity.instance;
+			for (const auto& part_pair : custom_entity.parts)
 			{
-				math::vector3 pos = custom_entity.head.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
+				if (part_pair.second.part.address)
+					custom_wrapper.parts[part_pair.first] = part_pair.second.part;
 			}
 
-			if (custom_entity.root_part.part.address)
+			const char* selected_part = nullptr;
+			switch (settings::silentaim::target_part)
 			{
-				math::vector3 pos = custom_entity.root_part.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
+			case 0: selected_part = "Head"; break;
+			case 1: selected_part = "HumanoidRootPart"; break;
+			case 2: selected_part = "Torso"; break;
+			case 3: selected_part = "LeftArm"; break;
+			case 4: selected_part = "RightArm"; break;
+			case 5: selected_part = "LeftLeg"; break;
+			case 6: selected_part = "RightLeg"; break;
+			default: break; // Nearest
 			}
 
-			if (target_parts.empty())
-				continue;
-
-			int hitbox_index = 0;
-			if (settings::silentaim::target_part >= 1 && settings::silentaim::target_part <= 6)
-			{
-				hitbox_index = settings::silentaim::target_part - 1;
-				if (hitbox_index == 0 && target_parts.size() > 0) hitbox_index = 0;
-				else if (hitbox_index == 1 && target_parts.size() > 1) hitbox_index = 1;
-				else hitbox_index = 0;
-			}
+			math::vector3 target_pos{};
+			bool got_target_part = false;
+			if (selected_part)
+				got_target_part = bodyparts::get_part_position(custom_wrapper, selected_part, target_pos);
 			else
 			{
+				const char* nearest_parts[] = {
+					"Head", "HumanoidRootPart", "Torso",
+					"LeftArm", "RightArm", "LeftLeg", "RightLeg"
+				};
 				float best_part_distance = FLT_MAX;
-				int best_part_index = 0;
-				for (size_t i = 0; i < target_parts.size(); ++i)
+				for (const char* part_type : nearest_parts)
 				{
-					math::vector2 screen_pos;
-					if (game::visengine.world_to_screen(target_parts[i], screen_pos, dims, view))
+					math::vector3 candidate{};
+					if (!bodyparts::get_part_position(custom_wrapper, part_type, candidate))
+						continue;
+					math::vector2 screen_pos{};
+					if (!game::visengine.world_to_screen(candidate, screen_pos, dims, view))
+						continue;
+					screen_pos.x -= game::window_offset_x;
+					screen_pos.y -= game::window_offset_y;
+					const float distance = get_distance_from_center(mouse_pos, screen_pos);
+					if (distance < best_part_distance)
 					{
-						math::vector2 client_screen_pos = screen_pos;
-						client_screen_pos.x -= game::window_offset_x;
-						client_screen_pos.y -= game::window_offset_y;
-						float distance = get_distance_from_center(mouse_pos, client_screen_pos);
-						if (distance < best_part_distance)
-						{
-							best_part_distance = distance;
-							best_part_index = static_cast<int>(i);
-						}
+						best_part_distance = distance;
+						target_pos = candidate;
+						got_target_part = true;
 					}
 				}
-				hitbox_index = best_part_index;
 			}
 
-			if (hitbox_index >= static_cast<int>(target_parts.size()))
-				hitbox_index = 0;
-
-			math::vector3 target_pos = target_parts[hitbox_index];
+			// Custom entity metadata may only contain Head/Root; preserve those
+			// cached positions as a safe fallback if the requested part is absent.
+			if (!got_target_part)
+			{
+				if (settings::silentaim::target_part == 1 &&
+					custom_entity.root_part.part.address)
+					target_pos = custom_entity.root_part.position;
+				else if (custom_entity.head.part.address)
+					target_pos = custom_entity.head.position;
+				else
+					continue;
+			}
 
 			if (isnan(target_pos.x) || isnan(target_pos.y) || isnan(target_pos.z) ||
 				(target_pos.x == 0 && target_pos.y == 0 && target_pos.z == 0))
