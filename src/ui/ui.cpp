@@ -101,7 +101,7 @@ static bool g_window_size_loaded = false;
 static void LoadUiWindowSize() {
     if (g_window_size_loaded) return;
     g_window_size_loaded = true;
-    std::ifstream f("configs/ui_size.ini");
+    std::ifstream f(config::get_config_directory() + "\\ui_size.ini");
     float width = kW, height = kH;
     if (f >> width >> height) {
         if (std::isfinite(width) && std::isfinite(height) &&
@@ -112,8 +112,8 @@ static void LoadUiWindowSize() {
 }
 
 static void SaveUiWindowSize() {
-    CreateDirectoryA("configs", nullptr);
-    std::ofstream f("configs/ui_size.ini", std::ios::trunc);
+    config::ensure_config_directory();
+    std::ofstream f(config::get_config_directory() + "\\ui_size.ini", std::ios::trunc);
     if (f)
         f << g_saved_window_size.x << ' ' << g_saved_window_size.y << '\n';
 }
@@ -1367,7 +1367,7 @@ static const int   kFireModeCount = 2;
     static void LoadUiTheme() {
         if (g_theme_loaded) return;
         g_theme_loaded = true;
-        std::ifstream f("configs/theme.ini");
+        std::ifstream f(config::get_config_directory() + "\\theme.ini");
         if (!f) return;
         f >> T::ACCENT.x >> T::ACCENT.y >> T::ACCENT.z
           >> T::WINDOW.x >> T::WINDOW.y >> T::WINDOW.z
@@ -1385,8 +1385,8 @@ static const int   kFireModeCount = 2;
     }
     static void SaveUiTheme() {
         T::ACCENT = ImVec4(settings::ui::accent_color[0], settings::ui::accent_color[1], settings::ui::accent_color[2], settings::ui::accent_color[3]);
-        CreateDirectoryA("configs", nullptr);
-        std::ofstream f("configs/theme.ini", std::ios::trunc);
+        config::ensure_config_directory();
+        std::ofstream f(config::get_config_directory() + "\\theme.ini", std::ios::trunc);
         if (!f) return;
         f << T::ACCENT.x << ' ' << T::ACCENT.y << ' ' << T::ACCENT.z << '\n'
           << T::WINDOW.x << ' ' << T::WINDOW.y << ' ' << T::WINDOW.z << '\n'
