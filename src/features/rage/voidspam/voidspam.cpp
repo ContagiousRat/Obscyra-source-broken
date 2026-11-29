@@ -36,9 +36,7 @@ namespace voidspam
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
         constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
-        constexpr float kTeleportHeightAboveTarget = 5.f;
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
-        constexpr float kMaximumLoggedFloorDrop = 12.f;
         constexpr float kCharacterHalfWidth = 2.f;
         constexpr float kCharacterHalfHeight = 3.f;
 
@@ -227,7 +225,7 @@ namespace voidspam
                 // A surface above the logged position is never selected.
                 if (dx > floor.half_size.x - kFloorEdgeMargin ||
                     dz > floor.half_size.z - kFloorEdgeMargin ||
-                    drop < 0.f || drop > kMaximumLoggedFloorDrop)
+                    drop < 0.f || drop > kMaximumFloorDistanceFromLoggedPosition)
                     continue;
 
                 if (!found || floor.top_y > highest_floor_y)
@@ -379,18 +377,42 @@ namespace voidspam
                         // If no clear locations can be found, remain at the captured position
                         // rather than falling back to the old high-altitude teleport.
                         active = true;
-                        phase_start = std::chrono::steady_clock::now();
                         attack_phase = false;
                         collect_workspace_geometry(workspace_floors, workspace_obstacles);
                         logged_floor_valid = find_logged_floor(
                             workspace_floors, original_position, logged_floor);
+
+                        // If activation begins while airborne, first place the local
+                        // player over the nearest floor directly below the logged X/Z.
+                        // The ground-phase timer starts only after this placement.
+                        if (logged_floor_valid)
+                        {
+                            const math::vector3 floor_start{
+                                original_position.x,
+                                logged_floor.top_y + kTeleportHeightAboveFloor,
+                                original_position.z
+                            };
+                            const float dx = floor_start.x - original_position.x;
+                            const float dy = floor_start.y - original_position.y;
+                            const float dz = floor_start.z - original_position.z;
+                            const float max_distance_sq =
+                                kMaximumFloorDistanceFromLoggedPosition *
+                                kMaximumFloorDistanceFromLoggedPosition;
+
+                            if (dx * dx + dy * dy + dz * dz <= max_distance_sq &&
+                                point_is_clear(logged_floor, workspace_obstacles, floor_start))
+                            {
+                                write_teleport(saved_primitive, floor_start,
+                                    active_rotation, kTeleportWriteIterations);
+                            }
+                            else
+                            {
+                                logged_floor_valid = false;
+                            }
+                        }
+
+                        phase_start = std::chrono::steady_clock::now();
                         next_click = phase_start + kPlayerTeleportOnlyDuration;
-                        math::vector3 initial_random{};
-                        if (logged_floor_valid &&
-                            random_point_on_floor(logged_floor, workspace_obstacles,
-                                original_position, rng, initial_random))
-                            write_teleport(saved_primitive, initial_random,
-                                active_rotation, kTeleportWriteIterations);
                     }
                 }
                 catch (...)
@@ -491,7 +513,7 @@ namespace voidspam
                     math::vector3 target_position{};
                     if (get_combat_target_head_position(target_position))
                     {
-                        target_position.y += kTeleportHeightAboveTarget;
+                        target_position.y += settings::rage::voidspam::target_height;
                         write_teleport(saved_primitive, target_position, active_rotation);
                     }
 
