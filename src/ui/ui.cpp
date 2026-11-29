@@ -1591,7 +1591,6 @@ static const int   kFireModeCount = 2;
         if (Checkbox("mn.sc", "Show Console", show_console)) {
             settings::menu::hide_console = !show_console;
             external_config::hide_console = settings::menu::hide_console;
-            external_config::save();
         }
         Checkbox("mn.pm", "Performance Mode", settings::menu::performance_mode);
         GEnd();
