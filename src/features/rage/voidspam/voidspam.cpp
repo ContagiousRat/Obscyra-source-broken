@@ -286,6 +286,9 @@ namespace voidspam
         std::vector<part_bounds_t> workspace_parts;
         math::vector3 safe_spot{};
         bool safe_spot_valid = false;
+        // Hold the camera at its activation position while Voidspam is active.
+        bool camera_frozen = false;
+        math::vector3 frozen_camera_position{};
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
@@ -315,6 +318,17 @@ namespace voidspam
             {
                 try
                 {
+                    // Freeze the camera before doing any Voidspam teleport/scanning work.
+                    camera_frozen = false;
+                    if (game::camera)
+                    {
+                        frozen_camera_position = memory->read<math::vector3>(
+                            game::camera + Offsets::Camera::Position);
+                        camera_frozen = true;
+                        memory->write<math::vector3>(
+                            game::camera + Offsets::Camera::Position, frozen_camera_position);
+                    }
+
                     uintptr_t primitive = 0;
                     if (get_local_primitive(primitive))
                     {
@@ -343,6 +357,10 @@ namespace voidspam
                                     active_rotation, kTeleportWriteIterations);
                         }
                     }
+                    else
+                    {
+                        camera_frozen = false;
+                    }
                 }
                 catch (...)
                 {
@@ -351,6 +369,7 @@ namespace voidspam
                     {
                         saved_primitive = 0;
                         active = false;
+                        camera_frozen = false;
                     }
                 }
             }
@@ -385,6 +404,7 @@ namespace voidspam
                     workspace_parts.clear();
                     safe_spot_valid = false;
                     in_burst = false;
+                    camera_frozen = false;
                 }
                 else
                 {
@@ -478,6 +498,21 @@ namespace voidspam
             catch (...)
             {
                 // Keep the worker alive if a transient Roblox read/write fails.
+            }
+
+            // Re-apply the saved camera position each worker tick so Roblox camera
+            // updates cannot follow the character while Voidspam teleports it.
+            if (active && camera_frozen && game::camera)
+            {
+                try
+                {
+                    memory->write<math::vector3>(
+                        game::camera + Offsets::Camera::Position, frozen_camera_position);
+                }
+                catch (...)
+                {
+                    // Retry on the next tick.
+                }
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
