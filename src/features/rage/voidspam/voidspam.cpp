@@ -24,8 +24,9 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kAnchorHeight = 500000.f;
+        constexpr float kAnchorHeight = 10000000.f;
         constexpr float kRandomRadius = 50000.f;
+        constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
@@ -47,84 +48,68 @@ namespace voidspam
             return primitive != 0;
         }
 
-        bool get_aimbot_target_position(math::vector3& position)
+        bool get_combat_target_head_position(math::vector3& position)
         {
-            const cache::entity_t target = aimbot::player;
-            if (!target.instance.address)
+            cache::entity_t target{};
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                const uint64_t selected = settings::rage::playerlist::selected_address;
+                if (selected != 0)
+                {
+                    for (const auto& entity : cache::cached_players)
+                        if (entity.instance.address == selected) { target = entity; break; }
+                }
+                if (!target.instance.address && aimbot::sticky_target.instance.address)
+                {
+                    for (const auto& entity : cache::cached_players)
+                        if (entity.instance.address == aimbot::sticky_target.instance.address) { target = entity; break; }
+                }
+                if (!target.instance.address && aimbot::player.instance.address)
+                {
+                    for (const auto& entity : cache::cached_players)
+                        if (entity.instance.address == aimbot::player.instance.address) { target = entity; break; }
+                }
+            }
+            if (!target.instance.address || target.health <= 0.f || target.knocked)
                 return false;
-
             auto part = target.parts.find("Head");
             if (part == target.parts.end() || !part->second.address)
                 part = target.parts.find("UpperTorso");
             if (part == target.parts.end() || !part->second.address)
-                part = target.parts.find("HumanoidRootPart");
-            if (part == target.parts.end() || !part->second.address)
                 return false;
-
             const uintptr_t target_primitive = memory->read<uintptr_t>(
                 part->second.address + Offsets::BasePart::Primitive);
             if (!target_primitive)
                 return false;
-
             position = memory->read<math::vector3>(
                 target_primitive + Offsets::Primitive::Position);
             return true;
         }
 
-        void write_teleport(uintptr_t primitive, const math::vector3& position)
+        void write_teleport(uintptr_t primitive, const math::vector3& position,
+            const math::matrix3& rotation, int iterations = 1)
         {
             const math::vector3 zero{};
-            memory->write<math::vector3>(
-                primitive + Offsets::Primitive::Position, position);
-            memory->write<math::vector3>(
-                primitive + Offsets::Primitive::AssemblyLinearVelocity, zero);
-            memory->write<math::vector3>(
-                primitive + Offsets::Primitive::AssemblyAngularVelocity, zero);
+            for (int i = 0; i < iterations; ++i)
+            {
+                memory->write<math::vector3>(primitive + Offsets::Primitive::Position, position);
+                memory->write<math::matrix3>(primitive + Offsets::Primitive::Rotation, rotation);
+                memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyLinearVelocity, zero);
+                memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyAngularVelocity, zero);
+            }
         }
 
-        math::vector3 random_near(const math::vector3& center, float max_distance, std::mt19937& rng)
+        math::vector3 random_horizontal_near(const math::vector3& center,
+            float max_distance, std::mt19937& rng)
         {
-            std::uniform_real_distribution<float> unit(-1.f, 1.f);
+            std::uniform_real_distribution<float> angle(0.f, 6.28318530718f);
             std::uniform_real_distribution<float> radius(0.f, 1.f);
-
-            float x = 0.f, y = 0.f, z = 0.f, length_sq = 0.f;
-            do
-            {
-                x = unit(rng);
-                y = unit(rng);
-                z = unit(rng);
-                length_sq = x * x + y * y + z * z;
-            } while (length_sq > 1.f || length_sq < 0.000001f);
-
-            const float distance = max_distance * std::cbrt(radius(rng));
-            const float scale = distance / std::sqrt(length_sq);
+            const float theta = angle(rng);
+            const float distance = max_distance * std::sqrt(radius(rng));
             return {
-                center.x + x * scale,
-                center.y + y * scale,
-                center.z + z * scale
-            };
-        }
-
-        math::vector3 random_at_distance(const math::vector3& center, float distance, std::mt19937& rng)
-        {
-            if (distance <= 0.f)
-                return center;
-
-            std::uniform_real_distribution<float> unit(-1.f, 1.f);
-            float x = 0.f, y = 0.f, z = 0.f, length_sq = 0.f;
-            do
-            {
-                x = unit(rng);
-                y = unit(rng);
-                z = unit(rng);
-                length_sq = x * x + y * y + z * z;
-            } while (length_sq > 1.f || length_sq < 0.000001f);
-
-            const float scale = distance / std::sqrt(length_sq);
-            return {
-                center.x + x * scale,
-                center.y + y * scale,
-                center.z + z * scale
+                center.x + std::cos(theta) * distance,
+                center.y,
+                center.z + std::sin(theta) * distance
             };
         }
 
@@ -146,6 +131,8 @@ namespace voidspam
         bool saved_position_valid = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
+        math::matrix3 original_rotation{};
+        math::matrix3 active_rotation{};
         math::vector3 high_anchor{};
 
         auto cycle_start = std::chrono::steady_clock::now();
@@ -182,6 +169,9 @@ namespace voidspam
                         saved_primitive = primitive;
                         original_position = memory->read<math::vector3>(
                             saved_primitive + Offsets::Primitive::Position);
+                        original_rotation = memory->read<math::matrix3>(
+                            saved_primitive + Offsets::Primitive::Rotation);
+                        active_rotation = original_rotation;
                         saved_position_valid = true;
                         high_anchor = {
                             original_position.x,
@@ -194,7 +184,7 @@ namespace voidspam
                         active = true;
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        write_teleport(saved_primitive, high_anchor);
+                        write_teleport(saved_primitive, high_anchor, active_rotation, kTeleportWriteIterations);
                     }
                 }
                 catch (...)
@@ -215,28 +205,21 @@ namespace voidspam
                     uintptr_t current_primitive = 0;
                     if (get_local_primitive(current_primitive))
                     {
-                        write_teleport(current_primitive, original_position);
+                        write_teleport(current_primitive, original_position,
+                            original_rotation, kTeleportWriteIterations);
                         restored = true;
                     }
-
-                    // Also restore the primitive captured at activation in case the
-                    // local-player cache has changed since Voidspam was enabled.
                     if (saved_primitive && saved_primitive != current_primitive)
                     {
-                        write_teleport(saved_primitive, original_position);
-                        restored = true;
-                    }
-                    else if (saved_primitive && !restored)
-                    {
-                        write_teleport(saved_primitive, original_position);
+                        write_teleport(saved_primitive, original_position,
+                            original_rotation, kTeleportWriteIterations);
                         restored = true;
                     }
                 }
                 catch (...)
                 {
-                    // Retry restoration on the next pass instead of dropping the saved position.
+                    // Keep the saved state and retry on the next pass.
                 }
-
                 if (restored)
                 {
                     active = false;
@@ -279,12 +262,15 @@ namespace voidspam
                     if (elapsed < kTargetTeleportDuration + kClickDuration)
                     {
                         math::vector3 target_position{};
-                        if (get_aimbot_target_position(target_position))
+                        if (get_combat_target_head_position(target_position))
                         {
                             const float target_distance = (std::max)(0.f,
                                 (std::min)(10.f, settings::rage::voidspam::target_height));
-                            write_teleport(saved_primitive,
-                                random_at_distance(target_position, target_distance, rng));
+                            const math::vector3 above_target{
+                                target_position.x, target_position.y + target_distance, target_position.z
+                            };
+                            write_teleport(saved_primitive, above_target,
+                                active_rotation, kTeleportWriteIterations);
 
                             if (elapsed >= kTargetTeleportDuration && now >= next_click)
                             {
@@ -294,19 +280,19 @@ namespace voidspam
                         }
                         else
                         {
-                            write_teleport(saved_primitive, random_near(high_anchor, kRandomRadius, rng));
+                            write_teleport(saved_primitive, random_horizontal_near(high_anchor, kRandomRadius, rng), active_rotation);
                         }
                     }
                     else
                     {
                         in_burst = false;
                         cycle_start = now;
-                        write_teleport(saved_primitive, high_anchor);
+                        write_teleport(saved_primitive, high_anchor, active_rotation, kTeleportWriteIterations);
                     }
                 }
                 else
                 {
-                    write_teleport(saved_primitive, random_near(high_anchor, kRandomRadius, rng));
+                    write_teleport(saved_primitive, random_horizontal_near(high_anchor, kRandomRadius, rng), active_rotation);
                 }
             }
             catch (...)
