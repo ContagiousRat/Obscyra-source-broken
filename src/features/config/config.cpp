@@ -704,7 +704,8 @@ namespace config
 		write_bool(ss, "enabled", settings::exploits::freezeplayer::enabled);
 		write_int(ss, "keybind", settings::exploits::freezeplayer::keybind);
 		write_int(ss, "activation_mode", settings::exploits::freezeplayer::activation_mode);
-		ss << "    }\n";
+		ss << "    },\n";
+		write_bool(ss, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 		ss << "  },\n";
 
 		ss << "  \"lighting\": {\n";
@@ -1763,7 +1764,7 @@ namespace config
 			settings::exploits::freezeplayer::keybind = read_int(freezeplayer_section, "keybind", settings::exploits::freezeplayer::keybind);
 			settings::exploits::freezeplayer::activation_mode = read_int(freezeplayer_section, "activation_mode", settings::exploits::freezeplayer::activation_mode);
 		}
-
+		settings::cilent::fpscaps::enabled = read_bool(exploits_section, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 
 		if (!fog_section.empty())
 		{
