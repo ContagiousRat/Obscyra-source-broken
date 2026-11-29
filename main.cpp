@@ -302,19 +302,9 @@ int main()
     std::thread(console::run).detach();
     std::this_thread::sleep_for(std::chrono::milliseconds(25));
 
-    // Autoload config if set
-    if (!external_config::autoload_config.empty())
-    {
-        if (config::config_exists(external_config::autoload_config))
-        {
-            config::load_config(external_config::autoload_config);
-            printf("Autoloaded config: %s\n", external_config::autoload_config.c_str());
-        }
-        else
-        {
-            printf("Autoload config '%s' not found, using defaults\n", external_config::autoload_config.c_str());
-        }
-    }
+    // Named configs are never loaded automatically on launch.
+    // Keep the current-config indicator blank until the user manually loads one.
+    external_config::autoload_config.clear();
 
     // Restore the rolling autosave before its background writer starts.
     if (config::config_exists("__autosave"))
