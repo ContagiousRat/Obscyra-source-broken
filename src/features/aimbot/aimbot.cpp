@@ -352,6 +352,7 @@ static bool get_target_point_for_entity
 			{
 				try
 				{
+					if (entity.humanoid.address != 0)
 					pos_3d = apply_prediction(const_cast<cache::entity_t&>(entity), pos_3d);
 				}
 				catch (...)
@@ -389,72 +390,49 @@ static bool get_target_point_for_entity
 
 	switch (target_part_to_use)
 	{
-	case 1:
+	case 0:
 		try_part("Head");
 		if (!found) try_part("head");
 		break;
-	case 2:
+	case 1:
 		try_part("HumanoidRootPart");
-		if (!found) try_part("Torso");
-		if (!found) try_part("UpperTorso");
-		if (!found) try_part("LowerTorso");
 		break;
+	case 2:
+	{
+		for (const auto& name : bodyparts::get_part_names(entity, "Torso")) try_part(name.c_str());
+		break;
+	}
 	case 3:
 	{
-		auto part_names = bodyparts::get_part_names(entity, "LeftArm");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
+		for (const auto& name : bodyparts::get_part_names(entity, "LeftArm")) try_part(name.c_str());
 		break;
 	}
 	case 4:
 	{
-		auto part_names = bodyparts::get_part_names(entity, "RightArm");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
+		for (const auto& name : bodyparts::get_part_names(entity, "RightArm")) try_part(name.c_str());
 		break;
 	}
 	case 5:
 	{
-		auto part_names = bodyparts::get_part_names(entity, "LeftLeg");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
+		for (const auto& name : bodyparts::get_part_names(entity, "LeftLeg")) try_part(name.c_str());
 		break;
 	}
 	case 6:
 	{
-		auto part_names = bodyparts::get_part_names(entity, "RightLeg");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
+		for (const auto& name : bodyparts::get_part_names(entity, "RightLeg")) try_part(name.c_str());
+		break;
+	}
+	case 7:
+	{
+		const char* common_parts[] = { "Head", "HumanoidRootPart" };
+		for (const char* name : common_parts) try_part(name);
+		const std::vector<std::string> part_types = { "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+		for (const auto& part_type : part_types)
+			for (const auto& name : bodyparts::get_part_names(entity, part_type)) try_part(name.c_str());
 		break;
 	}
 	default:
-	{
-
-		const char* common_parts[] = { "Head", "HumanoidRootPart" };
-		for (const char* name : common_parts)
-		{
-			try_part(name);
-		}
-
-		std::vector<std::string> part_types = { "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
-		for (const auto& part_type : part_types)
-		{
-			auto part_names = bodyparts::get_part_names(entity, part_type);
-			for (const auto& name : part_names)
-			{
-				try_part(name.c_str());
-			}
-		}
 		break;
-	}
 	}
 
 	if (!found)
@@ -705,60 +683,32 @@ static void camera_aimbot()
 
 	switch (target_part_to_use)
 	{
-	case 1:
-		found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos);
-		break;
-	case 2:
-		found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos);
-		break;
-	case 3:
-		found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos);
-		break;
-	case 4:
-		found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos);
-		break;
-	case 5:
-		found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos);
-		break;
-	case 6:
-		found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos);
-		break;
-	default:
+	case 0: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
+	case 1: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 2: found_part = bodyparts::get_part_position(aimbot::player, "Torso", target_pos); break;
+	case 3: found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos); break;
+	case 4: found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos); break;
+	case 5: found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos); break;
+	case 6: found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos); break;
+	case 7:
 	{
-		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+		const std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
 		float best_distance = FLT_MAX;
 		math::vector3 best_pos;
 		math::vector3 camera_pos = memory->read<math::vector3>(camera + Offsets::Camera::Position);
-
 		for (const auto& part_type : part_types)
 		{
 			math::vector3 pos;
 			if (bodyparts::get_part_position(aimbot::player, part_type, pos))
 			{
-				float distance = (pos - camera_pos).length();
-				if (distance < best_distance)
-				{
-					best_distance = distance;
-					best_pos = pos;
-					found_part = true;
-				}
+				const float distance = (pos - camera_pos).length();
+				if (distance < best_distance) { best_distance = distance; best_pos = pos; found_part = true; }
 			}
 		}
-
-		if (found_part)
-		{
-			if (std::isnan(best_pos.x) || std::isnan(best_pos.y) || std::isnan(best_pos.z) ||
-				(best_pos.x == 0.0f && best_pos.y == 0.0f && best_pos.z == 0.0f))
-			{
-				found_part = false;
-			}
-			else
-			{
-				target_pos = best_pos;
-			}
-		}
+		if (found_part) target_pos = best_pos;
 		break;
 	}
+	default: break;
 	}
 
 	if (!found_part)
@@ -1005,32 +955,29 @@ static void pf_claudeai_aimbot()
 
 	switch (target_part_to_use)
 	{
-	case 1: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
-	case 2: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 0: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
+	case 1: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 2: found_part = bodyparts::get_part_position(aimbot::player, "Torso", target_pos); break;
 	case 3: found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos); break;
 	case 4: found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos); break;
 	case 5: found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos); break;
 	case 6: found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos); break;
-	default:
+	case 7:
 	{
-		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+		const std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
 		float best_distance = FLT_MAX;
-		for (const auto& pt : part_types)
+		for (const auto& part_type : part_types)
 		{
 			math::vector3 pos;
-			if (bodyparts::get_part_position(aimbot::player, pt, pos))
+			if (bodyparts::get_part_position(aimbot::player, part_type, pos))
 			{
-				float dist = (pos - camera_pos).length();
-				if (dist < best_distance)
-				{
-					best_distance = dist;
-					target_pos = pos;
-					found_part = true;
-				}
+				const float distance = (pos - camera_pos).length();
+				if (distance < best_distance) { best_distance = distance; target_pos = pos; found_part = true; }
 			}
 		}
 		break;
 	}
+	default: break;
 	}
 
 	if (!found_part)
@@ -1299,109 +1246,27 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 			if (settings::aimbot::knock_check && is_custom_entity_knocked(custom_entity))
 				continue;
 
-			if (custom_entity.root_part.position.x == 0 && custom_entity.root_part.position.y == 0 && custom_entity.root_part.position.z == 0)
-				continue;
-
-			std::vector<math::vector3> target_parts;
-
-			if (custom_entity.head.part.address)
+			cache::entity_t custom_target{};
+			custom_target.instance = custom_entity.instance;
+			custom_target.name = custom_entity.name;
+			custom_target.display_name = custom_entity.name;
+			custom_target.humanoid = rbx::humanoid_t{ 0 };
+			for (const auto& part_pair : custom_entity.parts)
 			{
-				math::vector3 pos = custom_entity.head.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
+				if (part_pair.second.part.address != 0)
+					custom_target.parts[part_pair.first] = part_pair.second.part;
 			}
 
-			if (custom_entity.root_part.part.address)
-			{
-				math::vector3 pos = custom_entity.root_part.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
-			}
-
-			if (target_parts.empty())
-				continue;
-
-			int hitbox_index = settings::aimbot::target_part - 1;
-			if (hitbox_index >= static_cast<int>(target_parts.size()))
-				hitbox_index = 0;
-
-			math::vector3 target_pos = target_parts[hitbox_index];
-
-			if (isnan(target_pos.x) || isnan(target_pos.y) || isnan(target_pos.z) ||
-				(target_pos.x == 0 && target_pos.y == 0 && target_pos.z == 0))
-				continue;
-
-			std::uint64_t entity_key = custom_entity.instance.address;
-			auto prev_pos_it = aimbot::previous_positions.find(entity_key);
-			if (prev_pos_it != aimbot::previous_positions.end())
-			{
-				math::vector3 prev_pos = prev_pos_it->second;
-				math::vector3 pos_diff = target_pos - prev_pos;
-				float pos_change = std::sqrtf(pos_diff.x * pos_diff.x + pos_diff.y * pos_diff.y + pos_diff.z * pos_diff.z);
-				if (pos_change < 0.01f)
-				{
-					target_pos = prev_pos;
-				}
-				else
-				{
-					aimbot::previous_positions[entity_key] = target_pos;
-				}
-			}
-			else
-			{
-				aimbot::previous_positions[entity_key] = target_pos;
-			}
-
-			math::vector2 dimensions = game::visengine.get_dimensions();
-			math::matrix4 view_matrix = game::visengine.get_viewmatrix();
-			math::vector2 screen_pos;
-			if (!game::visengine.world_to_screen(target_pos, screen_pos, dimensions, view_matrix))
-				continue;
-
-			if (screen_pos.x < 0 || screen_pos.y < 0 || screen_pos.x > dimensions.x || screen_pos.y > dimensions.y)
-				continue;
-
-			math::vector2 cursor_pos = { dimensions.x * 0.5f, dimensions.y * 0.5f };
-			float distance_2d = sqrtf((screen_pos.x - cursor_pos.x) * (screen_pos.x - cursor_pos.x) +
-				(screen_pos.y - cursor_pos.y) * (screen_pos.y - cursor_pos.y));
-
-			if (settings::aimbot::use_fov && distance_2d > settings::aimbot::fov)
+			float distance_2d{};
+			math::vector2 screen_pos{};
+			if (!get_target_point_for_entity(custom_target, view, dims, settings::aimbot::fov,
+				distance_2d, screen_pos, settings::aimbot::mode == 2))
 				continue;
 
 			if (distance_2d < closest)
 			{
 				closest = distance_2d;
-				best_player = cache::entity_t{};
-				best_player.instance = custom_entity.instance;
-				best_player.name = custom_entity.name;
-				best_player.display_name = custom_entity.name;
-				best_player.humanoid = rbx::humanoid_t{ 0 };
-				best_player.rig_type = 0;
-				best_player.team = 0;
-				best_player.health = 0.0f;
-				best_player.max_health = 0.0f;
-				best_player.knocked = false;
-
-				best_player.parts.clear();
-				for (const auto& part_pair : custom_entity.parts)
-				{
-					if (part_pair.second.part.address != 0)
-					{
-						try
-						{
-							rbx::part_t part_copy = part_pair.second.part;
-							rbx::primitive_t test_prim = part_copy.get_primitive();
-							if (test_prim.address != 0)
-							{
-								best_player.parts[part_pair.first] = part_pair.second.part;
-							}
-						}
-						catch (...)
-						{
-							continue;
-						}
-					}
-				}
+				best_player = custom_target;
 			}
 		}
 	}
