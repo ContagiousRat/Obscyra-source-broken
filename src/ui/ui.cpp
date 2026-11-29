@@ -1914,7 +1914,7 @@ static const int   kFireModeCount = 2;
                         // toggle: fire once per press edge
                         static bool s_rbt_prev = false;
                         if (is_now_active && !s_rbt_prev) {
-                            s_rbot_kb_toggle_st = !s_rbot_kb_toggle_st;
+                            settings::rage::combat_teleport::enabled = !settings::rage::combat_teleport::enabled;
                         }
                         s_rbt_prev = is_now_active;
                         kb_fire = s_rbot_kb_toggle_st;
