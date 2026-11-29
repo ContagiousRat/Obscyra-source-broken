@@ -1701,7 +1701,6 @@ namespace config
 			settings::exploits::freezeplayer::keybind = read_int(freezeplayer_section, "keybind", settings::exploits::freezeplayer::keybind);
 			settings::exploits::freezeplayer::activation_mode = read_int(freezeplayer_section, "activation_mode", settings::exploits::freezeplayer::activation_mode);
 		}
-		settings::cilent::fpscaps::enabled = read_bool(exploits_section, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 
 		if (!fog_section.empty())
 		{
@@ -1895,12 +1894,6 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::auto_refresh", settings::custom_entities::auto_refresh);
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::refresh_rate", settings::custom_entities::refresh_rate);
 				external_config::hide_console = settings::menu::hide_console;
-				try
-				{
-					if (feature_snapshot.contains("settings::watermark::text_color") &&
-						for (size_t i = 0; i < 4; ++i)
-				}
-				catch (...) {}
 				try
 				{
 					auto dex_it = feature_snapshot.find("render_config_state::dex_enabled");
