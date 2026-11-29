@@ -463,6 +463,7 @@ namespace config
 		write_bool(ss, "streamproof", settings::menu::streamproof);
 		write_bool(ss, "vsync", settings::menu::vsync);
 		write_bool(ss, "performance_mode", settings::menu::performance_mode);
+		write_int(ss, "panic_key", settings::menu::panic_key);
 		ss << "  },\n";
 
 		ss << "  \"aimbot\": {\n";
@@ -550,6 +551,10 @@ namespace config
 		write_bool(ss, "hitsounds", settings::rage::hitsounds);
 		write_int(ss, "hitsound_type", settings::rage::hitsound_type);
 		write_bool(ss, "rapidfire", settings::rage::rapidfire);
+		write_bool(ss, "voidspam_enabled", settings::rage::voidspam::enabled);
+		write_int(ss, "voidspam_keybind", settings::rage::voidspam::keybind);
+		write_int(ss, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
+		write_int(ss, "voidspam_interval_ms", settings::rage::voidspam::interval_ms);
 		write_bool(ss, "hipheight_enabled", settings::rage::hipheight::enabled);
 		write_float(ss, "hipheight_height", settings::rage::hipheight::height);
 		write_bool(ss, "spin360_enabled", settings::rage::spin360::enabled);
@@ -1229,6 +1234,7 @@ namespace config
 	void reset_to_defaults()
 	{
 		settings::menu::menu_keybind = VK_INSERT;
+		settings::menu::panic_key = VK_F7;
 		settings::menu::watermark = false;
 		settings::menu::streamproof = false;
 		settings::menu::vsync = false;
@@ -1476,6 +1482,7 @@ namespace config
 			settings::menu::streamproof = read_bool(menu_section, "streamproof", settings::menu::streamproof);
 			settings::menu::vsync = read_bool(menu_section, "vsync", settings::menu::vsync);
 			settings::menu::performance_mode = read_bool(menu_section, "performance_mode", settings::menu::performance_mode);
+			settings::menu::panic_key = read_int(menu_section, "panic_key", settings::menu::panic_key);
 		}
 
 		if (!aimbot_section.empty())
@@ -1568,6 +1575,10 @@ namespace config
 			settings::rage::hitsounds = read_bool(rage_section, "hitsounds", settings::rage::hitsounds);
 			settings::rage::hitsound_type = read_int(rage_section, "hitsound_type", settings::rage::hitsound_type);
 			settings::rage::rapidfire = read_bool(rage_section, "rapidfire", settings::rage::rapidfire);
+			settings::rage::voidspam::enabled = read_bool(rage_section, "voidspam_enabled", settings::rage::voidspam::enabled);
+			settings::rage::voidspam::keybind = read_int(rage_section, "voidspam_keybind", settings::rage::voidspam::keybind);
+			settings::rage::voidspam::activation_mode = read_int(rage_section, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
+			settings::rage::voidspam::interval_ms = (std::max)(100, (std::min)(5000, read_int(rage_section, "voidspam_interval_ms", settings::rage::voidspam::interval_ms)));
 			settings::rage::hipheight::enabled = read_bool(rage_section, "hipheight_enabled", settings::rage::hipheight::enabled);
 			settings::rage::hipheight::height = read_float(rage_section, "hipheight_height", settings::rage::hipheight::height);
 			settings::rage::spin360::enabled = read_bool(rage_section, "spin360_enabled", settings::rage::spin360::enabled);
