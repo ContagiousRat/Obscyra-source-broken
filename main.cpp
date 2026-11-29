@@ -57,6 +57,19 @@ static void reset_stall_log()
 
 int main()
 {
+    // Resolve every relative data path (configs, window size, theme, offsets) beside the EXE.
+    // Shortcuts and IDE launch settings can otherwise give the process a different working directory.
+    char executable_path[MAX_PATH]{};
+    if (GetModuleFileNameA(nullptr, executable_path, MAX_PATH) != 0)
+    {
+        char* last_separator = strrchr(executable_path, '\\\\');
+        if (last_separator)
+        {
+            *last_separator = '\\0';
+            SetCurrentDirectoryA(executable_path);
+        }
+    }
+
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     // Load external config (rebranding) first
