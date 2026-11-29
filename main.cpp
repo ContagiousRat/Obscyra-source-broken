@@ -315,6 +315,14 @@ int main()
         }
     }
 
+    // Persist the full settings snapshot independently of menu visibility.
+    std::thread([]() {
+        for (;;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(750));
+        config::save_config("__autosave");
+        }
+    }).detach();
+
     if (!render->create_window())
     {
         printf("failed to create window\n");
