@@ -138,6 +138,12 @@ namespace settings
 		}
 
 
+		namespace combat_teleport
+		{
+			inline int keybind{ 0 };
+			inline int activation_mode{ 1 }; // 0=toggle, 1=hold, 2=always
+		}
+
 		namespace playerlist
 		{
 			inline bool enabled{ false };
