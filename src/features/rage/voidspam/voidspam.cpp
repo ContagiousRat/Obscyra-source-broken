@@ -131,6 +131,22 @@ namespace voidspam
             if (!game::workspace.address)
                 return;
 
+            // The local character's own body parts overlap the starting position.
+            // They must not be treated as obstacles, or the initial floor-clearance
+            // check can invalidate the floor before the ground phase ever runs.
+            std::unordered_set<uintptr_t> local_character_parts;
+            {
+                cache::entity_t local{};
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                local = cache::cached_local_player;
+                for (const auto& part : local.parts)
+                {
+                    if (part.second.address)
+                        local_character_parts.insert(
+                            static_cast<uintptr_t>(part.second.address));
+                }
+            }
+
             std::vector<rbx::instance_t> pending;
             pending.emplace_back(game::workspace.address);
             std::unordered_set<uintptr_t> visited;
@@ -151,7 +167,9 @@ namespace voidspam
                 const uintptr_t primitive = memory->read<uintptr_t>(
                     current.address + Offsets::BasePart::Primitive);
 
-                if (primitive && primitive != 0xFFFFFFFFFFFFFFFFull)
+                if (primitive && primitive != 0xFFFFFFFFFFFFFFFFull &&
+                    local_character_parts.find(static_cast<uintptr_t>(current.address)) ==
+                        local_character_parts.end())
                 {
                     const math::vector3 position = memory->read<math::vector3>(
                         primitive + Offsets::Primitive::Position);
