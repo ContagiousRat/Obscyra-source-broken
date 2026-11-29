@@ -1257,6 +1257,8 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 
 			cache::entity_t custom_wrapper{};
 			custom_wrapper.instance = custom_entity.instance;
+			const math::vector2 candidate_dims = game::visengine.get_dimensions();
+			const math::matrix4 candidate_view = game::visengine.get_viewmatrix();
 			for (const auto& part_pair : custom_entity.parts)
 			{
 				if (part_pair.second.part.address)
@@ -1293,9 +1295,9 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 					if (!bodyparts::get_part_position(custom_wrapper, part_type, candidate))
 						continue;
 					math::vector2 candidate_screen{};
-					if (!game::visengine.world_to_screen(candidate, candidate_screen, dimensions, view_matrix))
+					if (!game::visengine.world_to_screen(candidate, candidate_screen, candidate_dims, candidate_view))
 						continue;
-					const math::vector2 screen_center{ dimensions.x * 0.5f, dimensions.y * 0.5f };
+					const math::vector2 screen_center{ candidate_dims.x * 0.5f, candidate_dims.y * 0.5f };
 					const float distance = get_distance_from_center(screen_center, candidate_screen);
 					if (distance < best_part_distance)
 					{
