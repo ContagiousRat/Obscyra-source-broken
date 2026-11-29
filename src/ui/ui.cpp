@@ -89,7 +89,6 @@ static bool          s_rbot_tp_locked = false;
 static math::vector3 s_rbot_tp_lock_pos = {};
 static uint64_t      s_rbot_tp_lock_prim = 0;
 // ─── Rage Bot keybind teleport ───────────────────────────────────────────────
-static bool s_rbot_kb_toggle_st = false; // runtime toggle state
 
 static constexpr float kW = 700.f;   // window size (-5px narrower)
 static constexpr float kH = 760.f;   // (+5px taller)
