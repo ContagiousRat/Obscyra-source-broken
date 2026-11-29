@@ -2807,7 +2807,9 @@ namespace config
 		}
 		catch (...) {}
 
-		// Restore Settings-tab preferences after feature values have been loaded.
+		// User presets leave Settings untouched; the internal autosave restores them on startup.
+		if (name != "__autosave") {
+			// Restore Settings-tab preferences after feature values have been loaded.
 		settings::menu::menu_keybind = keep_menu_keybind;
 		settings::menu::panic_key = keep_panic_key;
 		settings::menu::watermark = keep_menu_watermark;
@@ -2829,7 +2831,8 @@ namespace config
 		settings::watermark::pos_x = keep_wm_pos_x;
 		settings::watermark::pos_y = keep_wm_pos_y;
 		settings::watermark::pos_initialized = keep_wm_pos_initialized;
-		for (int i = 0; i < 4; ++i) settings::watermark::text_color[i] = keep_wm_text_color[i];
+			for (int i = 0; i < 4; ++i) settings::watermark::text_color[i] = keep_wm_text_color[i];
+		}
 		return true;
 	}
 
