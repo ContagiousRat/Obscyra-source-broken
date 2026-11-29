@@ -65,7 +65,7 @@ int main()
         char* last_separator = strrchr(executable_path, '\\');
         if (last_separator)
         {
-            *last_separator = '\\0';
+            *last_separator = '\0';
             SetCurrentDirectoryA(executable_path);
         }
     }
