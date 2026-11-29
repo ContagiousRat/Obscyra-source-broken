@@ -112,8 +112,11 @@ static void LoadUiWindowSize() {
 }
 
 static void SaveUiWindowSize() {
-    config::ensure_config_directory();
-    std::ofstream f(config::get_config_directory() + "\\ui_size.ini", std::ios::trunc);
+    const std::string config_dir = config::get_config_directory();
+    const DWORD attributes = GetFileAttributesA(config_dir.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+        return; // Never recreate a folder the user intentionally removed.
+    std::ofstream f(config_dir + "\\ui_size.ini", std::ios::trunc);
     if (f)
         f << g_saved_window_size.x << ' ' << g_saved_window_size.y << '\n';
 }
@@ -1385,8 +1388,11 @@ static const int   kFireModeCount = 2;
     }
     static void SaveUiTheme() {
         T::ACCENT = ImVec4(settings::ui::accent_color[0], settings::ui::accent_color[1], settings::ui::accent_color[2], settings::ui::accent_color[3]);
-        config::ensure_config_directory();
-        std::ofstream f(config::get_config_directory() + "\\theme.ini", std::ios::trunc);
+        const std::string config_dir = config::get_config_directory();
+        const DWORD attributes = GetFileAttributesA(config_dir.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+            return; // Do not recreate deleted config storage from appearance autosave.
+        std::ofstream f(config_dir + "\\theme.ini", std::ios::trunc);
         if (!f) return;
         f << T::ACCENT.x << ' ' << T::ACCENT.y << ' ' << T::ACCENT.z << '\n'
           << T::WINDOW.x << ' ' << T::WINDOW.y << ' ' << T::WINDOW.z << '\n'
