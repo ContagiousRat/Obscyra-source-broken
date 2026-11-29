@@ -40,9 +40,6 @@ static void silentaim_log(const char* message)
 	fclose(file);
 }
 
-static std::vector<const char*> PART_NAMES = { "Head", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
-static constexpr int PART_COUNT = 6;
-
 static rbx::vector2int16 make_viewport_from_target(const math::vector2& screenSize, const math::vector2& targetScreen)
 {
 	const auto clamp_i16 = [](int v) -> int16_t
