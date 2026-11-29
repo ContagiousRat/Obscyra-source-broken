@@ -1255,32 +1255,68 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 			if (custom_entity.root_part.position.x == 0 && custom_entity.root_part.position.y == 0 && custom_entity.root_part.position.z == 0)
 				continue;
 
-			std::vector<math::vector3> target_parts;
-
-			if (custom_entity.head.part.address)
+			cache::entity_t custom_wrapper{};
+			custom_wrapper.instance = custom_entity.instance;
+			for (const auto& part_pair : custom_entity.parts)
 			{
-				math::vector3 pos = custom_entity.head.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
+				if (part_pair.second.part.address)
+					custom_wrapper.parts[part_pair.first] = part_pair.second.part;
 			}
 
-			if (custom_entity.root_part.part.address)
+			const char* selected_part = nullptr;
+			switch (settings::aimbot::target_part)
 			{
-				math::vector3 pos = custom_entity.root_part.position;
-				if (pos.x != 0 || pos.y != 0 || pos.z != 0)
-					target_parts.push_back(pos);
+			case 0: selected_part = "Head"; break;
+			case 1: selected_part = "HumanoidRootPart"; break;
+			case 2: selected_part = "Torso"; break;
+			case 3: selected_part = "LeftArm"; break;
+			case 4: selected_part = "RightArm"; break;
+			case 5: selected_part = "LeftLeg"; break;
+			case 6: selected_part = "RightLeg"; break;
+			default: break; // Nearest
 			}
 
-			if (target_parts.empty())
-				continue;
+			math::vector3 target_pos{};
+			bool got_target_part = false;
+			if (selected_part)
+				got_target_part = bodyparts::get_part_position(custom_wrapper, selected_part, target_pos);
+			else
+			{
+				const char* nearest_parts[] = {
+					"Head", "HumanoidRootPart", "Torso",
+					"LeftArm", "RightArm", "LeftLeg", "RightLeg"
+				};
+				float best_part_distance = FLT_MAX;
+				for (const char* part_type : nearest_parts)
+				{
+					math::vector3 candidate{};
+					if (!bodyparts::get_part_position(custom_wrapper, part_type, candidate))
+						continue;
+					math::vector2 candidate_screen{};
+					if (!game::visengine.world_to_screen(candidate, candidate_screen, dimensions, view_matrix))
+						continue;
+					const math::vector2 screen_center{ dimensions.x * 0.5f, dimensions.y * 0.5f };
+					const float distance = get_distance_from_center(screen_center, candidate_screen);
+					if (distance < best_part_distance)
+					{
+						best_part_distance = distance;
+						target_pos = candidate;
+						got_target_part = true;
+					}
+				}
+			}
 
-			// Custom entities expose Head and Root in this target list.
-			// Keep the UI's zero-based mapping (0=Head, 1=Root).
-			int hitbox_index = settings::aimbot::target_part == 1 ? 1 : 0;
-			if (hitbox_index >= static_cast<int>(target_parts.size()))
-				hitbox_index = 0;
-
-			math::vector3 target_pos = target_parts[hitbox_index];
+			if (!got_target_part)
+			{
+				// Some custom entity sources only expose cached Head/Root metadata.
+				if (settings::aimbot::target_part == 1 &&
+					custom_entity.root_part.part.address)
+					target_pos = custom_entity.root_part.position;
+				else if (custom_entity.head.part.address)
+					target_pos = custom_entity.head.position;
+				else
+					continue;
+			}
 
 			if (isnan(target_pos.x) || isnan(target_pos.y) || isnan(target_pos.z) ||
 				(target_pos.x == 0 && target_pos.y == 0 && target_pos.z == 0))
