@@ -93,8 +93,30 @@ static int  s_rbot_kb_activation = 1;   // 0=toggle 1=hold 2=always
 static int  s_rbot_keybind = 0;
 static bool s_rbot_kb_toggle_st = false; // toggle state
 
-static constexpr float kW = 700.f;   // window size (-5px narrower)
-static constexpr float kH = 760.f;   // (+5px taller)
+static constexpr float kW = 700.f;
+static constexpr float kH = 760.f;
+static ImVec2 g_saved_window_size{ kW, kH };
+static bool g_window_size_loaded = false;
+
+static void LoadUiWindowSize() {
+    if (g_window_size_loaded) return;
+    g_window_size_loaded = true;
+    std::ifstream f("configs/ui_size.ini");
+    float width = kW, height = kH;
+    if (f >> width >> height) {
+        if (std::isfinite(width) && std::isfinite(height) &&
+            width >= 360.f && height >= 420.f) {
+            g_saved_window_size = { width, height };
+        }
+    }
+}
+
+static void SaveUiWindowSize() {
+    CreateDirectoryA("configs", nullptr);
+    std::ofstream f("configs/ui_size.ini", std::ios::trunc);
+    if (f)
+        f << g_saved_window_size.x << ' ' << g_saved_window_size.y << '\\n';
+}
 
 // ─── ImGui Style helper ─────────────────────────────────────────────────────
 static void apply_theme() {
@@ -1873,7 +1895,10 @@ static const int   kFireModeCount = 2;
     // ─── ui::render & ui::frame_size ─────────────────────────────────────────────
     namespace ui {
 
-        ImVec2 frame_size() { return { kW, kH }; }
+        ImVec2 frame_size() {
+            LoadUiWindowSize();
+            return g_saved_window_size;
+        }
 
         void set_nav(int n) { (void)n; }   // legacy external hook; navigation is now in the sidebar
         void set_tab(int t) { g_tab = t; }   // called by render.cpp topbar
@@ -1881,6 +1906,7 @@ static const int   kFireModeCount = 2;
 
         void render() {
             LoadUiTheme();
+            LoadUiWindowSize();
             // Use the project's existing external-config autoload setting.
             static bool s_last_config_checked = false;
             if (!s_last_config_checked) {
@@ -1898,7 +1924,7 @@ static const int   kFireModeCount = 2;
             // Keep a rolling snapshot so settings and feature changes survive restarts.
             static auto s_last_autosave = std::chrono::steady_clock::now();
             const auto s_now = std::chrono::steady_clock::now();
-            if (s_now - s_last_autosave >= std::chrono::seconds(2)) {
+            if (s_now - s_last_autosave >= std::chrono::milliseconds(750)) {
                 config::save_config("__autosave");
                 s_last_autosave = s_now;
             }
@@ -2207,7 +2233,10 @@ static const int   kFireModeCount = 2;
                                    (std::min)(600.f, (std::max)(420.f, display.y - 24.f)) };
             const ImVec2 max_size{ (std::max)(min_size.x, display.x - 16.f),
                                    (std::max)(min_size.y, display.y - 16.f) };
-            const ImVec2 initial_size{ (std::min)(kW, max_size.x), (std::min)(kH, max_size.y) };
+            const ImVec2 initial_size{
+                (std::min)(g_saved_window_size.x, max_size.x),
+                (std::min)(g_saved_window_size.y, max_size.y)
+            };
             ImVec2 center = { (display.x - initial_size.x) * 0.5f, (display.y - initial_size.y) * 0.5f };
 
             ImGui::SetNextWindowPos(center, ImGuiCond_Once);
@@ -2221,6 +2250,18 @@ static const int   kFireModeCount = 2;
                 ImGuiWindowFlags_NoScrollWithMouse;
 
             if (!ImGui::Begin("##noir", nullptr, wflags)) { ImGui::End(); return; }
+
+            const ImVec2 actual_window_size = ImGui::GetWindowSize();
+            if (std::fabs(g_saved_window_size.x - actual_window_size.x) > 1.f ||
+                std::fabs(g_saved_window_size.y - actual_window_size.y) > 1.f) {
+                g_saved_window_size = actual_window_size;
+                static auto s_last_window_size_save = std::chrono::steady_clock::now();
+                const auto now = std::chrono::steady_clock::now();
+                if (now - s_last_window_size_save >= std::chrono::milliseconds(500)) {
+                    SaveUiWindowSize();
+                    s_last_window_size_save = now;
+                }
+            }
 
             float win_w = ImGui::GetWindowWidth();
 
