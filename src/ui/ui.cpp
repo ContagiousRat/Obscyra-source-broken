@@ -1917,7 +1917,7 @@ static const int   kFireModeCount = 2;
                             settings::rage::combat_teleport::enabled = !settings::rage::combat_teleport::enabled;
                         }
                         s_rbt_prev = is_now_active;
-                        kb_fire = s_rbot_kb_toggle_st;
+                        kb_fire = settings::rage::combat_teleport::enabled;
                     }
                     else {
                         // hold (1) or always (2)
