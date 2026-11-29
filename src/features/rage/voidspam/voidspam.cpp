@@ -25,9 +25,9 @@ namespace voidspam
     namespace
     {
         constexpr float kAnchorHeight = 50000.f;
-        constexpr float kRandomRadius = 10000.f;
-        constexpr float kTargetHeight = 3.5f;
-        constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(75);
+        constexpr float kRandomRadius = 50000.f;
+        constexpr float kTargetHeight = 2.f;
+        constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
 
@@ -46,6 +46,53 @@ namespace voidspam
             primitive = memory->read<uintptr_t>(
                 root->second.address + Offsets::BasePart::Primitive);
             return primitive != 0;
+        }
+
+        bool is_movement_blocked()
+        {
+            const bool movement_key_down =
+                (GetAsyncKeyState('W') & 0x8000) ||
+                (GetAsyncKeyState('A') & 0x8000) ||
+                (GetAsyncKeyState('S') & 0x8000) ||
+                (GetAsyncKeyState('D') & 0x8000);
+
+            static auto no_movement_since = std::chrono::steady_clock::time_point{};
+            if (!movement_key_down)
+            {
+                no_movement_since = {};
+                return false;
+            }
+
+            cache::entity_t local{};
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                local = cache::cached_local_player;
+            }
+
+            if (!local.humanoid.address)
+            {
+                no_movement_since = {};
+                return false;
+            }
+
+            const math::vector3 direction = memory->read<math::vector3>(
+                local.humanoid.address + Offsets::Humanoid::MoveDirection);
+            const float movement_sq =
+                direction.x * direction.x +
+                direction.y * direction.y +
+                direction.z * direction.z;
+
+            if (movement_sq > 0.01f)
+            {
+                no_movement_since = {};
+                return false;
+            }
+
+            const auto now = std::chrono::steady_clock::now();
+            if (no_movement_since.time_since_epoch().count() == 0)
+                no_movement_since = now;
+
+            return now - no_movement_since >= std::chrono::milliseconds(250);
         }
 
         bool get_aimbot_target_position(math::vector3& position)
@@ -130,6 +177,7 @@ namespace voidspam
         auto burst_start = cycle_start;
         auto next_click = cycle_start;
         bool in_burst = false;
+        bool movement_blocked = false;
 
         std::random_device rd;
         std::mt19937 rng(rd());
@@ -168,6 +216,7 @@ namespace voidspam
                         write_teleport(saved_primitive, high_anchor);
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
+                        movement_blocked = false;
                         active = true;
                     }
                 }
@@ -187,6 +236,7 @@ namespace voidspam
                 active = false;
                 saved_primitive = 0;
                 in_burst = false;
+                movement_blocked = false;
             }
 
             if (!active)
@@ -198,6 +248,34 @@ namespace voidspam
             try
             {
                 const auto now = std::chrono::steady_clock::now();
+
+                if (is_movement_blocked())
+                {
+                    if (!movement_blocked)
+                    {
+                        write_teleport(saved_primitive, original_position);
+                        movement_blocked = true;
+                        in_burst = false;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    continue;
+                }
+
+                if (movement_blocked)
+                {
+                    original_position = memory->read<math::vector3>(
+                        saved_primitive + Offsets::Primitive::Position);
+                    high_anchor = {
+                        original_position.x,
+                        original_position.y + kAnchorHeight,
+                        original_position.z
+                    };
+                    write_teleport(saved_primitive, high_anchor);
+                    cycle_start = now;
+                    in_burst = false;
+                    movement_blocked = false;
+                }
+
                 int interval_ms = settings::rage::voidspam::interval_ms;
                 if (interval_ms < 100) interval_ms = 100;
                 if (interval_ms > 5000) interval_ms = 5000;
