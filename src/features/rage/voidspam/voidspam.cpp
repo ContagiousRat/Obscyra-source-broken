@@ -29,7 +29,9 @@ namespace voidspam
         constexpr float kPartClearance = 24.f;
         constexpr float kNearestSearchStep = 25.f;
         constexpr float kNearestSearchLimit = 5000.f;
-        constexpr float kLocalRandomRadius = 60.f;
+        // Expand random movement to the full clear-area search range. Every
+        // destination is still checked against the cached workspace bounds.
+        constexpr float kLocalRandomRadius = kNearestSearchLimit;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
