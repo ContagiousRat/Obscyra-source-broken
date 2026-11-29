@@ -97,13 +97,13 @@ static constexpr float kH = 760.f;   // (+5px taller)
 static void apply_theme() {
     ImGuiStyle& s = ImGui::GetStyle();
     // loverboy is flat and thin — no rounding, 1px hairline borders
-    s.WindowRounding = 8.f; s.ChildRounding = 6.f; s.FrameRounding = 5.f;
-    s.ScrollbarRounding = 5.f; s.GrabRounding = 5.f; s.PopupRounding = 7.f;
+    s.WindowRounding = 11.f; s.ChildRounding = 8.f; s.FrameRounding = 6.f;
+    s.ScrollbarRounding = 6.f; s.GrabRounding = 6.f; s.PopupRounding = 9.f;
     s.WindowBorderSize = 1.f; s.FrameBorderSize = 1.f; s.ChildBorderSize = 1.f;
     s.PopupBorderSize = 1.f;
-    s.WindowPadding = { 16.f,16.f }; s.FramePadding = { 9.f,6.f };
-    s.ItemSpacing = { 10.f,8.f };  s.ItemInnerSpacing = { 6.f,5.f };
-    s.ScrollbarSize = 3.f; s.GrabMinSize = 6.f;
+    s.WindowPadding = { 17.f,17.f }; s.FramePadding = { 10.f,7.f };
+    s.ItemSpacing = { 11.f,9.f };  s.ItemInnerSpacing = { 7.f,6.f };
+    s.ScrollbarSize = 4.f; s.GrabMinSize = 7.f;
     ImVec4 scrollThumb = Lerp4(T::ACCENT, T::DIM, 0.25f); // follows the UI accent
     ImVec4* c = s.Colors;
     c[ImGuiCol_WindowBg] = T::WINDOW;
@@ -1809,55 +1809,81 @@ static const int   kFireModeCount = 2;
     static const char* kNavNames[] = { "Combat","Trigger","Silent","Visuals","World","Rage","Misc","Settings","Players","Theme" };
     // Text-only navigation keeps every tab label clear and consistent.
     static void DrawSidebar(float height) {
-        const float sw = 132.f;
+        const float sw = 146.f;
         ImGui::BeginChild("##sidebar", { sw, height }, ImGuiChildFlags_Border, ImGuiWindowFlags_NoScrollbar);
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        ImVec2 pos = ImGui::GetWindowPos();
-        const char* brand = "Obscyra";
-        const float brand_w = ImGui::CalcTextSize(brand).x;
-        dl->AddText({pos.x + (sw - brand_w) * 0.5f, pos.y + 14.f}, U32(T::ACCENT), brand);
-        dl->AddLine({pos.x+9.f,pos.y+39.f},{pos.x+sw-9.f,pos.y+39.f},U32(T::BORDER));
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const ImVec2 size = ImGui::GetWindowSize();
 
-        const float top = 49.f;
-        const float bottom = 44.f;
+        dl->AddRectFilledMultiColor(
+            { pos.x + 1.f, pos.y + 1.f }, { pos.x + size.x - 1.f, pos.y + size.y - 1.f },
+            IM_COL32(12, 22, 39, 255), IM_COL32(5, 12, 25, 255),
+            IM_COL32(3, 8, 18, 255), IM_COL32(8, 17, 31, 255));
+        dl->AddRectFilled({ pos.x, pos.y }, { pos.x + 2.f, pos.y + size.y }, AccA(180));
+
+        const ImVec2 mark{ pos.x + 15.f, pos.y + 15.f };
+        dl->AddRectFilled(mark, { mark.x + 28.f, mark.y + 28.f }, AccA(235), 7.f);
+        dl->AddText(ImGui::GetFont(), 17.f, { mark.x + 7.f, mark.y + 5.f },
+            IM_COL32(255, 255, 255, 255), "O");
+        dl->AddText({ pos.x + 51.f, pos.y + 14.f }, U32(T::TXT), "OBSCYRA");
+        dl->AddText(ImGui::GetFont(), 9.f, { pos.x + 52.f, pos.y + 30.f },
+            U32(T::DIM), "CONTROL CENTER");
+        dl->AddLine({ pos.x + 12.f, pos.y + 54.f }, { pos.x + sw - 12.f, pos.y + 54.f }, U32(T::BORDER));
+
+        const float top = 68.f;
+        const float bottom = 54.f;
         const float available = (std::max)(0.f, height - top - bottom);
         const float item_h = (std::max)(29.f, (std::min)(37.f, available / 10.f));
         ImGui::SetCursorPosY(top);
-        for (int i=0;i<(int)(sizeof(kNavTabs)/sizeof(kNavTabs[0]));++i) {
-            const int tab=kNavTabs[i];
-            const bool active=(g_tab==tab);
+        ImGui::SetCursorPosX(15.f);
+        ImGui::TextColored(T::DIM, "WORKSPACE");
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.f);
+
+        for (int i = 0; i < (int)(sizeof(kNavTabs) / sizeof(kNavTabs[0])); ++i) {
+            const int tab = kNavTabs[i];
+            const bool active = (g_tab == tab);
             ImGui::PushID(tab);
-            ImVec2 p=ImGui::GetCursorScreenPos();
-            const float w=ImGui::GetContentRegionAvail().x;
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            const bool hovered = ImGui::IsMouseHoveringRect(p, { p.x + w, p.y + item_h });
             if (active) {
-                dl->AddRectFilled({p.x+4.f,p.y},{p.x+w-4.f,p.y+item_h},U32(T::CTRL),5.f);
-                dl->AddRectFilled({p.x+4.f,p.y+5.f},{p.x+7.f,p.y+item_h-5.f},U32(T::ACCENT),2.f);
+                dl->AddRectFilled({ p.x + 5.f, p.y + 1.f }, { p.x + w - 5.f, p.y + item_h - 1.f },
+                    IM_COL32(255, 255, 255, 10), 6.f);
+                dl->AddRectFilled({ p.x + 5.f, p.y + 7.f }, { p.x + 8.f, p.y + item_h - 7.f },
+                    U32(T::ACCENT), 2.f);
             }
-            const float label_w = ImGui::CalcTextSize(kNavNames[i]).x;
-            dl->AddText({p.x + (w - label_w) * 0.5f,
-                p.y + (item_h - ImGui::GetFontSize()) * 0.5f},
-                U32(active?T::TXT:T::DIM),kNavNames[i]);
-            ImGui::InvisibleButton("##nav",{w,item_h});
-            if (ImGui::IsItemClicked()) g_tab=tab;
+            else if (hovered) {
+                dl->AddRectFilled({ p.x + 5.f, p.y + 1.f }, { p.x + w - 5.f, p.y + item_h - 1.f },
+                    IM_COL32(255, 255, 255, 5), 6.f);
+            }
+            dl->AddText({ p.x + 20.f, p.y + (item_h - ImGui::GetFontSize()) * 0.5f },
+                U32(active ? T::TXT : (hovered ? T::TXT : T::DIM)), kNavNames[i]);
+            if (active)
+                dl->AddCircleFilled({ p.x + w - 15.f, p.y + item_h * 0.5f }, 2.5f, U32(T::ACCENT));
+            ImGui::InvisibleButton("##nav", { w, item_h });
+            if (ImGui::IsItemClicked()) g_tab = tab;
             ImGui::PopID();
         }
 
-        // Configs is anchored to the bottom of the sidebar.
         const float cfg_h = 35.f;
-        ImGui::SetCursorPosY((std::max)(top, height-cfg_h-7.f));
-        ImVec2 p=ImGui::GetCursorScreenPos();
-        const float w=ImGui::GetContentRegionAvail().x;
-        const bool active=(g_tab==11);
-        if(active) {
-            dl->AddRectFilled({p.x+4.f,p.y},{p.x+w-4.f,p.y+cfg_h},U32(T::CTRL),5.f);
-            dl->AddRectFilled({p.x+4.f,p.y+5.f},{p.x+7.f,p.y+cfg_h-5.f},U32(T::ACCENT),2.f);
-        }
-        const float cfg_label_w = ImGui::CalcTextSize("Configs").x;
-        dl->AddText({p.x + (w - cfg_label_w) * 0.5f,
-            p.y + (cfg_h - ImGui::GetFontSize()) * 0.5f},
-            U32(active?T::TXT:T::DIM),"Configs");
-        ImGui::InvisibleButton("##configs_nav",{w,cfg_h});
-        if(ImGui::IsItemClicked()) g_tab=11;
+        const float cfg_y = (std::max)(top + 10.f, height - cfg_h - 9.f);
+        dl->AddLine({ pos.x + 12.f, pos.y + cfg_y - 10.f },
+            { pos.x + sw - 12.f, pos.y + cfg_y - 10.f }, U32(T::BORDER));
+        ImGui::SetCursorPosY(cfg_y);
+        ImGui::SetCursorPosX(5.f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const bool active = (g_tab == 11);
+        const bool hovered = ImGui::IsMouseHoveringRect(p, { p.x + w, p.y + cfg_h });
+        if (active || hovered)
+            dl->AddRectFilled({ p.x, p.y }, { p.x + w, p.y + cfg_h },
+                active ? IM_COL32(255, 255, 255, 10) : IM_COL32(255, 255, 255, 5), 6.f);
+        dl->AddText({ p.x + 15.f, p.y + (cfg_h - ImGui::GetFontSize()) * 0.5f },
+            U32(active ? T::TXT : T::DIM), "Configs");
+        if (active)
+            dl->AddCircleFilled({ p.x + w - 12.f, p.y + cfg_h * 0.5f }, 2.5f, U32(T::ACCENT));
+        ImGui::InvisibleButton("##configs_nav", { w, cfg_h });
+        if (ImGui::IsItemClicked()) g_tab = 11;
         ImGui::EndChild();
     }
 
@@ -2241,6 +2267,10 @@ static const int   kFireModeCount = 2;
                 ImDrawList* wdl = ImGui::GetWindowDrawList();
                 ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
                 wdl->AddRect(wp, {wp.x+ws.x,wp.y+ws.y}, U32(T::BORDER), g_ui_roundness, 0, 1.f);
+                wdl->AddRectFilled({ wp.x + 12.f, wp.y + 1.f },
+                    { wp.x + ws.x - 12.f, wp.y + 2.5f }, AccA(165), 1.f);
+                wdl->AddRectFilled({ wp.x + 1.f, wp.y + 1.f },
+                    { wp.x + 3.f, wp.y + ws.y - 1.f }, AccA(35), 1.f);
             }
             if (g_tab < 1 || g_tab > 11) g_tab = 1;
             float content_h = ImGui::GetContentRegionAvail().y;
