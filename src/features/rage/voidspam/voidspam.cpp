@@ -1,5 +1,5 @@
 // lang: C++17, file: voidspam.cpp, target: Windows 11, MSVC
-// Finds the nearest clear area, then randomizes within that area while attacking the current target.
+// Randomly selects visible, collidable floor surfaces across the map while retaining target attacks.
 #include "voidspam.h"
 
 #include <game/game.h>
@@ -26,12 +26,10 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kPartClearance = 24.f;
-        constexpr float kNearestSearchStep = 25.f;
-        constexpr float kNearestSearchLimit = 5000.f;
-        // Expand random movement to the full clear-area search range. Every
-        // destination is still checked against the cached workspace bounds.
-        constexpr float kLocalRandomRadius = kNearestSearchLimit;
+        constexpr float kMinimumFloorSpan = 4.f;
+        constexpr float kMaximumFloorThickness = 30.f;
+        constexpr float kFloorEdgeMargin = 2.f;
+        constexpr float kTeleportHeightAboveFloor = 20.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
@@ -106,36 +104,16 @@ namespace voidspam
             }
         }
 
-        struct part_bounds_t
+        struct floor_surface_t
         {
             math::vector3 position{};
             math::vector3 half_size{};
+            float top_y = 0.f;
         };
 
-        bool point_is_clear_of_parts(const math::vector3& point,
-            const std::vector<part_bounds_t>& parts)
+        void collect_workspace_floors(std::vector<floor_surface_t>& floors)
         {
-            const float clearance_sq = kPartClearance * kPartClearance;
-            for (const auto& part : parts)
-            {
-                // Distance from the candidate point to the part's axis-aligned
-                // bounds. CanCollide is deliberately not read: every BasePart
-                // is treated as an obstacle, including invisible/non-collidable parts.
-                const float dx = (std::max)(0.f,
-                    std::fabs(point.x - part.position.x) - part.half_size.x);
-                const float dy = (std::max)(0.f,
-                    std::fabs(point.y - part.position.y) - part.half_size.y);
-                const float dz = (std::max)(0.f,
-                    std::fabs(point.z - part.position.z) - part.half_size.z);
-                if (dx * dx + dy * dy + dz * dz <= clearance_sq)
-                    return false;
-            }
-            return true;
-        }
-
-        void collect_workspace_parts(std::vector<part_bounds_t>& parts)
-        {
-            parts.clear();
+            floors.clear();
             if (!game::workspace.address)
                 return;
 
@@ -156,8 +134,6 @@ namespace voidspam
 
                 ++examined;
 
-                // BaseParts expose a Primitive pointer at this offset. This
-                // intentionally does not inspect CanCollide/CanQuery/CanTouch.
                 const uintptr_t primitive = memory->read<uintptr_t>(
                     current.address + Offsets::BasePart::Primitive);
 
@@ -167,17 +143,32 @@ namespace voidspam
                         primitive + Offsets::Primitive::Position);
                     const math::vector3 size = memory->read<math::vector3>(
                         primitive + Offsets::Primitive::Size);
+                    const uint8_t flags = memory->read<uint8_t>(
+                        primitive + Offsets::Primitive::Flags);
+                    const float transparency = memory->read<float>(
+                        current.address + Offsets::BasePart::Transparency);
 
-                    if (std::isfinite(position.x) && std::isfinite(position.y) &&
+                    const bool collidable =
+                        (flags & Offsets::PrimitiveFlags::CanCollide) != 0;
+                    const bool visible = std::isfinite(transparency) &&
+                        transparency < 1.f;
+                    const bool floor_sized =
+                        size.x >= kMinimumFloorSpan &&
+                        size.z >= kMinimumFloorSpan &&
+                        size.y > 0.f &&
+                        size.y <= kMaximumFloorThickness;
+
+                    if (collidable && visible && floor_sized &&
+                        std::isfinite(position.x) && std::isfinite(position.y) &&
                         std::isfinite(position.z) && std::isfinite(size.x) &&
                         std::isfinite(size.y) && std::isfinite(size.z) &&
-                        size.x >= 0.f && size.y >= 0.f && size.z >= 0.f &&
                         size.x < 1000000.f && size.y < 1000000.f &&
                         size.z < 1000000.f)
                     {
-                        parts.push_back({
+                        floors.push_back({
                             position,
-                            { size.x * 0.5f, size.y * 0.5f, size.z * 0.5f }
+                            { size.x * 0.5f, size.y * 0.5f, size.z * 0.5f },
+                            position.y + size.y * 0.5f
                         });
                     }
                 }
@@ -196,71 +187,34 @@ namespace voidspam
             }
         }
 
-        bool find_nearest_clear_spot(const math::vector3& origin,
-            const std::vector<part_bounds_t>& parts, math::vector3& result)
+        bool random_point_on_floor(const std::vector<floor_surface_t>& floors,
+            std::mt19937& rng, math::vector3& result)
         {
-            if (point_is_clear_of_parts(origin, parts))
+            if (floors.empty())
+                return false;
+
+            std::uniform_int_distribution<size_t> choose_floor(0, floors.size() - 1);
+            for (int attempt = 0; attempt < 96; ++attempt)
             {
-                result = origin;
+                const auto& floor = floors[choose_floor(rng)];
+                const float usable_x = floor.half_size.x - kFloorEdgeMargin;
+                const float usable_z = floor.half_size.z - kFloorEdgeMargin;
+                if (usable_x <= 0.f || usable_z <= 0.f)
+                    continue;
+
+                std::uniform_real_distribution<float> x_offset(-usable_x, usable_x);
+                std::uniform_real_distribution<float> z_offset(-usable_z, usable_z);
+                const math::vector3 candidate{
+                    floor.position.x + x_offset(rng),
+                    floor.top_y + kTeleportHeightAboveFloor,
+                    floor.position.z + z_offset(rng)
+                };
+
+                result = candidate;
                 return true;
             }
 
-            // Search outward in concentric rings. The first clear candidate
-            // is the nearest found at this sampling resolution.
-            constexpr int kDirections = 32;
-            for (float radius = kNearestSearchStep;
-                radius <= kNearestSearchLimit;
-                radius += kNearestSearchStep)
-            {
-                for (int direction = 0; direction < kDirections; ++direction)
-                {
-                    const float angle = 6.28318530718f *
-                        static_cast<float>(direction) / static_cast<float>(kDirections);
-                    const math::vector3 candidate{
-                        origin.x + std::cos(angle) * radius,
-                        origin.y,
-                        origin.z + std::sin(angle) * radius
-                    };
-
-                    if (point_is_clear_of_parts(candidate, parts))
-                    {
-                        result = candidate;
-                        return true;
-                    }
-                }
-            }
-
             return false;
-        }
-
-        bool random_point_in_clear_area(const math::vector3& center,
-            const std::vector<part_bounds_t>& parts, std::mt19937& rng,
-            math::vector3& result)
-        {
-            std::uniform_real_distribution<float> angle(0.f, 6.28318530718f);
-            std::uniform_real_distribution<float> radius(0.f, 1.f);
-
-            for (int attempt = 0; attempt < 64; ++attempt)
-            {
-                const float theta = angle(rng);
-                const float distance = kLocalRandomRadius * std::sqrt(radius(rng));
-                const math::vector3 candidate{
-                    center.x + std::cos(theta) * distance,
-                    center.y,
-                    center.z + std::sin(theta) * distance
-                };
-
-                if (point_is_clear_of_parts(candidate, parts))
-                {
-                    result = candidate;
-                    return true;
-                }
-            }
-
-            // If the surrounding area is too constrained, remain at the
-            // validated center rather than choosing an unchecked position.
-            result = center;
-            return point_is_clear_of_parts(center, parts);
         }
 
         void emulate_left_click()
@@ -283,9 +237,7 @@ namespace voidspam
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
-        std::vector<part_bounds_t> workspace_parts;
-        math::vector3 safe_spot{};
-        bool safe_spot_valid = false;
+        std::vector<floor_surface_t> workspace_floors;
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
@@ -331,17 +283,11 @@ namespace voidspam
                         active = true;
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        collect_workspace_parts(workspace_parts);
-                        safe_spot_valid = find_nearest_clear_spot(
-                            original_position, workspace_parts, safe_spot);
-                        if (safe_spot_valid)
-                        {
-                            math::vector3 initial_random{};
-                            if (random_point_in_clear_area(safe_spot,
-                                workspace_parts, rng, initial_random))
-                                write_teleport(saved_primitive, initial_random,
-                                    active_rotation, kTeleportWriteIterations);
-                        }
+                        collect_workspace_floors(workspace_floors);
+                        math::vector3 initial_random{};
+                        if (random_point_on_floor(workspace_floors, rng, initial_random))
+                            write_teleport(saved_primitive, initial_random,
+                                active_rotation, kTeleportWriteIterations);
                     }
                 }
                 catch (...)
@@ -382,8 +328,7 @@ namespace voidspam
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
-                    workspace_parts.clear();
-                    safe_spot_valid = false;
+                    workspace_floors.clear();
                     in_burst = false;
                 }
                 else
@@ -439,40 +384,26 @@ namespace voidspam
                         }
                         else
                         {
-                            if (safe_spot_valid)
-                            {
-                                math::vector3 random_position{};
-                                if (random_point_in_clear_area(safe_spot,
-                                    workspace_parts, rng, random_position))
-                                    write_teleport(saved_primitive, random_position,
-                                        active_rotation);
-                            }
+                            math::vector3 random_position{};
+                            if (random_point_on_floor(workspace_floors, rng, random_position))
+                                write_teleport(saved_primitive, random_position, active_rotation);
                         }
                     }
                     else
                     {
                         in_burst = false;
                         cycle_start = now;
-                        if (safe_spot_valid)
-                        {
-                            math::vector3 random_position{};
-                            if (random_point_in_clear_area(safe_spot,
-                                workspace_parts, rng, random_position))
-                                write_teleport(saved_primitive, random_position,
-                                    active_rotation, kTeleportWriteIterations);
-                        }
+                        math::vector3 random_position{};
+                        if (random_point_on_floor(workspace_floors, rng, random_position))
+                            write_teleport(saved_primitive, random_position,
+                                active_rotation, kTeleportWriteIterations);
                     }
                 }
                 else
                 {
-                    if (safe_spot_valid)
-                    {
-                        math::vector3 random_position{};
-                        if (random_point_in_clear_area(safe_spot,
-                            workspace_parts, rng, random_position))
-                            write_teleport(saved_primitive, random_position,
-                                active_rotation);
-                    }
+                    math::vector3 random_position{};
+                    if (random_point_on_floor(workspace_floors, rng, random_position))
+                        write_teleport(saved_primitive, random_position, active_rotation);
                 }
             }
             catch (...)
