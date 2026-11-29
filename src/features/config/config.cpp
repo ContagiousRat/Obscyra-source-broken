@@ -55,6 +55,7 @@ namespace config
 		settings::aimbot::crosshair_bars = false;
 		settings::aimbot::crosshair_label = false;
 		settings::rage::autokill::enabled = false;
+		settings::rage::voidspam::enabled = false;
 		settings::rage::infiniteshot::enabled = false;
 		settings::rage::hitsounds = false;
 		settings::rage::rapidfire = false;
@@ -776,6 +777,10 @@ namespace config
 		feature_snapshot["settings::rage::autokill::enabled"] = settings::rage::autokill::enabled;
 		feature_snapshot["settings::rage::autokill::keybind"] = settings::rage::autokill::keybind;
 		feature_snapshot["settings::rage::autokill::activation_mode"] = settings::rage::autokill::activation_mode;
+		feature_snapshot["settings::rage::voidspam::enabled"] = settings::rage::voidspam::enabled;
+		feature_snapshot["settings::rage::voidspam::keybind"] = settings::rage::voidspam::keybind;
+		feature_snapshot["settings::rage::voidspam::activation_mode"] = settings::rage::voidspam::activation_mode;
+		feature_snapshot["settings::rage::voidspam::interval_ms"] = settings::rage::voidspam::interval_ms;
 		feature_snapshot["settings::rage::infiniteshot::enabled"] = settings::rage::infiniteshot::enabled;
 		feature_snapshot["settings::rage::hitsounds"] = settings::rage::hitsounds;
 		feature_snapshot["settings::rage::playerlist::enabled"] = settings::rage::playerlist::enabled;
@@ -1210,6 +1215,7 @@ namespace config
 		feature_snapshot["settings::skinchanger::bone_claw_rifle"] = settings::skinchanger::bone_claw_rifle;
 		feature_snapshot["settings::skinchanger::crystal_scythe"] = settings::skinchanger::crystal_scythe;
 		ss << "  \"feature_snapshot\": " << feature_snapshot.dump(4) << "\n";
+		ss << "}\n";
 
 		std::ofstream file(path);
 		if (!file.is_open())
@@ -1413,7 +1419,9 @@ namespace config
 		settings::lighting::clocktime::enabled = false;
 		settings::lighting::clocktime::clock_time = 12.0f;
 
-
+		settings::rage::voidspam::keybind = 0;
+		settings::rage::voidspam::activation_mode = 0;
+		settings::rage::voidspam::interval_ms = 1000;
 
 		reset_saved_feature_toggles();
 	}
@@ -1761,10 +1769,12 @@ namespace config
 		// Restore every saved feature setting after legacy config fields.
 		try
 		{
-			const nlohmann::json root = nlohmann::json::parse(json);
-			if (root.contains("feature_snapshot") && root["feature_snapshot"].is_object())
+			// Parse the snapshot object on its own. Older configs may have a missing
+			// outer closing brace, but the saved feature_snapshot object is still intact.
+			const std::string snapshot_text = extract_section(json, "feature_snapshot");
+			if (!snapshot_text.empty())
 			{
-				const nlohmann::json& feature_snapshot = root["feature_snapshot"];
+				const nlohmann::json feature_snapshot = nlohmann::json::parse(snapshot_text);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::enabled", settings::aimbot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::keybind", settings::aimbot::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::activation_mode", settings::aimbot::activation_mode);
@@ -1847,6 +1857,10 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::enabled", settings::rage::autokill::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::keybind", settings::rage::autokill::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::activation_mode", settings::rage::autokill::activation_mode);
+				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::enabled", settings::rage::voidspam::enabled);
+				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::keybind", settings::rage::voidspam::keybind);
+				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::activation_mode", settings::rage::voidspam::activation_mode);
+				apply_snapshot_value(feature_snapshot, "settings::rage::voidspam::interval_ms", settings::rage::voidspam::interval_ms);
 				apply_snapshot_value(feature_snapshot, "settings::rage::infiniteshot::enabled", settings::rage::infiniteshot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::hitsounds", settings::rage::hitsounds);
 				apply_snapshot_value(feature_snapshot, "settings::rage::playerlist::enabled", settings::rage::playerlist::enabled);
