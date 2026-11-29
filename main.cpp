@@ -386,6 +386,7 @@ int main()
             config::save_config("__autosave");
             last_config_autosave = autosave_now;
         }
+        ui::persistence_tick();
 
         if (!should_render_ui())
         {
