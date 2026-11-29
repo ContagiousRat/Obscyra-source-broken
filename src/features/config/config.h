@@ -19,6 +19,8 @@ namespace config
 	bool load_config(const std::string& name);
 	bool delete_config(const std::string& name);
 	bool config_exists(const std::string& name);
+	bool save_settings_tab();
+	bool load_settings_tab();
 	void open_file_location();
 	void reset_to_defaults();
 }
