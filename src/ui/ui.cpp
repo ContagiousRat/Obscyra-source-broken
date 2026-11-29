@@ -2174,12 +2174,9 @@ static const int   kFireModeCount = 2;
             }
 
             const ImVec2 display = io.DisplaySize;
-            // Keep the normal layout wide enough for its two-column panels. On smaller
-            // displays the minimum follows the available work area and the content panes
-            // provide scrolling instead of forcing the window off-screen.
-            // Allow the user's saved dimensions instead of forcing the old 760x600 minimum.
-            const ImVec2 min_size{ (std::min)(600.f, (std::max)(360.f, display.x - 24.f)),
-                                   (std::min)(500.f, (std::max)(420.f, display.y - 24.f)) };
+            // Preserve the original 760x600 minimum window size.
+            const ImVec2 min_size{ (std::min)(760.f, (std::max)(360.f, display.x - 24.f)),
+                                   (std::min)(600.f, (std::max)(420.f, display.y - 24.f)) };
             const ImVec2 max_size{ (std::max)(min_size.x, display.x - 16.f),
                                    (std::max)(min_size.y, display.y - 16.f) };
             static bool s_window_size_loaded = false;
