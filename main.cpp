@@ -396,10 +396,16 @@ int main()
 
         log_loop_stall("frame_total", elapsed_ms(loop_start));
 
-        if (settings::menu::performance_mode)
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
+        // Cap the overlay render loop at 60 FPS to avoid uncapped CPU/GPU usage.
+        static auto next_frame = std::chrono::steady_clock::now();
+        constexpr auto frame_duration = std::chrono::duration<double>(1.0 / 60.0);
+        next_frame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_duration);
+        std::this_thread::sleep_until(next_frame);
+
+        // If rendering stalls, resynchronize instead of trying to catch up.
+        const auto now = std::chrono::steady_clock::now();
+        if (now - next_frame > std::chrono::milliseconds(250))
+            next_frame = now;
     }
 
     return 0;
