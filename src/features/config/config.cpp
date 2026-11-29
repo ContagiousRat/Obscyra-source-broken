@@ -780,6 +780,7 @@ namespace config
 		feature_snapshot["settings::rage::autokill::enabled"] = settings::rage::autokill::enabled;
 		feature_snapshot["settings::rage::autokill::keybind"] = settings::rage::autokill::keybind;
 		feature_snapshot["settings::rage::autokill::activation_mode"] = settings::rage::autokill::activation_mode;
+		feature_snapshot["settings::rage::combat_teleport::enabled"] = settings::rage::combat_teleport::enabled;
 		feature_snapshot["settings::rage::combat_teleport::keybind"] = settings::rage::combat_teleport::keybind;
 		feature_snapshot["settings::rage::combat_teleport::activation_mode"] = settings::rage::combat_teleport::activation_mode;
 		feature_snapshot["settings::rage::infiniteshot::enabled"] = settings::rage::infiniteshot::enabled;
@@ -1367,6 +1368,9 @@ namespace config
 		settings::silentaim::hitchance = 100.0f;
 
 		settings::rage::hitsounds = false;
+		settings::rage::combat_teleport::enabled = false;
+		settings::rage::combat_teleport::keybind = 0;
+		settings::rage::combat_teleport::activation_mode = 1;
 		settings::rage::hitsound_type = 0;
 		settings::rage::rapidfire = false;
 		settings::rage::hipheight::enabled = false;
@@ -1990,6 +1994,7 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::enabled", settings::rage::autokill::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::keybind", settings::rage::autokill::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::rage::autokill::activation_mode", settings::rage::autokill::activation_mode);
+				apply_snapshot_value(feature_snapshot, "settings::rage::combat_teleport::enabled", settings::rage::combat_teleport::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::rage::combat_teleport::keybind", settings::rage::combat_teleport::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::rage::combat_teleport::activation_mode", settings::rage::combat_teleport::activation_mode);
 				apply_snapshot_value(feature_snapshot, "settings::rage::infiniteshot::enabled", settings::rage::infiniteshot::enabled);
