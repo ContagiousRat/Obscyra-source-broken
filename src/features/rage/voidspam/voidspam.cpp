@@ -31,7 +31,6 @@ namespace voidspam
         constexpr float kNearestSearchLimit = 5000.f;
         constexpr float kLocalRandomRadius = 60.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
-        constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
