@@ -24,9 +24,9 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kAnchorHeight = 50000.f;
-        constexpr float kRandomRadius = 50000.f;
-        constexpr float kTargetHeight = 2.f;
+        
+        constexpr float kRandomRadius = 10.f;
+        
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
@@ -141,7 +141,7 @@ namespace voidspam
 
             position = memory->read<math::vector3>(
                 target_primitive + Offsets::Primitive::Position);
-            position.y += kTargetHeight;
+            position.y += settings::rage::voidspam::target_height;
             return true;
         }
 
@@ -196,7 +196,7 @@ namespace voidspam
         bool active = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
-        math::vector3 high_anchor{};
+        
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
@@ -233,12 +233,10 @@ namespace voidspam
                         saved_primitive = primitive;
                         original_position = memory->read<math::vector3>(
                             saved_primitive + Offsets::Primitive::Position);
-                        high_anchor = {
-                            original_position.x,
-                            original_position.y + kAnchorHeight,
-                            original_position.z
-                        };
-                        write_teleport(saved_primitive, high_anchor);
+                        math::vector3 around_position = original_position;
+                    if (!get_aimbot_target_position(around_position))
+                        around_position = original_position;
+                    write_teleport(saved_primitive, random_near(around_position, rng));
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
                         movement_blocked = false;
@@ -255,7 +253,11 @@ namespace voidspam
             {
                 try
                 {
-                    write_teleport(saved_primitive, original_position);
+                    uintptr_t current_primitive = 0;
+                    if (get_local_primitive(current_primitive))
+                        write_teleport(current_primitive, original_position);
+                    else if (saved_primitive)
+                        write_teleport(saved_primitive, original_position);
                 }
                 catch (...) {}
                 active = false;
@@ -291,12 +293,10 @@ namespace voidspam
 
                     original_position = memory->read<math::vector3>(
                         saved_primitive + Offsets::Primitive::Position);
-                    high_anchor = {
-                        original_position.x,
-                        original_position.y + kAnchorHeight,
-                        original_position.z
-                    };
-                    write_teleport(saved_primitive, high_anchor);
+                    math::vector3 around_position = original_position;
+                    if (!get_aimbot_target_position(around_position))
+                        around_position = original_position;
+                    write_teleport(saved_primitive, random_near(around_position, rng));
                     cycle_start = now;
                     in_burst = false;
                     movement_blocked = false;
@@ -331,19 +331,19 @@ namespace voidspam
                         }
                         else
                         {
-                            write_teleport(saved_primitive, random_near(high_anchor, rng));
+                            write_teleport(saved_primitive, random_near(original_position, rng));
                         }
                     }
                     else
                     {
                         in_burst = false;
                         cycle_start = now;
-                        write_teleport(saved_primitive, high_anchor);
+                        write_teleport(saved_primitive, original_position);
                     }
                 }
                 else
                 {
-                    write_teleport(saved_primitive, random_near(high_anchor, rng));
+                    write_teleport(saved_primitive, random_near(original_position, rng));
                 }
             }
             catch (...)
