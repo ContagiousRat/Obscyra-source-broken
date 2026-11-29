@@ -1769,12 +1769,20 @@ namespace config
 		// Restore every saved feature setting after legacy config fields.
 		try
 		{
-			// Parse the snapshot object on its own. Older configs may have a missing
-			// outer closing brace, but the saved feature_snapshot object is still intact.
-			const std::string snapshot_text = extract_section(json, "feature_snapshot");
-			if (!snapshot_text.empty())
+			nlohmann::json root;
+			try
 			{
-				const nlohmann::json feature_snapshot = nlohmann::json::parse(snapshot_text);
+				root = nlohmann::json::parse(json);
+			}
+			catch (...)
+			{
+				// Older configs were written without the final outer brace.
+				// Retry with that brace restored so their feature_snapshot loads too.
+				root = nlohmann::json::parse(json + "\n}");
+			}
+			if (root.contains("feature_snapshot") && root["feature_snapshot"].is_object())
+			{
+				const nlohmann::json& feature_snapshot = root["feature_snapshot"];
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::enabled", settings::aimbot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::keybind", settings::aimbot::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::activation_mode", settings::aimbot::activation_mode);
