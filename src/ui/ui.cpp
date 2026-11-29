@@ -1482,7 +1482,7 @@ static const int   kFireModeCount = 2;
         if (!current_config.empty() && config::config_exists(current_config))
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(AccA(230)), "%s", current_config.c_str());
         else
-            ImGui::TextDisabled("None");
+            ImGui::TextDisabled("N/A");
         Sep();
         ImGui::TextDisabled("Save a config");
         ImGui::SetNextItemWidth(-1.f);
