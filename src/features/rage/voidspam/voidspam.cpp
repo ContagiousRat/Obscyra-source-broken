@@ -24,7 +24,7 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kAnchorHeight = 50000.f;
+        constexpr float kAnchorHeight = 500000.f;
         constexpr float kRandomRadius = 50000.f;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
@@ -143,6 +143,7 @@ namespace voidspam
     {
         keybind::keybind_t activation{};
         bool active = false;
+        bool saved_position_valid = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::vector3 high_anchor{};
@@ -181,39 +182,73 @@ namespace voidspam
                         saved_primitive = primitive;
                         original_position = memory->read<math::vector3>(
                             saved_primitive + Offsets::Primitive::Position);
+                        saved_position_valid = true;
                         high_anchor = {
                             original_position.x,
                             original_position.y + kAnchorHeight,
                             original_position.z
                         };
 
-                        write_teleport(saved_primitive, high_anchor);
+                        // Mark active immediately after capturing the original position.
+                        // If the first teleport write fails, the next loop can still restore it.
+                        active = true;
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        active = true;
+                        write_teleport(saved_primitive, high_anchor);
                     }
                 }
                 catch (...)
                 {
-                    saved_primitive = 0;
-                    active = false;
+                    // Keep a captured position so the release path can still restore it.
+                    if (!saved_position_valid)
+                    {
+                        saved_primitive = 0;
+                        active = false;
+                    }
                 }
             }
             else if (!should_run && active)
             {
+                bool restored = false;
                 try
                 {
                     uintptr_t current_primitive = 0;
                     if (get_local_primitive(current_primitive))
+                    {
                         write_teleport(current_primitive, original_position);
-                    else if (saved_primitive)
-                        write_teleport(saved_primitive, original_position);
-                }
-                catch (...) {}
+                        restored = true;
+                    }
 
-                active = false;
-                saved_primitive = 0;
-                in_burst = false;
+                    // Also restore the primitive captured at activation in case the
+                    // local-player cache has changed since Voidspam was enabled.
+                    if (saved_primitive && saved_primitive != current_primitive)
+                    {
+                        write_teleport(saved_primitive, original_position);
+                        restored = true;
+                    }
+                    else if (saved_primitive && !restored)
+                    {
+                        write_teleport(saved_primitive, original_position);
+                        restored = true;
+                    }
+                }
+                catch (...)
+                {
+                    // Retry restoration on the next pass instead of dropping the saved position.
+                }
+
+                if (restored)
+                {
+                    active = false;
+                    saved_position_valid = false;
+                    saved_primitive = 0;
+                    in_burst = false;
+                }
+                else
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    continue;
+                }
             }
 
             if (!active)
