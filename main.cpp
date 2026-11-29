@@ -320,13 +320,17 @@ int main()
     if (config::config_exists("__autosave"))
         config::load_config("__autosave");
 
-    // Persist the full settings snapshot independently of menu visibility.
+    // Settings-tab preferences are stored separately and always override preset/autosave values.
+    config::load_settings_tab();
+
+    // Persist feature state and Settings-tab preferences independently of menu visibility.
     std::thread([]() {
         for (;;) {
             std::this_thread::sleep_for(std::chrono::milliseconds(750));
             // Do not recreate the configs directory if the user removes it while running.
             if (std::filesystem::exists(config::get_config_directory()))
                 config::save_config("__autosave");
+            config::save_settings_tab();
         }
     }).detach();
 
