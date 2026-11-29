@@ -14,6 +14,7 @@
 #include <windows.h>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <thread>
 #include <mutex>
