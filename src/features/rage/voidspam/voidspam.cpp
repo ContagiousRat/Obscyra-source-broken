@@ -6,6 +6,7 @@
 #include <cache/cache.h>
 #include <memory/memory.h>
 #include <Offsets/Offsets.hpp>
+#include <sdk/math/math.h>
 #include <settings.h>
 #include <features/keybind/keybind.h>
 #include <features/aimbot/aimbot.h>
