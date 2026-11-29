@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 
 static void log_loop_stall(const char* stage, double ms)
 {
@@ -322,8 +323,10 @@ int main()
     // Persist the full settings snapshot independently of menu visibility.
     std::thread([]() {
         for (;;) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(750));
-        config::save_config("__autosave");
+            std::this_thread::sleep_for(std::chrono::milliseconds(750));
+            // Do not recreate the configs directory if the user removes it while running.
+            if (std::filesystem::exists(config::get_config_directory()))
+                config::save_config("__autosave");
         }
     }).detach();
 
@@ -356,6 +359,10 @@ int main()
     {
         printf("failed to load lazyui fonts\n");
     }
+
+    // Start with the main menu closed; INSERT remains the explicit open action.
+    render->running = false;
+    ui::g_menu_visible = false;
 
     static auto last_pid_check = std::chrono::steady_clock::now();
 
