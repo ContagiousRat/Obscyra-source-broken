@@ -93,7 +93,7 @@ static int  s_rbot_kb_activation = 1;   // 0=toggle 1=hold 2=always
 static int  s_rbot_keybind = 0;
 static bool s_rbot_kb_toggle_st = false; // toggle state
 
-static constexpr float kW = 700.f;
+static constexpr float kW = 760.f;
 static constexpr float kH = 760.f;
 static ImVec2 g_saved_window_size{ kW, kH };
 static bool g_window_size_loaded = false;
@@ -1929,13 +1929,7 @@ static const int   kFireModeCount = 2;
                 if (config::config_exists("__autosave"))
                     config::load_config("__autosave");
             }
-            // Keep a rolling snapshot so settings and feature changes survive restarts.
-            static auto s_last_autosave = std::chrono::steady_clock::now();
-            const auto s_now = std::chrono::steady_clock::now();
-            if (s_now - s_last_autosave >= std::chrono::milliseconds(750)) {
-                config::save_config("__autosave");
-                s_last_autosave = s_now;
-            }
+            // Rolling autosave is handled by the main loop so it continues while the menu is hidden.
             AutoSaveAppearance();
             // render_t::start_render() owns the INSERT key, WS_EX_TRANSPARENT toggle, and F7 panic kill.
             // We just read the result — zero desync, zero double-handler.
@@ -2248,7 +2242,7 @@ static const int   kFireModeCount = 2;
             ImVec2 center = { (display.x - initial_size.x) * 0.5f, (display.y - initial_size.y) * 0.5f };
 
             ImGui::SetNextWindowPos(center, ImGuiCond_Once);
-            ImGui::SetNextWindowSize(initial_size, ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(initial_size, ImGuiCond_Always);
             ImGui::SetNextWindowSizeConstraints(min_size, max_size);
             ImGui::SetNextWindowBgAlpha(settings::ui::transparent ? 0.5f : 1.f);
 
