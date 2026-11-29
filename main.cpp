@@ -315,6 +315,10 @@ int main()
         }
     }
 
+    // Restore the rolling autosave before its background writer starts.
+    if (config::config_exists("__autosave"))
+        config::load_config("__autosave");
+
     // Persist the full settings snapshot independently of menu visibility.
     std::thread([]() {
         for (;;) {
