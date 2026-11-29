@@ -62,7 +62,7 @@ int main()
     char executable_path[MAX_PATH]{};
     if (GetModuleFileNameA(nullptr, executable_path, MAX_PATH) != 0)
     {
-        char* last_separator = strrchr(executable_path, '\\\\');
+        char* last_separator = strrchr(executable_path, '\\');
         if (last_separator)
         {
             *last_separator = '\\0';
