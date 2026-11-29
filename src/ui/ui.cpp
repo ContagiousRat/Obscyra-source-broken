@@ -1873,27 +1873,9 @@ static const int   kFireModeCount = 2;
 
         void render() {
             LoadUiTheme();
-            // Use the project's existing external-config autoload setting.
-            static bool s_last_config_checked = false;
-            if (!s_last_config_checked) {
-                s_last_config_checked = true;
-                external_config::load();
-                settings::menu::hide_console = external_config::hide_console;
-                if (!external_config::autoload_config.empty() &&
-                    config::config_exists(external_config::autoload_config)) {
-                    config::load_config(external_config::autoload_config);
-                }
-                // Restore the most recently used settings/features after the selected preset.
-                if (config::config_exists("__autosave"))
-                    config::load_config("__autosave");
-            }
-            // Keep a rolling snapshot so settings and feature changes survive restarts.
-            static auto s_last_autosave = std::chrono::steady_clock::now();
-            const auto s_now = std::chrono::steady_clock::now();
-            if (s_now - s_last_autosave >= std::chrono::seconds(1)) {
-                config::save_config("__autosave");
-                s_last_autosave = s_now;
-            }
+            // Theme persistence is independent from feature/config presets.
+            // Session settings and feature autosave are handled by the main loop,
+            // including while this menu is hidden.
             AutoSaveAppearance();
             // render_t::start_render() owns the INSERT key, WS_EX_TRANSPARENT toggle, and F7 panic kill.
             // We just read the result — zero desync, zero double-handler.
@@ -2200,21 +2182,29 @@ static const int   kFireModeCount = 2;
             const ImVec2 max_size{ (std::max)(min_size.x, display.x - 16.f),
                                    (std::max)(min_size.y, display.y - 16.f) };
             static bool s_window_size_loaded = false;
+            static bool s_window_size_applied = false;
             static ImVec2 s_saved_window_size{ kW, kH };
             if (!s_window_size_loaded) {
                 s_window_size_loaded = true;
                 std::ifstream size_file("configs/window.ini");
                 float saved_w = 0.f, saved_h = 0.f;
-                if (size_file >> saved_w >> saved_h && saved_w >= min_size.x && saved_h >= min_size.y) {
-                    s_saved_window_size.x = (std::min)(saved_w, max_size.x);
-                    s_saved_window_size.y = (std::min)(saved_h, max_size.y);
+                if (size_file >> saved_w >> saved_h && saved_w > 0.f && saved_h > 0.f) {
+                    s_saved_window_size.x = (std::max)(min_size.x, (std::min)(saved_w, max_size.x));
+                    s_saved_window_size.y = (std::max)(min_size.y, (std::min)(saved_h, max_size.y));
                 }
             }
-            const ImVec2 initial_size{ (std::min)(s_saved_window_size.x, max_size.x), (std::min)(s_saved_window_size.y, max_size.y) };
+            const ImVec2 initial_size{
+                (std::max)(min_size.x, (std::min)(s_saved_window_size.x, max_size.x)),
+                (std::max)(min_size.y, (std::min)(s_saved_window_size.y, max_size.y))
+            };
             ImVec2 center = { (display.x - initial_size.x) * 0.5f, (display.y - initial_size.y) * 0.5f };
 
             ImGui::SetNextWindowPos(center, ImGuiCond_Once);
-            ImGui::SetNextWindowSize(initial_size, ImGuiCond_FirstUseEver);
+            // Apply our own saved size exactly once, overriding stale ImGui .ini data.
+            if (!s_window_size_applied) {
+                ImGui::SetNextWindowSize(initial_size, ImGuiCond_Always);
+                s_window_size_applied = true;
+            }
             ImGui::SetNextWindowSizeConstraints(min_size, max_size);
             ImGui::SetNextWindowBgAlpha(settings::ui::transparent ? 0.5f : 1.f);
 
