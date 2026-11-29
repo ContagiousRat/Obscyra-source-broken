@@ -1440,17 +1440,6 @@ namespace config
 		std::string clocktime_section = extract_section(lighting_section, "clocktime");
 		std::string auth_section = extract_section(json, "auth");
 
-		if (!menu_section.empty())
-		{
-			std::string menu_keybind_str = read_string(menu_section, "menu_keybind", "");
-			if (!menu_keybind_str.empty())
-			{
-			}
-			else
-			{
-			}
-		}
-
 		if (!aimbot_section.empty())
 		{
 			settings::aimbot::enabled = read_bool(aimbot_section, "enabled", settings::aimbot::enabled);
