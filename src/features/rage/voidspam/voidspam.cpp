@@ -1,5 +1,5 @@
 // lang: C++17, file: voidspam.cpp, target: Windows 11, MSVC
-// Builds separated locations clear of Workspace BaseParts, then randomizes between them while attacking the current target.
+// Finds the nearest clear area, then randomizes within that area while attacking the current target.
 #include "voidspam.h"
 
 #include <game/game.h>
@@ -26,11 +26,11 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kRandomRadius = 50000.f;
-        constexpr float kMinimumSpotSeparation = 300.f;
         constexpr float kPartClearance = 24.f;
-        constexpr size_t kDesiredSafeSpotCount = 64;
-        constexpr size_t kSafeSpotSearchAttempts = 5000;
+        constexpr float kNearestSearchStep = 25.f;
+        constexpr float kNearestSearchLimit = 5000.f;
+        constexpr float kLocalRandomRadius = 60.f;
+        constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
@@ -195,69 +195,71 @@ namespace voidspam
             }
         }
 
-        std::vector<math::vector3> find_safe_spots(
-            const math::vector3& center, std::mt19937& rng)
+        bool find_nearest_clear_spot(const math::vector3& origin,
+            const std::vector<part_bounds_t>& parts, math::vector3& result)
         {
-            std::vector<math::vector3> safe_spots;
-            safe_spots.reserve(kDesiredSafeSpotCount);
+            if (point_is_clear_of_parts(origin, parts))
+            {
+                result = origin;
+                return true;
+            }
 
-            std::vector<part_bounds_t> parts;
-            collect_workspace_parts(parts);
-            if (parts.empty())
-                return safe_spots;
+            // Search outward in concentric rings. The first clear candidate
+            // is the nearest found at this sampling resolution.
+            constexpr int kDirections = 32;
+            for (float radius = kNearestSearchStep;
+                radius <= kNearestSearchLimit;
+                radius += kNearestSearchStep)
+            {
+                for (int direction = 0; direction < kDirections; ++direction)
+                {
+                    const float angle = 6.28318530718f *
+                        static_cast<float>(direction) / static_cast<float>(kDirections);
+                    const math::vector3 candidate{
+                        origin.x + std::cos(angle) * radius,
+                        origin.y,
+                        origin.z + std::sin(angle) * radius
+                    };
 
+                    if (point_is_clear_of_parts(candidate, parts))
+                    {
+                        result = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        bool random_point_in_clear_area(const math::vector3& center,
+            const std::vector<part_bounds_t>& parts, std::mt19937& rng,
+            math::vector3& result)
+        {
             std::uniform_real_distribution<float> angle(0.f, 6.28318530718f);
             std::uniform_real_distribution<float> radius(0.f, 1.f);
 
-            for (size_t attempt = 0;
-                attempt < kSafeSpotSearchAttempts &&
-                safe_spots.size() < kDesiredSafeSpotCount;
-                ++attempt)
+            for (int attempt = 0; attempt < 64; ++attempt)
             {
                 const float theta = angle(rng);
-                const float distance = kRandomRadius * std::sqrt(radius(rng));
+                const float distance = kLocalRandomRadius * std::sqrt(radius(rng));
                 const math::vector3 candidate{
                     center.x + std::cos(theta) * distance,
                     center.y,
                     center.z + std::sin(theta) * distance
                 };
 
-                if (!point_is_clear_of_parts(candidate, parts))
-                    continue;
-
-                bool separated = true;
-                for (const auto& accepted : safe_spots)
+                if (point_is_clear_of_parts(candidate, parts))
                 {
-                    if (candidate.distance(accepted) < kMinimumSpotSeparation)
-                    {
-                        separated = false;
-                        break;
-                    }
+                    result = candidate;
+                    return true;
                 }
-
-                if (separated)
-                    safe_spots.push_back(candidate);
             }
 
-            return safe_spots;
-        }
-
-        size_t choose_safe_spot(const std::vector<math::vector3>& spots,
-            std::mt19937& rng, size_t previous_index)
-        {
-            if (spots.empty())
-                return 0;
-
-            if (spots.size() == 1)
-                return 0;
-
-            std::uniform_int_distribution<size_t> pick(0, spots.size() - 1);
-            size_t index = pick(rng);
-            for (int retry = 0; retry < 8 && index == previous_index; ++retry)
-                index = pick(rng);
-            if (index == previous_index)
-                index = (index + 1) % spots.size();
-            return index;
+            // If the surrounding area is too constrained, remain at the
+            // validated center rather than choosing an unchecked position.
+            result = center;
+            return point_is_clear_of_parts(center, parts);
         }
 
         void emulate_left_click()
@@ -280,8 +282,9 @@ namespace voidspam
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
-        std::vector<math::vector3> safe_spots;
-        size_t last_safe_spot = static_cast<size_t>(-1);
+        std::vector<part_bounds_t> workspace_parts;
+        math::vector3 safe_spot{};
+        bool safe_spot_valid = false;
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
@@ -327,14 +330,16 @@ namespace voidspam
                         active = true;
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        safe_spots = find_safe_spots(original_position, rng);
-                        last_safe_spot = static_cast<size_t>(-1);
-                        if (!safe_spots.empty())
+                        collect_workspace_parts(workspace_parts);
+                        safe_spot_valid = find_nearest_clear_spot(
+                            original_position, workspace_parts, safe_spot);
+                        if (safe_spot_valid)
                         {
-                            last_safe_spot = choose_safe_spot(
-                                safe_spots, rng, last_safe_spot);
-                            write_teleport(saved_primitive, safe_spots[last_safe_spot],
-                                active_rotation, kTeleportWriteIterations);
+                            math::vector3 initial_random{};
+                            if (random_point_in_clear_area(safe_spot,
+                                workspace_parts, rng, initial_random))
+                                write_teleport(saved_primitive, initial_random,
+                                    active_rotation, kTeleportWriteIterations);
                         }
                     }
                 }
@@ -376,8 +381,8 @@ namespace voidspam
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
-                    safe_spots.clear();
-                    last_safe_spot = static_cast<size_t>(-1);
+                    workspace_parts.clear();
+                    safe_spot_valid = false;
                     in_burst = false;
                 }
                 else
@@ -433,12 +438,13 @@ namespace voidspam
                         }
                         else
                         {
-                            if (!safe_spots.empty())
+                            if (safe_spot_valid)
                             {
-                                last_safe_spot = choose_safe_spot(
-                                    safe_spots, rng, last_safe_spot);
-                                write_teleport(saved_primitive, safe_spots[last_safe_spot],
-                                    active_rotation);
+                                math::vector3 random_position{};
+                                if (random_point_in_clear_area(safe_spot,
+                                    workspace_parts, rng, random_position))
+                                    write_teleport(saved_primitive, random_position,
+                                        active_rotation);
                             }
                         }
                     }
@@ -446,23 +452,25 @@ namespace voidspam
                     {
                         in_burst = false;
                         cycle_start = now;
-                        if (!safe_spots.empty())
+                        if (safe_spot_valid)
                         {
-                            last_safe_spot = choose_safe_spot(
-                                safe_spots, rng, last_safe_spot);
-                            write_teleport(saved_primitive, safe_spots[last_safe_spot],
-                                active_rotation, kTeleportWriteIterations);
+                            math::vector3 random_position{};
+                            if (random_point_in_clear_area(safe_spot,
+                                workspace_parts, rng, random_position))
+                                write_teleport(saved_primitive, random_position,
+                                    active_rotation, kTeleportWriteIterations);
                         }
                     }
                 }
                 else
                 {
-                    if (!safe_spots.empty())
+                    if (safe_spot_valid)
                     {
-                        last_safe_spot = choose_safe_spot(
-                            safe_spots, rng, last_safe_spot);
-                        write_teleport(saved_primitive, safe_spots[last_safe_spot],
-                            active_rotation);
+                        math::vector3 random_position{};
+                        if (random_point_in_clear_area(safe_spot,
+                            workspace_parts, rng, random_position))
+                            write_teleport(saved_primitive, random_position,
+                                active_rotation);
                     }
                 }
             }
