@@ -1209,6 +1209,32 @@ namespace config
 		for (const auto value : settings::skinchanger::skin_selection) feature_snapshot["settings::skinchanger::skin_selection"].push_back(value);
 		feature_snapshot["settings::skinchanger::bone_claw_rifle"] = settings::skinchanger::bone_claw_rifle;
 		feature_snapshot["settings::skinchanger::crystal_scythe"] = settings::skinchanger::crystal_scythe;
+		// Settings tab preferences (kept in the rolling autosave and user configs).
+		feature_snapshot["settings::menu::menu_keybind"] = settings::menu::menu_keybind;
+		feature_snapshot["settings::menu::panic_key"] = settings::menu::panic_key;
+		feature_snapshot["settings::menu::watermark"] = settings::menu::watermark;
+		feature_snapshot["settings::menu::streamproof"] = settings::menu::streamproof;
+		feature_snapshot["settings::menu::vsync"] = settings::menu::vsync;
+		feature_snapshot["settings::menu::hide_console"] = settings::menu::hide_console;
+		feature_snapshot["settings::menu::performance_mode"] = settings::menu::performance_mode;
+		feature_snapshot["settings::ui::watermark"] = settings::ui::watermark;
+		feature_snapshot["settings::ui::transparent"] = settings::ui::transparent;
+		feature_snapshot["settings::watermark::show_cheat_name"] = settings::watermark::show_cheat_name;
+		feature_snapshot["settings::watermark::show_display_name"] = settings::watermark::show_display_name;
+		feature_snapshot["settings::watermark::show_username"] = settings::watermark::show_username;
+		feature_snapshot["settings::watermark::show_fps"] = settings::watermark::show_fps;
+		feature_snapshot["settings::watermark::show_server_ip"] = settings::watermark::show_server_ip;
+		feature_snapshot["settings::watermark::separator_type"] = settings::watermark::separator_type;
+		feature_snapshot["settings::watermark::text_color"] = nlohmann::json::array();
+		for (const auto value : settings::watermark::text_color) feature_snapshot["settings::watermark::text_color"].push_back(value);
+		feature_snapshot["settings::watermark::rainbow"] = settings::watermark::rainbow;
+		feature_snapshot["settings::watermark::rainbow_speed"] = settings::watermark::rainbow_speed;
+		feature_snapshot["settings::watermark::pos_x"] = settings::watermark::pos_x;
+		feature_snapshot["settings::watermark::pos_y"] = settings::watermark::pos_y;
+		feature_snapshot["settings::watermark::pos_initialized"] = settings::watermark::pos_initialized;
+		feature_snapshot["settings::cilent::fpscaps::enabled"] = settings::cilent::fpscaps::enabled;
+		feature_snapshot["spotify::enabled"] = spotify::enabled;
+
 		ss << "  \"feature_snapshot\": " << feature_snapshot.dump(4) << "\n";
 
 		std::ofstream file(path);
@@ -1222,7 +1248,7 @@ namespace config
 
 	void reset_to_defaults()
 	{
-		settings::menu::menu_keybind = VK_INSERT;
+		settings::menu::menu_keybind = VK_RSHIFT;
 		settings::menu::watermark = false;
 		settings::menu::streamproof = false;
 		settings::menu::vsync = false;
@@ -1765,6 +1791,38 @@ namespace config
 			if (root.contains("feature_snapshot") && root["feature_snapshot"].is_object())
 			{
 				const nlohmann::json& feature_snapshot = root["feature_snapshot"];
+				// Restore Settings tab preferences.
+				apply_snapshot_value(feature_snapshot, "settings::menu::menu_keybind", settings::menu::menu_keybind);
+				apply_snapshot_value(feature_snapshot, "settings::menu::panic_key", settings::menu::panic_key);
+				apply_snapshot_value(feature_snapshot, "settings::menu::watermark", settings::menu::watermark);
+				apply_snapshot_value(feature_snapshot, "settings::menu::streamproof", settings::menu::streamproof);
+				apply_snapshot_value(feature_snapshot, "settings::menu::vsync", settings::menu::vsync);
+				apply_snapshot_value(feature_snapshot, "settings::menu::hide_console", settings::menu::hide_console);
+				apply_snapshot_value(feature_snapshot, "settings::menu::performance_mode", settings::menu::performance_mode);
+				apply_snapshot_value(feature_snapshot, "settings::ui::watermark", settings::ui::watermark);
+				apply_snapshot_value(feature_snapshot, "settings::ui::transparent", settings::ui::transparent);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::show_cheat_name", settings::watermark::show_cheat_name);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::show_display_name", settings::watermark::show_display_name);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::show_username", settings::watermark::show_username);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::show_fps", settings::watermark::show_fps);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::show_server_ip", settings::watermark::show_server_ip);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::separator_type", settings::watermark::separator_type);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::rainbow", settings::watermark::rainbow);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::rainbow_speed", settings::watermark::rainbow_speed);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::pos_x", settings::watermark::pos_x);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::pos_y", settings::watermark::pos_y);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::pos_initialized", settings::watermark::pos_initialized);
+				apply_snapshot_value(feature_snapshot, "settings::cilent::fpscaps::enabled", settings::cilent::fpscaps::enabled);
+				apply_snapshot_value(feature_snapshot, "spotify::enabled", spotify::enabled);
+				try {
+					if (feature_snapshot.contains("settings::watermark::text_color") &&
+						feature_snapshot["settings::watermark::text_color"].is_array() &&
+						feature_snapshot["settings::watermark::text_color"].size() == 4) {
+						for (size_t i = 0; i < 4; ++i)
+							settings::watermark::text_color[i] = feature_snapshot["settings::watermark::text_color"][i].get<float>();
+					}
+				} catch (...) {}
+
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::enabled", settings::aimbot::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::keybind", settings::aimbot::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::aimbot::activation_mode", settings::aimbot::activation_mode);
