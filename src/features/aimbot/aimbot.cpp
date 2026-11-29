@@ -687,6 +687,29 @@ static void camera_aimbot()
 	default:
 	{
 		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+		float best_distance = FLT_MAX;
+		math::vector3 best_pos;
+		math::vector3 nearest_camera_pos = memory->read<math::vector3>(camera + Offsets::Camera::Position);
+
+		for (const auto& part_type : part_types)
+		{
+			math::vector3 pos;
+			if (bodyparts::get_part_position(aimbot::player, part_type, pos))
+			{
+				float distance = (pos - nearest_camera_pos).length();
+				if (distance < best_distance)
+				{
+					best_distance = distance;
+					best_pos = pos;
+					found_part = true;
+				}
+			}
+		}
+
+		if (found_part)
+			target_pos = best_pos;
+		break;
+	}
 	}
 
 	if (!found_part)
@@ -944,6 +967,23 @@ static void pf_claudeai_aimbot()
 	default:
 	{
 		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+		float best_distance = FLT_MAX;
+		for (const auto& part_type : part_types)
+		{
+			math::vector3 pos;
+			if (bodyparts::get_part_position(aimbot::player, part_type, pos))
+			{
+				float distance = (pos - camera_pos).length();
+				if (distance < best_distance)
+				{
+					best_distance = distance;
+					target_pos = pos;
+					found_part = true;
+				}
+			}
+		}
+		break;
+	}
 	}
 
 	if (!found_part)
