@@ -469,6 +469,11 @@ bool render_t::create_imgui()
 
 	imgui_initialized = true;
 
+	// Start each launch with the menu visible and the overlay accepting input.
+	running = true;
+	ui::g_menu_visible = true;
+	overlay_set_interactive(detail->window, true);
+
 	if (detail->device && detail->device_context)
 	{
 		g_avatar_manager = std::make_unique<AvatarManager>(detail->device, detail->device_context);
