@@ -2226,7 +2226,7 @@ static const int   kFireModeCount = 2;
                     {
                         std::ofstream size_file("configs/window.ini.tmp", std::ios::trunc);
                         if (size_file) {
-                            size_file << current_size.x << ' ' << current_size.y << '\\n';
+                            size_file << current_size.x << ' ' << current_size.y << '\n';
                             size_file.close();
                             if (size_file.good()) {
                                 MoveFileExA("configs/window.ini.tmp", "configs/window.ini",
