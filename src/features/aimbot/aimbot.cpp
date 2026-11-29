@@ -687,6 +687,7 @@ static void camera_aimbot()
 	default:
 	{
 		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+	}
 
 	if (!found_part)
 	{
@@ -943,6 +944,7 @@ static void pf_claudeai_aimbot()
 	default:
 	{
 		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
+	}
 
 	if (!found_part)
 		return;
