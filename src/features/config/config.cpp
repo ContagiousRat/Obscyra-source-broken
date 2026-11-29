@@ -465,6 +465,7 @@ namespace config
 			write_bool(ss, "streamproof", settings::menu::streamproof);
 			write_bool(ss, "vsync", settings::menu::vsync);
 			write_bool(ss, "performance_mode", settings::menu::performance_mode);
+			write_bool(ss, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 		}
 		ss << "  },\n";
 
@@ -1583,6 +1584,7 @@ namespace config
 			settings::menu::streamproof = read_bool(menu_section, "streamproof", settings::menu::streamproof);
 			settings::menu::vsync = read_bool(menu_section, "vsync", settings::menu::vsync);
 			settings::menu::performance_mode = read_bool(menu_section, "performance_mode", settings::menu::performance_mode);
+			settings::cilent::fpscaps::enabled = read_bool(menu_section, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 		}
 
 		if (!aimbot_section.empty())
