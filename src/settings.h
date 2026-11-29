@@ -628,7 +628,7 @@ namespace settings
 
 	namespace menu
 	{
-		inline int menu_keybind{ VK_INSERT };
+		inline int menu_keybind{ VK_RSHIFT };
 		inline int panic_key{ VK_F7 };
 		inline bool watermark{ false };
 		inline bool streamproof{ false };
