@@ -1889,7 +1889,7 @@ static const int   kFireModeCount = 2;
             // Keep a rolling snapshot so settings and feature changes survive restarts.
             static auto s_last_autosave = std::chrono::steady_clock::now();
             const auto s_now = std::chrono::steady_clock::now();
-            if (s_now - s_last_autosave >= std::chrono::seconds(2)) {
+            if (s_now - s_last_autosave >= std::chrono::seconds(1)) {
                 config::save_config("__autosave");
                 s_last_autosave = s_now;
             }
