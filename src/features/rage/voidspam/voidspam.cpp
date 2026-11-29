@@ -1,5 +1,5 @@
 // lang: C++17, file: voidspam.cpp, target: Windows 11, MSVC
-// Repeatedly teleports around a high-altitude anchor, then briefly above the current aimbot target.
+// Teleports to a high-altitude anchor, randomizes around it, then attacks the current aimbot target.
 #include "voidspam.h"
 
 #include <game/game.h>
@@ -24,9 +24,8 @@ namespace voidspam
 {
     namespace
     {
-        
-        constexpr float kRandomRadius = 10.f;
-        
+        constexpr float kAnchorHeight = 50000.f;
+        constexpr float kRandomRadius = 50000.f;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
@@ -46,78 +45,6 @@ namespace voidspam
             primitive = memory->read<uintptr_t>(
                 root->second.address + Offsets::BasePart::Primitive);
             return primitive != 0;
-        }
-
-        bool is_movement_key_down()
-        {
-            return (GetAsyncKeyState('W') & 0x8000) ||
-                (GetAsyncKeyState('A') & 0x8000) ||
-                (GetAsyncKeyState('S') & 0x8000) ||
-                (GetAsyncKeyState('D') & 0x8000);
-        }
-
-        bool is_movement_input_responding()
-        {
-            if (!is_movement_key_down())
-                return false;
-
-            cache::entity_t local{};
-            {
-                std::lock_guard<std::mutex> lock(cache::mtx);
-                local = cache::cached_local_player;
-            }
-
-            if (!local.humanoid.address)
-                return true;
-
-            const math::vector3 direction = memory->read<math::vector3>(
-                local.humanoid.address + Offsets::Humanoid::MoveDirection);
-            const float movement_sq =
-                direction.x * direction.x +
-                direction.y * direction.y +
-                direction.z * direction.z;
-            return movement_sq > 0.01f;
-        }
-
-        bool is_movement_blocked()
-        {
-            static auto no_movement_since = std::chrono::steady_clock::time_point{};
-            if (!is_movement_key_down())
-            {
-                no_movement_since = {};
-                return false;
-            }
-
-            cache::entity_t local{};
-            {
-                std::lock_guard<std::mutex> lock(cache::mtx);
-                local = cache::cached_local_player;
-            }
-
-            if (!local.humanoid.address)
-            {
-                no_movement_since = {};
-                return false;
-            }
-
-            const math::vector3 direction = memory->read<math::vector3>(
-                local.humanoid.address + Offsets::Humanoid::MoveDirection);
-            const float movement_sq =
-                direction.x * direction.x +
-                direction.y * direction.y +
-                direction.z * direction.z;
-
-            if (movement_sq > 0.01f)
-            {
-                no_movement_since = {};
-                return false;
-            }
-
-            const auto now = std::chrono::steady_clock::now();
-            if (no_movement_since.time_since_epoch().count() == 0)
-                no_movement_since = now;
-
-            return now - no_movement_since >= std::chrono::milliseconds(250);
         }
 
         bool get_aimbot_target_position(math::vector3& position)
@@ -141,7 +68,6 @@ namespace voidspam
 
             position = memory->read<math::vector3>(
                 target_primitive + Offsets::Primitive::Position);
-            position.y += settings::rage::voidspam::target_height;
             return true;
         }
 
@@ -156,7 +82,7 @@ namespace voidspam
                 primitive + Offsets::Primitive::AssemblyAngularVelocity, zero);
         }
 
-        math::vector3 random_near(const math::vector3& anchor, std::mt19937& rng)
+        math::vector3 random_near(const math::vector3& center, float max_distance, std::mt19937& rng)
         {
             std::uniform_real_distribution<float> unit(-1.f, 1.f);
             std::uniform_real_distribution<float> radius(0.f, 1.f);
@@ -170,12 +96,35 @@ namespace voidspam
                 length_sq = x * x + y * y + z * z;
             } while (length_sq > 1.f || length_sq < 0.000001f);
 
-            const float distance = kRandomRadius * std::cbrt(radius(rng));
+            const float distance = max_distance * std::cbrt(radius(rng));
             const float scale = distance / std::sqrt(length_sq);
             return {
-                anchor.x + x * scale,
-                anchor.y + y * scale,
-                anchor.z + z * scale
+                center.x + x * scale,
+                center.y + y * scale,
+                center.z + z * scale
+            };
+        }
+
+        math::vector3 random_at_distance(const math::vector3& center, float distance, std::mt19937& rng)
+        {
+            if (distance <= 0.f)
+                return center;
+
+            std::uniform_real_distribution<float> unit(-1.f, 1.f);
+            float x = 0.f, y = 0.f, z = 0.f, length_sq = 0.f;
+            do
+            {
+                x = unit(rng);
+                y = unit(rng);
+                z = unit(rng);
+                length_sq = x * x + y * y + z * z;
+            } while (length_sq > 1.f || length_sq < 0.000001f);
+
+            const float scale = distance / std::sqrt(length_sq);
+            return {
+                center.x + x * scale,
+                center.y + y * scale,
+                center.z + z * scale
             };
         }
 
@@ -196,13 +145,12 @@ namespace voidspam
         bool active = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
-        
+        math::vector3 high_anchor{};
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
         auto next_click = cycle_start;
         bool in_burst = false;
-        bool movement_blocked = false;
 
         std::random_device rd;
         std::mt19937 rng(rd());
@@ -233,13 +181,15 @@ namespace voidspam
                         saved_primitive = primitive;
                         original_position = memory->read<math::vector3>(
                             saved_primitive + Offsets::Primitive::Position);
-                        math::vector3 around_position = original_position;
-                    if (!get_aimbot_target_position(around_position))
-                        around_position = original_position;
-                    write_teleport(saved_primitive, random_near(around_position, rng));
+                        high_anchor = {
+                            original_position.x,
+                            original_position.y + kAnchorHeight,
+                            original_position.z
+                        };
+
+                        write_teleport(saved_primitive, high_anchor);
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        movement_blocked = false;
                         active = true;
                     }
                 }
@@ -260,10 +210,10 @@ namespace voidspam
                         write_teleport(saved_primitive, original_position);
                 }
                 catch (...) {}
+
                 active = false;
                 saved_primitive = 0;
                 in_burst = false;
-                movement_blocked = false;
             }
 
             if (!active)
@@ -275,32 +225,6 @@ namespace voidspam
             try
             {
                 const auto now = std::chrono::steady_clock::now();
-
-                if (!movement_blocked && is_movement_blocked())
-                {
-                    write_teleport(saved_primitive, original_position);
-                    movement_blocked = true;
-                    in_burst = false;
-                }
-
-                if (movement_blocked)
-                {
-                    if (!is_movement_input_responding())
-                    {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                        continue;
-                    }
-
-                    original_position = memory->read<math::vector3>(
-                        saved_primitive + Offsets::Primitive::Position);
-                    math::vector3 around_position = original_position;
-                    if (!get_aimbot_target_position(around_position))
-                        around_position = original_position;
-                    write_teleport(saved_primitive, random_near(around_position, rng));
-                    cycle_start = now;
-                    in_burst = false;
-                    movement_blocked = false;
-                }
 
                 int interval_ms = settings::rage::voidspam::interval_ms;
                 if (interval_ms < 100) interval_ms = 100;
@@ -322,7 +246,11 @@ namespace voidspam
                         math::vector3 target_position{};
                         if (get_aimbot_target_position(target_position))
                         {
-                            write_teleport(saved_primitive, target_position);
+                            const float target_distance = (std::max)(0.f,
+                                (std::min)(10.f, settings::rage::voidspam::target_height));
+                            write_teleport(saved_primitive,
+                                random_at_distance(target_position, target_distance, rng));
+
                             if (elapsed >= kTargetTeleportDuration && now >= next_click)
                             {
                                 emulate_left_click();
@@ -331,19 +259,19 @@ namespace voidspam
                         }
                         else
                         {
-                            write_teleport(saved_primitive, random_near(original_position, rng));
+                            write_teleport(saved_primitive, random_near(high_anchor, kRandomRadius, rng));
                         }
                     }
                     else
                     {
                         in_burst = false;
                         cycle_start = now;
-                        write_teleport(saved_primitive, original_position);
+                        write_teleport(saved_primitive, high_anchor);
                     }
                 }
                 else
                 {
-                    write_teleport(saved_primitive, random_near(original_position, rng));
+                    write_teleport(saved_primitive, random_near(high_anchor, kRandomRadius, rng));
                 }
             }
             catch (...)
