@@ -705,7 +705,6 @@ namespace config
 		write_int(ss, "keybind", settings::exploits::freezeplayer::keybind);
 		write_int(ss, "activation_mode", settings::exploits::freezeplayer::activation_mode);
 		ss << "    },\n";
-		write_bool(ss, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
 		ss << "  },\n";
 
 		ss << "  \"lighting\": {\n";
@@ -839,24 +838,6 @@ namespace config
 		feature_snapshot["settings::custom_entities::show_custom_entities"] = settings::custom_entities::show_custom_entities;
 		feature_snapshot["settings::custom_entities::auto_refresh"] = settings::custom_entities::auto_refresh;
 		feature_snapshot["settings::custom_entities::refresh_rate"] = settings::custom_entities::refresh_rate;
-		feature_snapshot["settings::ui::watermark"] = settings::ui::watermark;
-		feature_snapshot["settings::menu::menu_keybind"] = settings::menu::menu_keybind;
-		feature_snapshot["settings::menu::panic_key"] = settings::menu::panic_key;
-		feature_snapshot["settings::menu::streamproof"] = settings::menu::streamproof;
-		feature_snapshot["settings::menu::vsync"] = settings::menu::vsync;
-		feature_snapshot["settings::menu::hide_console"] = settings::menu::hide_console;
-		feature_snapshot["settings::menu::performance_mode"] = settings::menu::performance_mode;
-		feature_snapshot["settings::watermark::separator_type"] = settings::watermark::separator_type;
-		feature_snapshot["settings::watermark::text_color"] = nlohmann::json::array();
-		for (const auto value : settings::watermark::text_color) feature_snapshot["settings::watermark::text_color"].push_back(value);
-		feature_snapshot["settings::watermark::rainbow_speed"] = settings::watermark::rainbow_speed;
-		feature_snapshot["settings::watermark::show_cheat_name"] = settings::watermark::show_cheat_name;
-		feature_snapshot["settings::watermark::show_display_name"] = settings::watermark::show_display_name;
-		feature_snapshot["settings::watermark::show_username"] = settings::watermark::show_username;
-		feature_snapshot["settings::watermark::show_fps"] = settings::watermark::show_fps;
-		feature_snapshot["settings::watermark::show_server_ip"] = settings::watermark::show_server_ip;
-		feature_snapshot["settings::watermark::rainbow"] = settings::watermark::rainbow;
-		feature_snapshot["spotify::enabled"] = spotify::enabled;
 		feature_snapshot["render_config_state::dex_enabled"] = render_config_state::get_dex_enabled();
 		feature_snapshot["settings::silentaim::enabled"] = settings::silentaim::enabled;
 		feature_snapshot["settings::silentaim::keybind"] = settings::silentaim::keybind;
@@ -1202,7 +1183,6 @@ namespace config
 		feature_snapshot["settings::exploits::freezeplayer::enabled"] = settings::exploits::freezeplayer::enabled;
 		feature_snapshot["settings::exploits::freezeplayer::keybind"] = settings::exploits::freezeplayer::keybind;
 		feature_snapshot["settings::exploits::freezeplayer::activation_mode"] = settings::exploits::freezeplayer::activation_mode;
-		feature_snapshot["settings::cilent::fpscaps::enabled"] = settings::cilent::fpscaps::enabled;
 		feature_snapshot["settings::troll::animchanger"] = settings::troll::animchanger;
 		feature_snapshot["settings::troll::anim_idle"] = settings::troll::anim_idle;
 		feature_snapshot["settings::troll::anim_run"] = settings::troll::anim_run;
@@ -1958,32 +1938,13 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::show_custom_entities", settings::custom_entities::show_custom_entities);
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::auto_refresh", settings::custom_entities::auto_refresh);
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::refresh_rate", settings::custom_entities::refresh_rate);
-				apply_snapshot_value(feature_snapshot, "settings::ui::watermark", settings::ui::watermark);
-				apply_snapshot_value(feature_snapshot, "settings::menu::menu_keybind", settings::menu::menu_keybind);
-				apply_snapshot_value(feature_snapshot, "settings::menu::panic_key", settings::menu::panic_key);
-				apply_snapshot_value(feature_snapshot, "settings::menu::streamproof", settings::menu::streamproof);
-				apply_snapshot_value(feature_snapshot, "settings::menu::vsync", settings::menu::vsync);
-				apply_snapshot_value(feature_snapshot, "settings::menu::hide_console", settings::menu::hide_console);
-				apply_snapshot_value(feature_snapshot, "settings::menu::performance_mode", settings::menu::performance_mode);
 				external_config::hide_console = settings::menu::hide_console;
-				apply_snapshot_value(feature_snapshot, "settings::watermark::separator_type", settings::watermark::separator_type);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::rainbow_speed", settings::watermark::rainbow_speed);
 				try
 				{
 					if (feature_snapshot.contains("settings::watermark::text_color") &&
-						feature_snapshot["settings::watermark::text_color"].is_array() &&
-						feature_snapshot["settings::watermark::text_color"].size() == 4)
 						for (size_t i = 0; i < 4; ++i)
-							settings::watermark::text_color[i] = feature_snapshot["settings::watermark::text_color"][i].get<float>();
 				}
 				catch (...) {}
-				apply_snapshot_value(feature_snapshot, "settings::watermark::show_cheat_name", settings::watermark::show_cheat_name);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::show_display_name", settings::watermark::show_display_name);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::show_username", settings::watermark::show_username);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::show_fps", settings::watermark::show_fps);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::show_server_ip", settings::watermark::show_server_ip);
-				apply_snapshot_value(feature_snapshot, "settings::watermark::rainbow", settings::watermark::rainbow);
-				apply_snapshot_value(feature_snapshot, "spotify::enabled", spotify::enabled);
 				try
 				{
 					auto dex_it = feature_snapshot.find("render_config_state::dex_enabled");
@@ -2731,7 +2692,6 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::exploits::freezeplayer::enabled", settings::exploits::freezeplayer::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::exploits::freezeplayer::keybind", settings::exploits::freezeplayer::keybind);
 				apply_snapshot_value(feature_snapshot, "settings::exploits::freezeplayer::activation_mode", settings::exploits::freezeplayer::activation_mode);
-				apply_snapshot_value(feature_snapshot, "settings::cilent::fpscaps::enabled", settings::cilent::fpscaps::enabled);
 				apply_snapshot_value(feature_snapshot, "settings::troll::animchanger", settings::troll::animchanger);
 				apply_snapshot_value(feature_snapshot, "settings::troll::anim_idle", settings::troll::anim_idle);
 				apply_snapshot_value(feature_snapshot, "settings::troll::anim_run", settings::troll::anim_run);
@@ -2817,6 +2777,107 @@ namespace config
 	{
 		std::string path = get_config_path(name);
 		return !path.empty() && std::filesystem::exists(path);
+	}
+
+	static std::string get_settings_file_path()
+	{
+		const std::filesystem::path config_dir(get_config_directory());
+		if (config_dir.empty())
+			return "";
+		return (config_dir.parent_path() / "settings.json").string();
+	}
+
+	bool save_settings_tab()
+	{
+		try
+		{
+			const std::string path = get_settings_file_path();
+			if (path.empty())
+				return false;
+
+			nlohmann::json j;
+			j["menu_keybind"] = settings::menu::menu_keybind;
+			j["panic_key"] = settings::menu::panic_key;
+			j["streamproof"] = settings::menu::streamproof;
+			j["vsync"] = settings::menu::vsync;
+			j["hide_console"] = settings::menu::hide_console;
+			j["performance_mode"] = settings::menu::performance_mode;
+			j["watermark_enabled"] = settings::ui::watermark;
+			j["watermark_show_cheat_name"] = settings::watermark::show_cheat_name;
+			j["watermark_show_display_name"] = settings::watermark::show_display_name;
+			j["watermark_show_username"] = settings::watermark::show_username;
+			j["watermark_show_fps"] = settings::watermark::show_fps;
+			j["watermark_show_server_ip"] = settings::watermark::show_server_ip;
+			j["watermark_separator_type"] = settings::watermark::separator_type;
+			j["watermark_text_color"] = nlohmann::json::array();
+			for (const auto value : settings::watermark::text_color)
+				j["watermark_text_color"].push_back(value);
+			j["watermark_rainbow"] = settings::watermark::rainbow;
+			j["watermark_rainbow_speed"] = settings::watermark::rainbow_speed;
+			j["fps_cap_enabled"] = settings::cilent::fpscaps::enabled;
+			j["music_player_enabled"] = spotify::enabled;
+
+			std::ofstream file(path, std::ios::trunc);
+			if (!file.is_open())
+				return false;
+			file << j.dump(4);
+			return file.good();
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
+
+	bool load_settings_tab()
+	{
+		try
+		{
+			const std::string path = get_settings_file_path();
+			if (path.empty() || !std::filesystem::exists(path))
+				return false;
+
+			std::ifstream file(path);
+			if (!file.is_open())
+				return false;
+			nlohmann::json j;
+			file >> j;
+			if (!j.is_object())
+				return false;
+
+			apply_snapshot_value(j, "menu_keybind", settings::menu::menu_keybind);
+			apply_snapshot_value(j, "panic_key", settings::menu::panic_key);
+			apply_snapshot_value(j, "streamproof", settings::menu::streamproof);
+			apply_snapshot_value(j, "vsync", settings::menu::vsync);
+			apply_snapshot_value(j, "hide_console", settings::menu::hide_console);
+			apply_snapshot_value(j, "performance_mode", settings::menu::performance_mode);
+			apply_snapshot_value(j, "watermark_enabled", settings::ui::watermark);
+			apply_snapshot_value(j, "watermark_show_cheat_name", settings::watermark::show_cheat_name);
+			apply_snapshot_value(j, "watermark_show_display_name", settings::watermark::show_display_name);
+			apply_snapshot_value(j, "watermark_show_username", settings::watermark::show_username);
+			apply_snapshot_value(j, "watermark_show_fps", settings::watermark::show_fps);
+			apply_snapshot_value(j, "watermark_show_server_ip", settings::watermark::show_server_ip);
+			apply_snapshot_value(j, "watermark_separator_type", settings::watermark::separator_type);
+			try
+			{
+				auto it = j.find("watermark_text_color");
+				if (it != j.end() && it->is_array() && it->size() == 4)
+					for (size_t i = 0; i < 4; ++i)
+						settings::watermark::text_color[i] = (*it)[i].get<float>();
+			}
+			catch (...) {}
+			apply_snapshot_value(j, "watermark_rainbow", settings::watermark::rainbow);
+			apply_snapshot_value(j, "watermark_rainbow_speed", settings::watermark::rainbow_speed);
+			apply_snapshot_value(j, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
+			apply_snapshot_value(j, "music_player_enabled", spotify::enabled);
+
+			external_config::hide_console = settings::menu::hide_console;
+			return true;
+		}
+		catch (...)
+		{
+			return false;
+		}
 	}
 
 	void open_file_location()
