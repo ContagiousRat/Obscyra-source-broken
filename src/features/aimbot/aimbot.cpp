@@ -389,69 +389,40 @@ static bool get_target_point_for_entity
 
 	switch (target_part_to_use)
 	{
-	case 1:
+	case 0:
 		try_part("Head");
 		if (!found) try_part("head");
 		break;
-	case 2:
+	case 1:
 		try_part("HumanoidRootPart");
-		if (!found) try_part("Torso");
-		if (!found) try_part("UpperTorso");
-		if (!found) try_part("LowerTorso");
 		break;
+	case 2:
+	{
+		auto part_names = bodyparts::get_part_names(entity, "Torso");
+		for (const auto& name : part_names) try_part(name.c_str());
+		break;
+	}
 	case 3:
-	{
-		auto part_names = bodyparts::get_part_names(entity, "LeftArm");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
-		break;
-	}
 	case 4:
-	{
-		auto part_names = bodyparts::get_part_names(entity, "RightArm");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
-		break;
-	}
 	case 5:
-	{
-		auto part_names = bodyparts::get_part_names(entity, "LeftLeg");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
-		break;
-	}
 	case 6:
 	{
-		auto part_names = bodyparts::get_part_names(entity, "RightLeg");
-		for (const auto& name : part_names)
-		{
-			try_part(name.c_str());
-		}
+		const char* part_type = target_part_to_use == 3 ? "LeftArm" :
+			target_part_to_use == 4 ? "RightArm" :
+			target_part_to_use == 5 ? "LeftLeg" : "RightLeg";
+		auto part_names = bodyparts::get_part_names(entity, part_type);
+		for (const auto& name : part_names) try_part(name.c_str());
 		break;
 	}
+	case 7:
 	default:
 	{
-
 		const char* common_parts[] = { "Head", "HumanoidRootPart" };
-		for (const char* name : common_parts)
-		{
-			try_part(name);
-		}
-
-		std::vector<std::string> part_types = { "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
-		for (const auto& part_type : part_types)
+		for (const char* name : common_parts) try_part(name);
+		for (const std::string& part_type : { "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" })
 		{
 			auto part_names = bodyparts::get_part_names(entity, part_type);
-			for (const auto& name : part_names)
-			{
-				try_part(name.c_str());
-			}
+			for (const auto& name : part_names) try_part(name.c_str());
 		}
 		break;
 	}
@@ -705,61 +676,17 @@ static void camera_aimbot()
 
 	switch (target_part_to_use)
 	{
-	case 1:
-		found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos);
-		break;
-	case 2:
-		found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos);
-		break;
-	case 3:
-		found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos);
-		break;
-	case 4:
-		found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos);
-		break;
-	case 5:
-		found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos);
-		break;
-	case 6:
-		found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos);
-		break;
+	case 0: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
+	case 1: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 2: found_part = bodyparts::get_part_position(aimbot::player, "Torso", target_pos); break;
+	case 3: found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos); break;
+	case 4: found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos); break;
+	case 5: found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos); break;
+	case 6: found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos); break;
+	case 7:
 	default:
 	{
-		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
-		float best_distance = FLT_MAX;
-		math::vector3 best_pos;
-		math::vector3 camera_pos = memory->read<math::vector3>(camera + Offsets::Camera::Position);
-
-		for (const auto& part_type : part_types)
-		{
-			math::vector3 pos;
-			if (bodyparts::get_part_position(aimbot::player, part_type, pos))
-			{
-				float distance = (pos - camera_pos).length();
-				if (distance < best_distance)
-				{
-					best_distance = distance;
-					best_pos = pos;
-					found_part = true;
-				}
-			}
-		}
-
-		if (found_part)
-		{
-			if (std::isnan(best_pos.x) || std::isnan(best_pos.y) || std::isnan(best_pos.z) ||
-				(best_pos.x == 0.0f && best_pos.y == 0.0f && best_pos.z == 0.0f))
-			{
-				found_part = false;
-			}
-			else
-			{
-				target_pos = best_pos;
-			}
-		}
-		break;
-	}
-	}
+		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
 
 	if (!found_part)
 	{
@@ -1005,33 +932,17 @@ static void pf_claudeai_aimbot()
 
 	switch (target_part_to_use)
 	{
-	case 1: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
-	case 2: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 0: found_part = bodyparts::get_part_position(aimbot::player, "Head", target_pos); break;
+	case 1: found_part = bodyparts::get_part_position(aimbot::player, "HumanoidRootPart", target_pos); break;
+	case 2: found_part = bodyparts::get_part_position(aimbot::player, "Torso", target_pos); break;
 	case 3: found_part = bodyparts::get_part_position(aimbot::player, "LeftArm", target_pos); break;
 	case 4: found_part = bodyparts::get_part_position(aimbot::player, "RightArm", target_pos); break;
 	case 5: found_part = bodyparts::get_part_position(aimbot::player, "LeftLeg", target_pos); break;
 	case 6: found_part = bodyparts::get_part_position(aimbot::player, "RightLeg", target_pos); break;
+	case 7:
 	default:
 	{
-		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
-		float best_distance = FLT_MAX;
-		for (const auto& pt : part_types)
-		{
-			math::vector3 pos;
-			if (bodyparts::get_part_position(aimbot::player, pt, pos))
-			{
-				float dist = (pos - camera_pos).length();
-				if (dist < best_distance)
-				{
-					best_distance = dist;
-					target_pos = pos;
-					found_part = true;
-				}
-			}
-		}
-		break;
-	}
-	}
+		std::vector<std::string> part_types = { "Head", "HumanoidRootPart", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" };
 
 	if (!found_part)
 		return;
@@ -1321,7 +1232,9 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 			if (target_parts.empty())
 				continue;
 
-			int hitbox_index = settings::aimbot::target_part - 1;
+			// Custom entities expose Head and Root in this target list.
+			// Keep the UI's zero-based mapping (0=Head, 1=Root).
+			int hitbox_index = settings::aimbot::target_part == 1 ? 1 : 0;
 			if (hitbox_index >= static_cast<int>(target_parts.size()))
 				hitbox_index = 0;
 
