@@ -1,5 +1,5 @@
 // lang: C++17, file: voidspam.cpp, target: Windows 11, MSVC
-// Teleports to a high-altitude anchor, randomizes around it, then attacks the current aimbot target.
+// Builds separated locations clear of Workspace BaseParts, then randomizes between them while attacking the current target.
 #include "voidspam.h"
 
 #include <game/game.h>
@@ -17,6 +17,8 @@
 #include <random>
 #include <thread>
 #include <mutex>
+#include <vector>
+#include <unordered_set>
 
 namespace rage
 {
@@ -24,8 +26,12 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kAnchorHeight = 10000000.f;
         constexpr float kRandomRadius = 50000.f;
+        constexpr float kMinimumSpotSeparation = 300.f;
+        constexpr float kPartClearance = 24.f;
+        constexpr size_t kDesiredSafeSpotCount = 64;
+        constexpr size_t kSafeSpotSearchAttempts = 5000;
+        constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
         constexpr auto kClickDuration = std::chrono::milliseconds(200);
@@ -99,18 +105,159 @@ namespace voidspam
             }
         }
 
-        math::vector3 random_horizontal_near(const math::vector3& center,
-            float max_distance, std::mt19937& rng)
+        struct part_bounds_t
         {
+            math::vector3 position{};
+            math::vector3 half_size{};
+        };
+
+        bool point_is_clear_of_parts(const math::vector3& point,
+            const std::vector<part_bounds_t>& parts)
+        {
+            const float clearance_sq = kPartClearance * kPartClearance;
+            for (const auto& part : parts)
+            {
+                // Distance from the candidate point to the part's axis-aligned
+                // bounds. CanCollide is deliberately not read: every BasePart
+                // is treated as an obstacle, including invisible/non-collidable parts.
+                const float dx = (std::max)(0.f,
+                    std::fabs(point.x - part.position.x) - part.half_size.x);
+                const float dy = (std::max)(0.f,
+                    std::fabs(point.y - part.position.y) - part.half_size.y);
+                const float dz = (std::max)(0.f,
+                    std::fabs(point.z - part.position.z) - part.half_size.z);
+                if (dx * dx + dy * dy + dz * dz <= clearance_sq)
+                    return false;
+            }
+            return true;
+        }
+
+        void collect_workspace_parts(std::vector<part_bounds_t>& parts)
+        {
+            parts.clear();
+            if (!game::workspace.address)
+                return;
+
+            std::vector<rbx::instance_t> pending;
+            pending.emplace_back(game::workspace.address);
+            std::unordered_set<uintptr_t> visited;
+            visited.reserve(4096);
+
+            size_t examined = 0;
+            while (!pending.empty() && examined < kMaxWorkspaceInstances)
+            {
+                const rbx::instance_t current = pending.back();
+                pending.pop_back();
+
+                if (!current.address || !visited.insert(
+                    static_cast<uintptr_t>(current.address)).second)
+                    continue;
+
+                ++examined;
+
+                // BaseParts expose a Primitive pointer at this offset. This
+                // intentionally does not inspect CanCollide/CanQuery/CanTouch.
+                const uintptr_t primitive = memory->read<uintptr_t>(
+                    current.address + Offsets::BasePart::Primitive);
+
+                if (primitive && primitive != 0xFFFFFFFFFFFFFFFFull)
+                {
+                    const math::vector3 position = memory->read<math::vector3>(
+                        primitive + Offsets::Primitive::Position);
+                    const math::vector3 size = memory->read<math::vector3>(
+                        primitive + Offsets::Primitive::Size);
+
+                    if (std::isfinite(position.x) && std::isfinite(position.y) &&
+                        std::isfinite(position.z) && std::isfinite(size.x) &&
+                        std::isfinite(size.y) && std::isfinite(size.z) &&
+                        size.x >= 0.f && size.y >= 0.f && size.z >= 0.f &&
+                        size.x < 1000000.f && size.y < 1000000.f &&
+                        size.z < 1000000.f)
+                    {
+                        parts.push_back({
+                            position,
+                            { size.x * 0.5f, size.y * 0.5f, size.z * 0.5f }
+                        });
+                    }
+                }
+
+                try
+                {
+                    auto children = current.get_children();
+                    for (const auto& child : children)
+                        if (child.address && pending.size() < kMaxWorkspaceInstances)
+                            pending.push_back(child);
+                }
+                catch (...)
+                {
+                    // Skip an unreadable branch but continue scanning the rest.
+                }
+            }
+        }
+
+        std::vector<math::vector3> find_safe_spots(
+            const math::vector3& center, std::mt19937& rng)
+        {
+            std::vector<math::vector3> safe_spots;
+            safe_spots.reserve(kDesiredSafeSpotCount);
+
+            std::vector<part_bounds_t> parts;
+            collect_workspace_parts(parts);
+            if (parts.empty())
+                return safe_spots;
+
             std::uniform_real_distribution<float> angle(0.f, 6.28318530718f);
             std::uniform_real_distribution<float> radius(0.f, 1.f);
-            const float theta = angle(rng);
-            const float distance = max_distance * std::sqrt(radius(rng));
-            return {
-                center.x + std::cos(theta) * distance,
-                center.y,
-                center.z + std::sin(theta) * distance
-            };
+
+            for (size_t attempt = 0;
+                attempt < kSafeSpotSearchAttempts &&
+                safe_spots.size() < kDesiredSafeSpotCount;
+                ++attempt)
+            {
+                const float theta = angle(rng);
+                const float distance = kRandomRadius * std::sqrt(radius(rng));
+                const math::vector3 candidate{
+                    center.x + std::cos(theta) * distance,
+                    center.y,
+                    center.z + std::sin(theta) * distance
+                };
+
+                if (!point_is_clear_of_parts(candidate, parts))
+                    continue;
+
+                bool separated = true;
+                for (const auto& accepted : safe_spots)
+                {
+                    if (candidate.distance(accepted) < kMinimumSpotSeparation)
+                    {
+                        separated = false;
+                        break;
+                    }
+                }
+
+                if (separated)
+                    safe_spots.push_back(candidate);
+            }
+
+            return safe_spots;
+        }
+
+        size_t choose_safe_spot(const std::vector<math::vector3>& spots,
+            std::mt19937& rng, size_t previous_index)
+        {
+            if (spots.empty())
+                return 0;
+
+            if (spots.size() == 1)
+                return 0;
+
+            std::uniform_int_distribution<size_t> pick(0, spots.size() - 1);
+            size_t index = pick(rng);
+            for (int retry = 0; retry < 8 && index == previous_index; ++retry)
+                index = pick(rng);
+            if (index == previous_index)
+                index = (index + 1) % spots.size();
+            return index;
         }
 
         void emulate_left_click()
@@ -133,7 +280,8 @@ namespace voidspam
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
-        math::vector3 high_anchor{};
+        std::vector<math::vector3> safe_spots;
+        size_t last_safe_spot = static_cast<size_t>(-1);
 
         auto cycle_start = std::chrono::steady_clock::now();
         auto burst_start = cycle_start;
@@ -173,18 +321,21 @@ namespace voidspam
                             saved_primitive + Offsets::Primitive::Rotation);
                         active_rotation = original_rotation;
                         saved_position_valid = true;
-                        high_anchor = {
-                            original_position.x,
-                            original_position.y + kAnchorHeight,
-                            original_position.z
-                        };
-
                         // Mark active immediately after capturing the original position.
-                        // If the first teleport write fails, the next loop can still restore it.
+                        // If no clear locations can be found, remain at the captured position
+                        // rather than falling back to the old high-altitude teleport.
                         active = true;
                         cycle_start = std::chrono::steady_clock::now();
                         in_burst = false;
-                        write_teleport(saved_primitive, high_anchor, active_rotation, kTeleportWriteIterations);
+                        safe_spots = find_safe_spots(original_position, rng);
+                        last_safe_spot = static_cast<size_t>(-1);
+                        if (!safe_spots.empty())
+                        {
+                            last_safe_spot = choose_safe_spot(
+                                safe_spots, rng, last_safe_spot);
+                            write_teleport(saved_primitive, safe_spots[last_safe_spot],
+                                active_rotation, kTeleportWriteIterations);
+                        }
                     }
                 }
                 catch (...)
@@ -225,6 +376,8 @@ namespace voidspam
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
+                    safe_spots.clear();
+                    last_safe_spot = static_cast<size_t>(-1);
                     in_burst = false;
                 }
                 else
@@ -280,19 +433,37 @@ namespace voidspam
                         }
                         else
                         {
-                            write_teleport(saved_primitive, random_horizontal_near(high_anchor, kRandomRadius, rng), active_rotation);
+                            if (!safe_spots.empty())
+                            {
+                                last_safe_spot = choose_safe_spot(
+                                    safe_spots, rng, last_safe_spot);
+                                write_teleport(saved_primitive, safe_spots[last_safe_spot],
+                                    active_rotation);
+                            }
                         }
                     }
                     else
                     {
                         in_burst = false;
                         cycle_start = now;
-                        write_teleport(saved_primitive, high_anchor, active_rotation, kTeleportWriteIterations);
+                        if (!safe_spots.empty())
+                        {
+                            last_safe_spot = choose_safe_spot(
+                                safe_spots, rng, last_safe_spot);
+                            write_teleport(saved_primitive, safe_spots[last_safe_spot],
+                                active_rotation, kTeleportWriteIterations);
+                        }
                     }
                 }
                 else
                 {
-                    write_teleport(saved_primitive, random_horizontal_near(high_anchor, kRandomRadius, rng), active_rotation);
+                    if (!safe_spots.empty())
+                    {
+                        last_safe_spot = choose_safe_spot(
+                            safe_spots, rng, last_safe_spot);
+                        write_teleport(saved_primitive, safe_spots[last_safe_spot],
+                            active_rotation);
+                    }
                 }
             }
             catch (...)
