@@ -1851,7 +1851,10 @@ static const int   kFireModeCount = 2;
         ImVec2 p=ImGui::GetCursorScreenPos();
         const float w=ImGui::GetContentRegionAvail().x;
         const bool active=(g_tab==11);
-        if(active) dl->AddRectFilled({p.x+4.f,p.y},{p.x+w-4.f,p.y+cfg_h},U32(T::CTRL),5.f);
+        if(active) {
+            dl->AddRectFilled({p.x+4.f,p.y},{p.x+w-4.f,p.y+cfg_h},U32(T::CTRL),5.f);
+            dl->AddRectFilled({p.x+4.f,p.y+5.f},{p.x+7.f,p.y+cfg_h-5.f},U32(T::ACCENT),2.f);
+        }
         const float cfg_label_w = ImGui::CalcTextSize("Configs").x;
         dl->AddText({p.x + (w - cfg_label_w) * 0.5f,
             p.y + (cfg_h - ImGui::GetFontSize()) * 0.5f},
@@ -2198,7 +2201,18 @@ static const int   kFireModeCount = 2;
                                    (std::min)(600.f, (std::max)(420.f, display.y - 24.f)) };
             const ImVec2 max_size{ (std::max)(min_size.x, display.x - 16.f),
                                    (std::max)(min_size.y, display.y - 16.f) };
-            const ImVec2 initial_size{ (std::min)(kW, max_size.x), (std::min)(kH, max_size.y) };
+            static bool s_window_size_loaded = false;
+            static ImVec2 s_saved_window_size{ kW, kH };
+            if (!s_window_size_loaded) {
+                s_window_size_loaded = true;
+                std::ifstream size_file("configs/window.ini");
+                float saved_w = 0.f, saved_h = 0.f;
+                if (size_file >> saved_w >> saved_h && saved_w >= min_size.x && saved_h >= min_size.y) {
+                    s_saved_window_size.x = (std::min)(saved_w, max_size.x);
+                    s_saved_window_size.y = (std::min)(saved_h, max_size.y);
+                }
+            }
+            const ImVec2 initial_size{ (std::min)(s_saved_window_size.x, max_size.x), (std::min)(s_saved_window_size.y, max_size.y) };
             ImVec2 center = { (display.x - initial_size.x) * 0.5f, (display.y - initial_size.y) * 0.5f };
 
             ImGui::SetNextWindowPos(center, ImGuiCond_Once);
@@ -2214,6 +2228,18 @@ static const int   kFireModeCount = 2;
             if (!ImGui::Begin("##noir", nullptr, wflags)) { ImGui::End(); return; }
 
             float win_w = ImGui::GetWindowWidth();
+            // Save the resized window dimensions independently of feature configs.
+            {
+                static auto s_last_window_size_save = std::chrono::steady_clock::now();
+                const auto now = std::chrono::steady_clock::now();
+                if (now - s_last_window_size_save >= std::chrono::seconds(1)) {
+                    const ImVec2 current_size = ImGui::GetWindowSize();
+                    CreateDirectoryA("configs", nullptr);
+                    std::ofstream size_file("configs/window.ini", std::ios::trunc);
+                    if (size_file) size_file << current_size.x << ' ' << current_size.y << '\\n';
+                    s_last_window_size_save = now;
+                }
+            }
 
             // Clean, even outer frame; no top strip/title decoration.
             {
