@@ -226,6 +226,10 @@ namespace config
 
 	std::string get_config_directory()
 	{
+		// Anchor config files to the executable directory, not the process working directory.
+		char module_path[MAX_PATH]{};
+		if (GetModuleFileNameA(nullptr, module_path, MAX_PATH))
+			return (std::filesystem::path(module_path).parent_path() / "configs").string();
 		return "configs";
 	}
 
@@ -833,6 +837,16 @@ namespace config
 		feature_snapshot["settings::custom_entities::auto_refresh"] = settings::custom_entities::auto_refresh;
 		feature_snapshot["settings::custom_entities::refresh_rate"] = settings::custom_entities::refresh_rate;
 		feature_snapshot["settings::ui::watermark"] = settings::ui::watermark;
+		feature_snapshot["settings::menu::menu_keybind"] = settings::menu::menu_keybind;
+		feature_snapshot["settings::menu::panic_key"] = settings::menu::panic_key;
+		feature_snapshot["settings::menu::streamproof"] = settings::menu::streamproof;
+		feature_snapshot["settings::menu::vsync"] = settings::menu::vsync;
+		feature_snapshot["settings::menu::hide_console"] = settings::menu::hide_console;
+		feature_snapshot["settings::menu::performance_mode"] = settings::menu::performance_mode;
+		feature_snapshot["settings::watermark::separator_type"] = settings::watermark::separator_type;
+		feature_snapshot["settings::watermark::text_color"] = nlohmann::json::array();
+		for (const auto value : settings::watermark::text_color) feature_snapshot["settings::watermark::text_color"].push_back(value);
+		feature_snapshot["settings::watermark::rainbow_speed"] = settings::watermark::rainbow_speed;
 		feature_snapshot["settings::watermark::show_cheat_name"] = settings::watermark::show_cheat_name;
 		feature_snapshot["settings::watermark::show_display_name"] = settings::watermark::show_display_name;
 		feature_snapshot["settings::watermark::show_username"] = settings::watermark::show_username;
@@ -1939,6 +1953,24 @@ namespace config
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::auto_refresh", settings::custom_entities::auto_refresh);
 				apply_snapshot_value(feature_snapshot, "settings::custom_entities::refresh_rate", settings::custom_entities::refresh_rate);
 				apply_snapshot_value(feature_snapshot, "settings::ui::watermark", settings::ui::watermark);
+				apply_snapshot_value(feature_snapshot, "settings::menu::menu_keybind", settings::menu::menu_keybind);
+				apply_snapshot_value(feature_snapshot, "settings::menu::panic_key", settings::menu::panic_key);
+				apply_snapshot_value(feature_snapshot, "settings::menu::streamproof", settings::menu::streamproof);
+				apply_snapshot_value(feature_snapshot, "settings::menu::vsync", settings::menu::vsync);
+				apply_snapshot_value(feature_snapshot, "settings::menu::hide_console", settings::menu::hide_console);
+				apply_snapshot_value(feature_snapshot, "settings::menu::performance_mode", settings::menu::performance_mode);
+				external_config::hide_console = settings::menu::hide_console;
+				apply_snapshot_value(feature_snapshot, "settings::watermark::separator_type", settings::watermark::separator_type);
+				apply_snapshot_value(feature_snapshot, "settings::watermark::rainbow_speed", settings::watermark::rainbow_speed);
+				try
+				{
+					if (feature_snapshot.contains("settings::watermark::text_color") &&
+						feature_snapshot["settings::watermark::text_color"].is_array() &&
+						feature_snapshot["settings::watermark::text_color"].size() == 4)
+						for (size_t i = 0; i < 4; ++i)
+							settings::watermark::text_color[i] = feature_snapshot["settings::watermark::text_color"][i].get<float>();
+				}
+				catch (...) {}
 				apply_snapshot_value(feature_snapshot, "settings::watermark::show_cheat_name", settings::watermark::show_cheat_name);
 				apply_snapshot_value(feature_snapshot, "settings::watermark::show_display_name", settings::watermark::show_display_name);
 				apply_snapshot_value(feature_snapshot, "settings::watermark::show_username", settings::watermark::show_username);
@@ -2795,10 +2827,11 @@ void external_config::ensure()
 {
 	namespace fs = std::filesystem;
 
-	fs::create_directories("configs\\game");
-	fs::create_directories("configs\\external");
+	const fs::path config_dir = config::get_config_directory();
+	fs::create_directories(config_dir / "game");
+	fs::create_directories(config_dir / "external");
 
-	std::string path = "configs\\external\\config.json";
+	std::string path = (config_dir / "external" / "config.json").string();
 	if (!fs::exists(path))
 	{
 		nlohmann::json j;
@@ -2819,7 +2852,7 @@ void external_config::load()
 {
 	ensure();
 
-	std::string path = "configs\\external\\config.json";
+	std::string path = (std::filesystem::path(config::get_config_directory()) / "external" / "config.json").string();
 	std::ifstream f(path);
 	if (!f.is_open()) return;
 
@@ -2844,7 +2877,7 @@ void external_config::save()
 {
 	ensure();
 
-	std::string path = "configs\\external\\config.json";
+	std::string path = (std::filesystem::path(config::get_config_directory()) / "external" / "config.json").string();
 	nlohmann::json j;
 	j["cheat_name"] = external_config::cheat_name;
 	j["autoload_config"] = external_config::autoload_config;
