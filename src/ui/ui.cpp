@@ -115,7 +115,7 @@ static void SaveUiWindowSize() {
     CreateDirectoryA("configs", nullptr);
     std::ofstream f("configs/ui_size.ini", std::ios::trunc);
     if (f)
-        f << g_saved_window_size.x << ' ' << g_saved_window_size.y << '\\n';
+        f << g_saved_window_size.x << ' ' << g_saved_window_size.y << '\n';
 }
 
 // ─── ImGui Style helper ─────────────────────────────────────────────────────
@@ -2252,15 +2252,19 @@ static const int   kFireModeCount = 2;
             if (!ImGui::Begin("##noir", nullptr, wflags)) { ImGui::End(); return; }
 
             const ImVec2 actual_window_size = ImGui::GetWindowSize();
+            static bool s_window_size_dirty = false;
+            static auto s_last_window_size_change = std::chrono::steady_clock::now();
+            const auto window_size_now = std::chrono::steady_clock::now();
             if (std::fabs(g_saved_window_size.x - actual_window_size.x) > 1.f ||
                 std::fabs(g_saved_window_size.y - actual_window_size.y) > 1.f) {
                 g_saved_window_size = actual_window_size;
-                static auto s_last_window_size_save = std::chrono::steady_clock::now();
-                const auto now = std::chrono::steady_clock::now();
-                if (now - s_last_window_size_save >= std::chrono::milliseconds(500)) {
-                    SaveUiWindowSize();
-                    s_last_window_size_save = now;
-                }
+                s_window_size_dirty = true;
+                s_last_window_size_change = window_size_now;
+            }
+            if (s_window_size_dirty &&
+                window_size_now - s_last_window_size_change >= std::chrono::milliseconds(400)) {
+                SaveUiWindowSize();
+                s_window_size_dirty = false;
             }
 
             float win_w = ImGui::GetWindowWidth();
