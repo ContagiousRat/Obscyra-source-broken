@@ -1,5 +1,5 @@
 // lang: C++17, file: voidspam.cpp, target: Windows 11, MSVC
-// Randomly selects visible, collidable floor surfaces across the map while retaining target attacks.
+// Randomly moves across the logged floor surface and emulates timed left-click bursts.
 #include "voidspam.h"
 
 #include <game/game.h>
@@ -29,13 +29,16 @@ namespace voidspam
         constexpr float kMinimumFloorSpan = 4.f;
         constexpr float kMaximumFloorThickness = 30.f;
         constexpr float kFloorEdgeMargin = 2.f;
-        constexpr float kTeleportHeightAboveFloor = 20.f;
+        constexpr float kTeleportHeightAboveFloor = 5.f;
         constexpr float kMaximumFloorDistanceFromLoggedPosition = 175.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
-        constexpr auto kTargetTeleportDuration = std::chrono::milliseconds(100);
-        constexpr auto kClickDuration = std::chrono::milliseconds(200);
+        constexpr auto kCycleDuration = std::chrono::milliseconds(300);
+        constexpr auto kClickPhaseStart = std::chrono::milliseconds(100);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
+        constexpr float kMaximumLoggedFloorDrop = 12.f;
+        constexpr float kCharacterHalfWidth = 2.f;
+        constexpr float kCharacterHalfHeight = 3.f;
 
         bool get_local_primitive(uintptr_t& primitive)
         {
@@ -107,14 +110,24 @@ namespace voidspam
 
         struct floor_surface_t
         {
+            uintptr_t address = 0;
             math::vector3 position{};
             math::vector3 half_size{};
             float top_y = 0.f;
         };
 
-        void collect_workspace_floors(std::vector<floor_surface_t>& floors)
+        struct obstacle_t
+        {
+            uintptr_t address = 0;
+            math::vector3 position{};
+            math::vector3 half_size{};
+        };
+
+        void collect_workspace_geometry(std::vector<floor_surface_t>& floors,
+            std::vector<obstacle_t>& obstacles)
         {
             floors.clear();
+            obstacles.clear();
             if (!game::workspace.address)
                 return;
 
@@ -153,24 +166,32 @@ namespace voidspam
                         (flags & Offsets::PrimitiveFlags::CanCollide) != 0;
                     const bool visible = std::isfinite(transparency) &&
                         transparency < 1.f;
-                    const bool floor_sized =
-                        size.x >= kMinimumFloorSpan &&
-                        size.z >= kMinimumFloorSpan &&
-                        size.y > 0.f &&
-                        size.y <= kMaximumFloorThickness;
-
-                    if (collidable && visible && floor_sized &&
+                    const bool valid_geometry =
                         std::isfinite(position.x) && std::isfinite(position.y) &&
                         std::isfinite(position.z) && std::isfinite(size.x) &&
                         std::isfinite(size.y) && std::isfinite(size.z) &&
+                        size.x > 0.f && size.y > 0.f && size.z > 0.f &&
                         size.x < 1000000.f && size.y < 1000000.f &&
-                        size.z < 1000000.f)
+                        size.z < 1000000.f;
+
+                    if (collidable && visible && valid_geometry)
                     {
-                        floors.push_back({
-                            position,
-                            { size.x * 0.5f, size.y * 0.5f, size.z * 0.5f },
-                            position.y + size.y * 0.5f
+                        const math::vector3 half{
+                            size.x * 0.5f, size.y * 0.5f, size.z * 0.5f
+                        };
+                        obstacles.push_back({
+                            static_cast<uintptr_t>(current.address), position, half
                         });
+
+                        if (size.x >= kMinimumFloorSpan &&
+                            size.z >= kMinimumFloorSpan &&
+                            size.y <= kMaximumFloorThickness)
+                        {
+                            floors.push_back({
+                                static_cast<uintptr_t>(current.address),
+                                position, half, position.y + half.y
+                            });
+                        }
                     }
                 }
 
@@ -188,24 +209,86 @@ namespace voidspam
             }
         }
 
-        bool random_point_on_floor(const std::vector<floor_surface_t>& floors,
+        bool find_logged_floor(const std::vector<floor_surface_t>& floors,
+            const math::vector3& logged_position, floor_surface_t& result)
+        {
+            bool found = false;
+            float highest_floor_y = -std::numeric_limits<float>::infinity();
+
+            for (const auto& floor : floors)
+            {
+                const float dx = std::fabs(logged_position.x - floor.position.x);
+                const float dz = std::fabs(logged_position.z - floor.position.z);
+                const float drop = logged_position.y - floor.top_y;
+
+                // Only accept the surface directly beneath the logged position.
+                // A surface above the logged position is never selected.
+                if (dx > floor.half_size.x - kFloorEdgeMargin ||
+                    dz > floor.half_size.z - kFloorEdgeMargin ||
+                    drop < 0.f || drop > kMaximumLoggedFloorDrop)
+                    continue;
+
+                if (!found || floor.top_y > highest_floor_y)
+                {
+                    result = floor;
+                    highest_floor_y = floor.top_y;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        bool point_is_clear(const floor_surface_t& floor,
+            const std::vector<obstacle_t>& obstacles,
+            const math::vector3& candidate)
+        {
+            const float body_min_x = candidate.x - kCharacterHalfWidth;
+            const float body_max_x = candidate.x + kCharacterHalfWidth;
+            const float body_min_y = candidate.y - kCharacterHalfHeight;
+            const float body_max_y = candidate.y + kCharacterHalfHeight;
+            const float body_min_z = candidate.z - kCharacterHalfWidth;
+            const float body_max_z = candidate.z + kCharacterHalfWidth;
+
+            for (const auto& obstacle : obstacles)
+            {
+                if (obstacle.address == floor.address)
+                    continue;
+
+                const float min_x = obstacle.position.x - obstacle.half_size.x;
+                const float max_x = obstacle.position.x + obstacle.half_size.x;
+                const float min_y = obstacle.position.y - obstacle.half_size.y;
+                const float max_y = obstacle.position.y + obstacle.half_size.y;
+                const float min_z = obstacle.position.z - obstacle.half_size.z;
+                const float max_z = obstacle.position.z + obstacle.half_size.z;
+
+                if (body_max_x > min_x && body_min_x < max_x &&
+                    body_max_y > min_y && body_min_y < max_y &&
+                    body_max_z > min_z && body_min_z < max_z)
+                    return false;
+            }
+
+            return true;
+        }
+
+        bool random_point_on_floor(const floor_surface_t& floor,
+            const std::vector<obstacle_t>& obstacles,
             const math::vector3& logged_position, std::mt19937& rng,
             math::vector3& result)
         {
-            if (floors.empty())
+            const float usable_x = floor.half_size.x - kFloorEdgeMargin;
+            const float usable_z = floor.half_size.z - kFloorEdgeMargin;
+            if (usable_x <= 0.f || usable_z <= 0.f)
                 return false;
 
-            std::uniform_int_distribution<size_t> choose_floor(0, floors.size() - 1);
-            for (int attempt = 0; attempt < 96; ++attempt)
-            {
-                const auto& floor = floors[choose_floor(rng)];
-                const float usable_x = floor.half_size.x - kFloorEdgeMargin;
-                const float usable_z = floor.half_size.z - kFloorEdgeMargin;
-                if (usable_x <= 0.f || usable_z <= 0.f)
-                    continue;
+            std::uniform_real_distribution<float> x_offset(-usable_x, usable_x);
+            std::uniform_real_distribution<float> z_offset(-usable_z, usable_z);
+            const float max_distance_sq =
+                kMaximumFloorDistanceFromLoggedPosition *
+                kMaximumFloorDistanceFromLoggedPosition;
 
-                std::uniform_real_distribution<float> x_offset(-usable_x, usable_x);
-                std::uniform_real_distribution<float> z_offset(-usable_z, usable_z);
+            for (int attempt = 0; attempt < 128; ++attempt)
+            {
                 const math::vector3 candidate{
                     floor.position.x + x_offset(rng),
                     floor.top_y + kTeleportHeightAboveFloor,
@@ -215,10 +298,10 @@ namespace voidspam
                 const float dx = candidate.x - logged_position.x;
                 const float dy = candidate.y - logged_position.y;
                 const float dz = candidate.z - logged_position.z;
-                const float max_distance_sq =
-                    kMaximumFloorDistanceFromLoggedPosition *
-                    kMaximumFloorDistanceFromLoggedPosition;
                 if (dx * dx + dy * dy + dz * dz > max_distance_sq)
+                    continue;
+
+                if (!point_is_clear(floor, obstacles, candidate))
                     continue;
 
                 result = candidate;
@@ -249,11 +332,12 @@ namespace voidspam
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
         std::vector<floor_surface_t> workspace_floors;
+        std::vector<obstacle_t> workspace_obstacles;
+        floor_surface_t logged_floor{};
+        bool logged_floor_valid = false;
 
         auto cycle_start = std::chrono::steady_clock::now();
-        auto burst_start = cycle_start;
-        auto next_click = cycle_start;
-        bool in_burst = false;
+        auto next_click = cycle_start + kClickPhaseStart;
 
         std::random_device rd;
         std::mt19937 rng(rd());
@@ -293,10 +377,14 @@ namespace voidspam
                         // rather than falling back to the old high-altitude teleport.
                         active = true;
                         cycle_start = std::chrono::steady_clock::now();
-                        in_burst = false;
-                        collect_workspace_floors(workspace_floors);
+                        collect_workspace_geometry(workspace_floors, workspace_obstacles);
+                        logged_floor_valid = find_logged_floor(
+                            workspace_floors, original_position, logged_floor);
+                        next_click = cycle_start + kClickPhaseStart;
                         math::vector3 initial_random{};
-                        if (random_point_on_floor(workspace_floors, original_position, rng, initial_random))
+                        if (logged_floor_valid &&
+                            random_point_on_floor(logged_floor, workspace_obstacles,
+                                original_position, rng, initial_random))
                             write_teleport(saved_primitive, initial_random,
                                 active_rotation, kTeleportWriteIterations);
                     }
@@ -340,7 +428,8 @@ namespace voidspam
                     saved_position_valid = false;
                     saved_primitive = 0;
                     workspace_floors.clear();
-                    in_burst = false;
+                    workspace_obstacles.clear();
+                    logged_floor_valid = false;
                 }
                 else
                 {
@@ -359,52 +448,26 @@ namespace voidspam
             {
                 const auto now = std::chrono::steady_clock::now();
 
-                int interval_ms = settings::rage::voidspam::interval_ms;
-                if (interval_ms < 100) interval_ms = 100;
-                if (interval_ms > 5000) interval_ms = 5000;
-
-                if (!in_burst &&
-                    now - cycle_start >= std::chrono::milliseconds(interval_ms))
+                auto elapsed = now - cycle_start;
+                if (elapsed >= kCycleDuration)
                 {
-                    in_burst = true;
-                    burst_start = now;
-                    next_click = burst_start + kTargetTeleportDuration;
+                    cycle_start = now;
+                    next_click = cycle_start + kClickPhaseStart;
+                    elapsed = std::chrono::steady_clock::duration::zero();
                 }
 
-                if (in_burst)
-                {
-                    const auto elapsed = now - burst_start;
-                    if (elapsed < kTargetTeleportDuration + kClickDuration)
-                    {
-                        math::vector3 random_position{};
-                        if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
-                            write_teleport(saved_primitive, random_position, active_rotation);
+                // Keep teleporting to the same logged floor on every worker pass.
+                math::vector3 random_position{};
+                if (logged_floor_valid &&
+                    random_point_on_floor(logged_floor, workspace_obstacles,
+                        original_position, rng, random_position))
+                    write_teleport(saved_primitive, random_position, active_rotation);
 
-                        // Keep the existing click cadence during attack bursts,
-                        // but never teleport away from the floor-height rule.
-                        math::vector3 target_position{};
-                        if (get_combat_target_head_position(target_position) &&
-                            elapsed >= kTargetTeleportDuration && now >= next_click)
-                        {
-                            emulate_left_click();
-                            next_click += kClickInterval;
-                        }
-                    }
-                    else
-                    {
-                        in_burst = false;
-                        cycle_start = now;
-                        math::vector3 random_position{};
-                        if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
-                            write_teleport(saved_primitive, random_position,
-                                active_rotation, kTeleportWriteIterations);
-                    }
-                }
-                else
+                // The final 200ms of each 300ms cycle emits left clicks at 20 CPS.
+                if (elapsed >= kClickPhaseStart && now >= next_click)
                 {
-                    math::vector3 random_position{};
-                    if (random_point_on_floor(workspace_floors, original_position, rng, random_position))
-                        write_teleport(saved_primitive, random_position, active_rotation);
+                    emulate_left_click();
+                    next_click += kClickInterval;
                 }
             }
             catch (...)
