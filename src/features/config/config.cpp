@@ -1239,12 +1239,33 @@ namespace config
 
 		ss << "  \"feature_snapshot\": " << feature_snapshot.dump(4) << "\n";
 
-		std::ofstream file(path);
-		if (!file.is_open())
-			return false;
+		// Write to a temporary file first so an interrupted autosave cannot
+		// leave the active config truncated or half-written.
+		const std::string temp_path = path + ".tmp";
+		{
+			std::ofstream file(temp_path, std::ios::binary | std::ios::trunc);
+			if (!file.is_open())
+				return false;
 
-		file << ss.str();
-		file.close();
+			const std::string contents = ss.str();
+			file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+			file.flush();
+			if (!file.good())
+			{
+				file.close();
+				std::error_code ec;
+				std::filesystem::remove(temp_path, ec);
+				return false;
+			}
+		}
+
+		if (!MoveFileExA(temp_path.c_str(), path.c_str(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		{
+			std::error_code ec;
+			std::filesystem::remove(temp_path, ec);
+			return false;
+		}
 		return true;
 	}
 
