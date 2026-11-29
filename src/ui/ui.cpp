@@ -337,7 +337,7 @@ static bool ColorChip(const char* id, const char* label, float col[4]) {
 
 // loverboy group begin/end — accent title + underline, nested-group aware
 static int g_grp_depth = 0;
-static void GBegin(const char* label) {
+static void GBegin(const char* label, const char* note = nullptr) {
     if (g_grp_depth == 0) {
         ImVec4 grpCol = T::GROUP;
         if (settings::ui::transparent) grpCol.w *= 0.5f;
@@ -351,6 +351,10 @@ static void GBegin(const char* label) {
         float gw = ImGui::GetContentRegionAvail().x;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6.f);
         ImGui::TextColored(Lerp4(T::ACCENT, T::DIM, 0.25f), "%s", label); // group title follows accent
+        if (note && note[0]) {
+            ImGui::SameLine(0.f, 5.f);
+            ImGui::TextDisabled("%s", note);
+        }
         ImVec2 lp = ImGui::GetCursorScreenPos();
         dl->AddLine({ tp.x, lp.y + 1.f }, { tp.x + gw, lp.y + 1.f }, U32(T::BORDER));
         ImGui::Spacing(); ImGui::Spacing();
@@ -1176,7 +1180,7 @@ static const int   kFireModeCount = 2;
         }
         GEnd();
 
-        GBegin("Voidspam");
+        GBegin("Voidspam", "Uses Aimbot target");
         Checkbox("vs.en", "Enabled", settings::rage::voidspam::enabled);
         if (settings::rage::voidspam::enabled) {
             ComboI("vs.act", "Activation", kActMode, kActCount, settings::rage::voidspam::activation_mode);
