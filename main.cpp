@@ -326,7 +326,7 @@ int main()
     // Persist feature state and Settings-tab preferences independently of menu visibility.
     std::thread([]() {
         for (;;) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(750));
+            std::this_thread::sleep_for(std::chrono::seconds(5));
             // Do not recreate the configs directory if the user removes it while running.
             if (std::filesystem::exists(config::get_config_directory()))
                 config::save_config("__autosave");
