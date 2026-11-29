@@ -551,6 +551,12 @@ namespace config
 		ss << "  },\n";
 
 		ss << "  \"rage\": {\n";
+		// The visible "Combat Teleport" checkbox is backed by autokill::enabled.
+		// Store it in the legacy rage section as well as feature_snapshot so older
+		// config-loading paths and existing presets restore the same toggle.
+		write_bool(ss, "combat_teleport_enabled", settings::rage::autokill::enabled);
+		write_int(ss, "combat_teleport_keybind", settings::rage::autokill::keybind);
+		write_int(ss, "combat_teleport_activation_mode", settings::rage::autokill::activation_mode);
 		write_bool(ss, "hitsounds", settings::rage::hitsounds);
 		write_int(ss, "hitsound_type", settings::rage::hitsound_type);
 		write_bool(ss, "rapidfire", settings::rage::rapidfire);
@@ -1674,6 +1680,9 @@ namespace config
 
 		if (!rage_section.empty())
 		{
+			settings::rage::autokill::enabled = read_bool(rage_section, "combat_teleport_enabled", settings::rage::autokill::enabled);
+			settings::rage::autokill::keybind = read_int(rage_section, "combat_teleport_keybind", settings::rage::autokill::keybind);
+			settings::rage::autokill::activation_mode = read_int(rage_section, "combat_teleport_activation_mode", settings::rage::autokill::activation_mode);
 			settings::rage::hitsounds = read_bool(rage_section, "hitsounds", settings::rage::hitsounds);
 			settings::rage::hitsound_type = read_int(rage_section, "hitsound_type", settings::rage::hitsound_type);
 			settings::rage::rapidfire = read_bool(rage_section, "rapidfire", settings::rage::rapidfire);
