@@ -746,7 +746,7 @@ static void camera_aimbot()
 		}
 	}
 
-	if (settings::aimbot::enable_prediction)
+	if (settings::aimbot::enable_prediction && aimbot::player.humanoid.address != 0)
 	{
 		target_pos = apply_prediction(aimbot::player, target_pos);
 	}
@@ -987,7 +987,7 @@ static void pf_claudeai_aimbot()
 		(target_pos.x == 0.0f && target_pos.y == 0.0f && target_pos.z == 0.0f))
 		return;
 
-	if (settings::aimbot::enable_prediction)
+	if (settings::aimbot::enable_prediction && aimbot::player.humanoid.address != 0)
 		target_pos = apply_prediction(aimbot::player, target_pos);
 
 	// Head offset
