@@ -1151,6 +1151,15 @@ static const int   kFireModeCount = 2;
         }
         GEnd();
 
+        GBegin("Voidspam");
+        Checkbox("vs.en", "Enabled", settings::rage::voidspam::enabled);
+        if (settings::rage::voidspam::enabled) {
+            ComboI("vs.act", "Activation", kActMode, kActCount, settings::rage::voidspam::activation_mode);
+            KeyBindVk("vs.kb", "Keybind", settings::rage::voidspam::keybind);
+            SliderI("vs.ms", "(ms)", settings::rage::voidspam::interval_ms, 100, 5000);
+        }
+        GEnd();
+
         GBegin("Orbit");
         Checkbox("orb.en", "Enabled", settings::movement::orbit::enabled);
         if (settings::movement::orbit::enabled) {
