@@ -12,6 +12,7 @@ namespace ui
 {
     ImVec2 frame_size();
     void   render();
+    void   persistence_tick();
 
     // Set by render_t::start_render() after it toggles WS_EX_TRANSPARENT.
     // ui::render() reads this instead of running its own INSERT handler —
