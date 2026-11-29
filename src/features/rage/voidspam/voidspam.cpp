@@ -365,28 +365,18 @@ namespace voidspam
                     const auto elapsed = now - burst_start;
                     if (elapsed < kTargetTeleportDuration + kClickDuration)
                     {
-                        math::vector3 target_position{};
-                        if (get_combat_target_head_position(target_position))
-                        {
-                            const float target_distance = (std::max)(0.f,
-                                (std::min)(10.f, settings::rage::voidspam::target_height));
-                            const math::vector3 above_target{
-                                target_position.x, target_position.y + target_distance, target_position.z
-                            };
-                            write_teleport(saved_primitive, above_target,
-                                active_rotation, kTeleportWriteIterations);
+                        math::vector3 random_position{};
+                        if (random_point_on_floor(workspace_floors, rng, random_position))
+                            write_teleport(saved_primitive, random_position, active_rotation);
 
-                            if (elapsed >= kTargetTeleportDuration && now >= next_click)
-                            {
-                                emulate_left_click();
-                                next_click += kClickInterval;
-                            }
-                        }
-                        else
+                        // Keep the existing click cadence during attack bursts,
+                        // but never teleport away from the floor-height rule.
+                        math::vector3 target_position{};
+                        if (get_combat_target_head_position(target_position) &&
+                            elapsed >= kTargetTeleportDuration && now >= next_click)
                         {
-                            math::vector3 random_position{};
-                            if (random_point_on_floor(workspace_floors, rng, random_position))
-                                write_teleport(saved_primitive, random_position, active_rotation);
+                            emulate_left_click();
+                            next_click += kClickInterval;
                         }
                     }
                     else
