@@ -26,8 +26,9 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kMinimumDistanceFromLoggedPosition = 175.f;
-        constexpr float kMaximumSearchDistance = 5000.f;
+        constexpr float kMinimumHorizontalDistanceFromLoggedPosition = 175.f;
+        constexpr float kMinimumVerticalDistanceAboveLoggedPosition = 500.f;
+        constexpr float kMaximumHorizontalSearchDistance = 5000.f;
         constexpr float kSearchDistanceStep = 5.f;
         constexpr float kSearchAngleStepDegrees = 10.f;
         constexpr size_t kMaxWorkspaceInstances = 60000;
@@ -211,16 +212,20 @@ namespace voidspam
             constexpr float kPi = 3.14159265358979323846f;
             const float angle_step = kSearchAngleStepDegrees * kPi / 180.f;
 
-            // Search outward from the 175-stud boundary. The first clear
-            // candidate is the nearest sampled empty location on this Y plane.
-            for (float radius = kMinimumDistanceFromLoggedPosition;
-                radius <= kMaximumSearchDistance; radius += kSearchDistanceStep)
+            // Search outward horizontally from the 175-stud boundary, at a
+            // fixed height at least 500 studs above the original logged position.
+            // The first clear candidate is the nearest sampled empty location.
+            const float target_y = logged_position.y +
+                kMinimumVerticalDistanceAboveLoggedPosition;
+
+            for (float radius = kMinimumHorizontalDistanceFromLoggedPosition;
+                radius <= kMaximumHorizontalSearchDistance; radius += kSearchDistanceStep)
             {
                 for (float angle = 0.f; angle < 2.f * kPi; angle += angle_step)
                 {
                     const math::vector3 candidate{
                         logged_position.x + std::cos(angle) * radius,
-                        logged_position.y,
+                        target_y,
                         logged_position.z + std::sin(angle) * radius
                     };
                     if (point_is_clear(obstacles, candidate))
