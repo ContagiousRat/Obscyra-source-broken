@@ -15,6 +15,10 @@
 #include <chrono>
 #include <thread>
 #include <mutex>
+#include <vector>
+#include <unordered_set>
+#include <utility>
+#include <limits>
 
 namespace rage
 {
@@ -96,6 +100,105 @@ namespace voidspam
             }
         }
 
+        bool find_nearest_qualifying_part(const math::vector3& origin, math::vector3& destination)
+        {
+            if (!game::workspace.address)
+                return false;
+
+            std::unordered_set<uintptr_t> local_part_addresses;
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                for (const auto& entry : cache::cached_local_player.parts)
+                    if (entry.second.address)
+                        local_part_addresses.insert(static_cast<uintptr_t>(entry.second.address));
+            }
+
+            std::vector<rbx::instance_t> pending;
+            try
+            {
+                pending = game::workspace.get_children();
+            }
+            catch (...)
+            {
+                return false;
+            }
+
+            constexpr size_t kMaximumInstancesToScan = 60000;
+            size_t scanned = 0;
+            float nearest_distance_squared = (std::numeric_limits<float>::max)();
+            bool found = false;
+
+            while (!pending.empty() && scanned < kMaximumInstancesToScan)
+            {
+                rbx::instance_t instance = pending.back();
+                pending.pop_back();
+                if (!instance.address)
+                    continue;
+
+                ++scanned;
+                try
+                {
+                    const std::string class_name = instance.get_class_name();
+                    if (class_name.find("Part") != std::string::npos &&
+                        local_part_addresses.find(static_cast<uintptr_t>(instance.address)) == local_part_addresses.end())
+                    {
+                        const uintptr_t primitive = memory->read<uintptr_t>(
+                            instance.address + Offsets::BasePart::Primitive);
+                        if (primitive)
+                        {
+                            const math::vector3 size = memory->read<math::vector3>(
+                                primitive + Offsets::Primitive::Size);
+                            const float transparency = memory->read<float>(
+                                instance.address + Offsets::BasePart::Transparency);
+                            const uint8_t flags = memory->read<uint8_t>(
+                                primitive + Offsets::Primitive::Flags);
+
+                            if (size.x >= 6.f && size.y >= 4.f && size.z >= 3.f &&
+                                transparency < 1.f &&
+                                (flags & Offsets::PrimitiveFlags::CanCollide) != 0)
+                            {
+                                const math::vector3 position = memory->read<math::vector3>(
+                                    primitive + Offsets::Primitive::Position);
+                                const float dx = position.x - origin.x;
+                                const float dy = position.y - origin.y;
+                                const float dz = position.z - origin.z;
+                                const float distance_squared = dx * dx + dy * dy + dz * dz;
+
+                                if (distance_squared < nearest_distance_squared)
+                                {
+                                    nearest_distance_squared = distance_squared;
+                                    destination = position;
+                                    found = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (scanned < kMaximumInstancesToScan)
+                    {
+                        auto children = instance.get_children();
+                        for (auto& child : children)
+                        {
+                            if (child.address && scanned + pending.size() < kMaximumInstancesToScan)
+                                pending.push_back(child);
+                        }
+                    }
+                }
+                catch (...)
+                {
+                    continue;
+                }
+            }
+
+            return found;
+        }
+
+        struct saved_collision_flag_t
+        {
+            uintptr_t primitive = 0;
+            uint8_t flags = 0;
+        };
+
         void emulate_left_click()
         {
             INPUT input[2]{};
@@ -118,6 +221,11 @@ namespace voidspam
         math::matrix3 active_rotation{};
         math::vector3 intermission_position{};
         bool intermission_position_valid = false;
+        bool movement_overrides_active = false;
+        bool previous_gravity_enabled = false;
+        float previous_gravity_value = 196.2f;
+        bool previous_noclip_enabled = false;
+        std::vector<saved_collision_flag_t> original_collision_flags;
         auto next_intermission_teleport = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
@@ -154,16 +262,47 @@ namespace voidspam
                             saved_primitive + Offsets::Primitive::Rotation);
                         active_rotation = original_rotation;
                         saved_position_valid = true;
-                        // Use one fixed intermission destination: six studs below
-                        // the position captured when Voidspam was activated.
+                        // Find the nearest visible, collidable part with minimum
+                        // dimensions of 6x4x3 studs and use its center.
                         active = true;
                         attack_phase = false;
-                        intermission_position = original_position;
-                        intermission_position.y -= 6.f;
-                        intermission_position_valid = true;
+                        intermission_position_valid =
+                            find_nearest_qualifying_part(original_position, intermission_position);
 
-                        write_teleport(saved_primitive, intermission_position,
-                            active_rotation, kTeleportWriteIterations);
+                        // Temporarily use the existing Misc Gravity and Noclip features.
+                        previous_gravity_enabled = settings::movement::gravity::enabled;
+                        previous_gravity_value = settings::movement::gravity::value;
+                        previous_noclip_enabled = settings::rage::noclip;
+                        original_collision_flags.clear();
+                        {
+                            cache::entity_t local{};
+                            {
+                                std::lock_guard<std::mutex> lock(cache::mtx);
+                                local = cache::cached_local_player;
+                            }
+                            for (const auto& part_pair : local.parts)
+                            {
+                                if (!part_pair.second.address)
+                                    continue;
+                                const uintptr_t primitive_address = memory->read<uintptr_t>(
+                                    part_pair.second.address + Offsets::BasePart::Primitive);
+                                if (!primitive_address)
+                                    continue;
+                                const uint8_t flags = memory->read<uint8_t>(
+                                    primitive_address + Offsets::Primitive::Flags);
+                                original_collision_flags.push_back({ primitive_address, flags });
+                            }
+                        }
+                        settings::movement::gravity::value = 0.f;
+                        settings::movement::gravity::enabled = true;
+                        settings::rage::noclip = true;
+                        movement_overrides_active = true;
+
+                        if (intermission_position_valid)
+                        {
+                            write_teleport(saved_primitive, intermission_position,
+                                active_rotation, kTeleportWriteIterations);
+                        }
                         next_intermission_teleport = std::chrono::steady_clock::now() +
                             kIntermissionTeleportInterval;
 
@@ -206,6 +345,29 @@ namespace voidspam
                 }
                 if (restored)
                 {
+                    if (movement_overrides_active)
+                    {
+                        settings::rage::noclip = previous_noclip_enabled;
+                        settings::movement::gravity::value = previous_gravity_value;
+                        settings::movement::gravity::enabled = previous_gravity_enabled;
+
+                        // The existing Noclip worker clears this bit while enabled.
+                        // Restore each local part's exact pre-Voidspam flags.
+                        for (const auto& saved_flag : original_collision_flags)
+                        {
+                            try
+                            {
+                                if (saved_flag.primitive)
+                                    memory->write<uint8_t>(
+                                        saved_flag.primitive + Offsets::Primitive::Flags,
+                                        saved_flag.flags);
+                            }
+                            catch (...) {}
+                        }
+                        original_collision_flags.clear();
+                        movement_overrides_active = false;
+                    }
+
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
