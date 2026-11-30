@@ -305,6 +305,8 @@ namespace voidspam
         math::matrix3 active_rotation{};
         math::vector3 ground_position{};
         math::vector3 intermission_position{};
+        bool ground_destination_set = false;
+        auto ground_teleport_time = std::chrono::steady_clock::now();
         float original_gravity = 196.2f;
         std::vector<saved_collision_flag_t> original_collision_flags;
         auto next_ground_search = std::chrono::steady_clock::now();
@@ -362,19 +364,29 @@ namespace voidspam
                     try
                     {
                         uintptr_t current_primitive = 0;
+                        math::vector3 current_position{};
                         if (get_local_primitive(current_primitive))
                         {
-                            const math::vector3 current_position = memory->read<math::vector3>(
+                            current_position = memory->read<math::vector3>(
                                 current_primitive + Offsets::Primitive::Position);
-                            if (find_ground_surface(current_position, ground_position))
+                            saved_primitive = current_primitive;
+
+                            if (!ground_destination_set &&
+                                find_ground_surface(current_position, ground_position))
                             {
                                 write_teleport(current_primitive, ground_position,
                                     active_rotation, 3);
-                                saved_primitive = current_primitive;
+                                ground_destination_set = true;
+                                ground_teleport_time = now;
                             }
                         }
 
-                        if (is_local_character_grounded())
+                        const bool settled_at_ground =
+                            ground_destination_set &&
+                            now - ground_teleport_time >= std::chrono::milliseconds(150) &&
+                            std::fabs(current_position.y - ground_position.y) <= 2.5f;
+
+                        if (settled_at_ground && is_local_character_grounded())
                         {
                             // Log the grounded position, then move six studs straight down.
                             if (get_local_primitive(saved_primitive))
@@ -398,6 +410,7 @@ namespace voidspam
 
                                 active = true;
                                 waiting_for_ground = false;
+                                ground_destination_set = false;
                                 attack_phase = false;
                                 write_teleport(saved_primitive, intermission_position,
                                     active_rotation, 3);
@@ -410,6 +423,11 @@ namespace voidspam
                         }
                     }
                     catch (...) {}
+                    if (ground_destination_set &&
+                        now - ground_teleport_time > std::chrono::milliseconds(1500))
+                    {
+                        ground_destination_set = false;
+                    }
                     next_ground_search = now + std::chrono::milliseconds(100);
                 }
             }
@@ -426,6 +444,7 @@ namespace voidspam
                 }
                 catch (...) {}
                 waiting_for_ground = false;
+                ground_destination_set = false;
                 saved_position_valid = false;
                 saved_primitive = 0;
             }
