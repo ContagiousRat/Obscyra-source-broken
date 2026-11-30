@@ -482,17 +482,22 @@ namespace voidspam
                 const auto restore_now = std::chrono::steady_clock::now();
                 if (restore_now >= next_restore_attempt)
                 {
+                    // Return slightly above the logged ground position so the
+                    // character is not forced directly into the floor.
+                    math::vector3 return_position = original_position;
+                    return_position.y += 2.f;
+
                     uintptr_t current_primitive = 0;
                     try
                     {
                         if (get_local_primitive(current_primitive))
                         {
-                            write_teleport(current_primitive, original_position,
+                            write_teleport(current_primitive, return_position,
                                 original_rotation, 1);
                         }
                         else if (saved_primitive)
                         {
-                            write_teleport(saved_primitive, original_position,
+                            write_teleport(saved_primitive, return_position,
                                 original_rotation, 1);
                         }
                     }
@@ -508,7 +513,7 @@ namespace voidspam
                             {
                                 const math::vector3 actual = memory->read<math::vector3>(
                                     current_primitive + Offsets::Primitive::Position);
-                                const math::vector3 delta = actual - original_position;
+                                const math::vector3 delta = actual - return_position;
                                 position_verified =
                                     std::fabs(delta.x) <= 2.f &&
                                     std::fabs(delta.y) <= 2.f &&
