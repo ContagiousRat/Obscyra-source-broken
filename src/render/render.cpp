@@ -1812,43 +1812,85 @@ static void draw_crosshair()
 
 static void draw_snow()
 {
-	if (!settings::rage::snow_mode) return;
-	ImDrawList* bdl = ImGui::GetBackgroundDrawList();
-	ImGuiIO& sio = ImGui::GetIO();
-	float dt = sio.DeltaTime;
-	float sw = sio.DisplaySize.x;
-	float sh = sio.DisplaySize.y;
+	if (!settings::rage::snow_mode || !game::camera || !game::visengine.address)
+		return;
 
-	struct Flake { float x, y, speed, radius, drift, phase; };
-	static constexpr int kFlakeCount = 120;
+	ImDrawList* draw = ImGui::GetBackgroundDrawList();
+	ImGuiIO& io = ImGui::GetIO();
+	const float dt = (std::min)(io.DeltaTime, 0.05f);
+	const math::vector2 dimensions = game::visengine.get_dimensions();
+	const math::matrix4 view = game::visengine.get_viewmatrix();
+	const math::vector3 camera_position =
+		memory->read<math::vector3>(game::camera + Offsets::Camera::Position);
+
+	struct Flake
+	{
+		math::vector3 position{};
+		float speed = 0.f;
+		float size = 0.f;
+		float drift = 0.f;
+		float phase = 0.f;
+		bool initialized = false;
+	};
+
+	static constexpr int kFlakeCount = 160;
 	static Flake flakes[kFlakeCount]{};
-	static bool  flakes_init = false;
 
-	auto rnd = [](float lo, float hi) -> float {
-		return lo + (hi - lo) * (static_cast<float>(rand()) / static_cast<float>(RAND_MAX));
-		};
+	auto random_float = [](float minimum, float maximum) -> float
+	{
+		return minimum + (maximum - minimum) *
+			(static_cast<float>(rand()) / static_cast<float>(RAND_MAX));
+	};
 
-	if (!flakes_init) {
-		flakes_init = true;
-		for (int i = 0; i < kFlakeCount; ++i)
-			flakes[i] = { rnd(0.f, sw), rnd(0.f, sh), rnd(40.f, 110.f),
-						   rnd(1.5f, 3.5f), rnd(-18.f, 18.f), rnd(0.f, 6.2831853f) };
-	}
+	auto respawn = [&](Flake& flake)
+	{
+		// Spawn flakes in a 3D volume around and above the live camera position.
+		flake.position.x = camera_position.x + random_float(-75.f, 75.f);
+		flake.position.y = camera_position.y + random_float(20.f, 90.f);
+		flake.position.z = camera_position.z + random_float(-75.f, 75.f);
+		flake.speed = random_float(12.f, 28.f);
+		flake.size = random_float(1.2f, 2.4f);
+		flake.drift = random_float(1.5f, 5.f);
+		flake.phase = random_float(0.f, 6.2831853f);
+		flake.initialized = true;
+	};
 
-	for (int i = 0; i < kFlakeCount; ++i) {
-		Flake& f = flakes[i];
-		f.phase += dt * 1.1f;
-		f.y += f.speed * dt;
-		f.x += cosf(f.phase) * f.drift * dt;
-		if (f.y > sh + 8.f) { f.y = -8.f; f.x = rnd(0.f, sw); f.speed = rnd(40.f, 110.f); }
-		if (f.x < -8.f)      f.x = sw + 8.f;
-		if (f.x > sw + 8.f)  f.x = -8.f;
-		float alpha = 1.f;
-		if (f.y < 60.f)      alpha = f.y / 60.f;
-		else if (f.y > sh - 60.f) alpha = (sh - f.y) / 60.f;
-		alpha = (alpha < 0.f ? 0.f : (alpha > 1.f ? 1.f : alpha));
-		ImU32 col = IM_COL32(220, 235, 255, (int)(180 * alpha));
-		bdl->AddCircleFilled({ f.x, f.y }, f.radius, col, 6);
+	for (int i = 0; i < kFlakeCount; ++i)
+	{
+		Flake& flake = flakes[i];
+		if (!flake.initialized)
+			respawn(flake);
+
+		flake.phase += dt * 0.8f;
+		flake.position.y -= flake.speed * dt;
+		flake.position.x += cosf(flake.phase) * flake.drift * dt;
+		flake.position.z += sinf(flake.phase) * flake.drift * dt;
+
+		const float dx = flake.position.x - camera_position.x;
+		const float dy = flake.position.y - camera_position.y;
+		const float dz = flake.position.z - camera_position.z;
+		const float distance_squared = dx * dx + dy * dy + dz * dz;
+
+		// Recycle flakes that have fallen below or drifted too far from the camera.
+		if (flake.position.y < camera_position.y - 12.f ||
+			distance_squared > 140.f * 140.f)
+		{
+			respawn(flake);
+		}
+
+		math::vector2 screen_position{};
+		if (!game::visengine.world_to_screen(flake.position, screen_position, dimensions, view))
+			continue;
+
+		const float distance = sqrtf(distance_squared);
+		const float perspective = 50.f / (std::max)(distance, 1.f);
+		const float radius = (std::max)(0.65f, (std::min)(3.2f, flake.size * perspective));
+		const float alpha = (std::max)(65.f, (std::min)(190.f, 210.f - distance * 1.1f));
+		draw->AddCircleFilled(
+			ImVec2(screen_position.x, screen_position.y),
+			radius,
+			IM_COL32(220, 235, 255, static_cast<int>(alpha)),
+			6);
 	}
 }
 
