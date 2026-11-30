@@ -16,6 +16,7 @@
 #include <cmath>
 #include <limits>
 #include <thread>
+#include <random>
 #include <mutex>
 #include <vector>
 #include <unordered_set>
@@ -27,10 +28,12 @@ namespace voidspam
     namespace
     {
         constexpr float kMinimumHorizontalDistanceFromLoggedPosition = 175.f;
-        constexpr float kMinimumVerticalDistanceAboveLoggedPosition = 500.f;
+        constexpr float kMinimumVerticalDistanceAboveLoggedPosition = 50.f;
         constexpr float kMaximumHorizontalSearchDistance = 5000.f;
         constexpr float kSearchDistanceStep = 5.f;
         constexpr float kSearchAngleStepDegrees = 10.f;
+        constexpr size_t kRequiredEmptySpots = 3;
+        constexpr auto kIntermissionTeleportInterval = std::chrono::milliseconds(20);
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
@@ -206,18 +209,22 @@ namespace voidspam
             return true;
         }
 
-        bool find_nearest_clear_space(const std::vector<obstacle_t>& obstacles,
-            const math::vector3& logged_position, math::vector3& result)
+        bool find_clear_spaces(const std::vector<obstacle_t>& obstacles,
+            const math::vector3& logged_position, std::vector<math::vector3>& results)
         {
             constexpr float kPi = 3.14159265358979323846f;
+            constexpr float kMinimumSeparationSquared =
+                kMinimumHorizontalDistanceFromLoggedPosition *
+                kMinimumHorizontalDistanceFromLoggedPosition;
             const float angle_step = kSearchAngleStepDegrees * kPi / 180.f;
-
-            // Search outward horizontally from the 175-stud boundary, at a
-            // fixed height at least 500 studs above the original logged position.
-            // The first clear candidate is the nearest sampled empty location.
             const float target_y = logged_position.y +
                 kMinimumVerticalDistanceAboveLoggedPosition;
 
+            results.clear();
+            results.reserve(kRequiredEmptySpots);
+
+            // Find three clear positions at least 175 studs horizontally from
+            // the logged position and at least 175 studs apart from one another.
             for (float radius = kMinimumHorizontalDistanceFromLoggedPosition;
                 radius <= kMaximumHorizontalSearchDistance; radius += kSearchDistanceStep)
             {
@@ -228,13 +235,32 @@ namespace voidspam
                         target_y,
                         logged_position.z + std::sin(angle) * radius
                     };
-                    if (point_is_clear(obstacles, candidate))
+
+                    if (!point_is_clear(obstacles, candidate))
+                        continue;
+
+                    bool sufficiently_separated = true;
+                    for (const auto& existing : results)
                     {
-                        result = candidate;
-                        return true;
+                        const float dx = candidate.x - existing.x;
+                        const float dz = candidate.z - existing.z;
+                        if (dx * dx + dz * dz < kMinimumSeparationSquared)
+                        {
+                            sufficiently_separated = false;
+                            break;
+                        }
+                    }
+
+                    if (sufficiently_separated)
+                    {
+                        results.push_back(candidate);
+                        if (results.size() >= kRequiredEmptySpots)
+                            return true;
                     }
                 }
             }
+
+            results.clear();
             return false;
         }
 
@@ -259,8 +285,11 @@ namespace voidspam
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
         std::vector<obstacle_t> workspace_obstacles;
-        math::vector3 empty_position{};
-        bool empty_position_valid = false;
+        std::vector<math::vector3> empty_positions;
+        size_t current_empty_position = 0;
+        bool empty_positions_valid = false;
+        std::mt19937 random_engine{ std::random_device{}() };
+        auto next_intermission_teleport = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
         auto next_click = phase_start; 
@@ -302,13 +331,18 @@ namespace voidspam
                         active = true;
                         attack_phase = false;
                         collect_workspace_geometry(workspace_obstacles);
-                        empty_position_valid = find_nearest_clear_space(
-                            workspace_obstacles, original_position, empty_position);
+                        empty_positions_valid = find_clear_spaces(
+                            workspace_obstacles, original_position, empty_positions);
+                        current_empty_position = 0;
 
-                        // Hold the selected empty location for the entire intermission.
-                        if (empty_position_valid)
-                            write_teleport(saved_primitive, empty_position,
+                        // Start at one of the three clear locations.
+                        if (empty_positions_valid)
+                        {
+                            write_teleport(saved_primitive, empty_positions[current_empty_position],
                                 active_rotation, kTeleportWriteIterations);
+                            next_intermission_teleport = std::chrono::steady_clock::now() +
+                                kIntermissionTeleportInterval;
+                        }
 
                         phase_start = std::chrono::steady_clock::now();
                         next_click = phase_start + kPlayerTeleportOnlyDuration;
@@ -353,7 +387,8 @@ namespace voidspam
                     saved_position_valid = false;
                     saved_primitive = 0;
                     workspace_obstacles.clear();
-                    empty_position_valid = false;
+                    empty_positions.clear();
+                    empty_positions_valid = false;
                     attack_phase = false;
                 }
                 else
@@ -398,9 +433,22 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    // Hold at the nearest clear location until the attack phase.
-                    if (empty_position_valid)
-                        write_teleport(saved_primitive, empty_position, active_rotation);
+                    // Randomly rotate among the three clear locations every 20ms.
+                    if (empty_positions_valid && now >= next_intermission_teleport)
+                    {
+                        std::uniform_int_distribution<size_t> choose_position(
+                            0, empty_positions.size() - 1);
+                        size_t next_position = current_empty_position;
+                        if (empty_positions.size() > 1)
+                        {
+                            while (next_position == current_empty_position)
+                                next_position = choose_position(random_engine);
+                        }
+                        current_empty_position = next_position;
+                        write_teleport(saved_primitive,
+                            empty_positions[current_empty_position], active_rotation);
+                        next_intermission_teleport = now + kIntermissionTeleportInterval;
+                    }
                 }
                 else
                 {
