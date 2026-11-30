@@ -413,7 +413,28 @@ int main()
 
         if (settings::menu::performance_mode)
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            // Pace the main render loop at half the active display refresh rate.
+            // Present() remains responsible for VSync when that option is enabled.
+            static int target_refresh_hz = 0;
+            static bool refresh_rate_checked = false;
+            if (!refresh_rate_checked) {
+                DEVMODEA display_mode{};
+                display_mode.dmSize = sizeof(display_mode);
+                if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &display_mode) &&
+                    display_mode.dmDisplayFrequency >= 2) {
+                    target_refresh_hz = static_cast<int>(display_mode.dmDisplayFrequency / 2);
+                }
+                if (target_refresh_hz <= 0)
+                    target_refresh_hz = 60;
+                refresh_rate_checked = true;
+            }
+
+            const auto target_frame_time =
+                std::chrono::microseconds(1000000 / target_refresh_hz);
+            const auto frame_deadline = loop_start + target_frame_time;
+            const auto now = std::chrono::steady_clock::now();
+            if (now < frame_deadline)
+                std::this_thread::sleep_until(frame_deadline);
         }
     }
 
