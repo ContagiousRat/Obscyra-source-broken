@@ -123,6 +123,25 @@ static void SaveUiWindowSize() {
 
 // ─── ImGui Style helper ─────────────────────────────────────────────────────
 static void apply_theme() {
+    // Avoid rewriting the full ImGui style every frame when the palette is unchanged.
+    static bool s_style_initialized = false;
+    static ImVec4 s_last_colors[8]{};
+    const ImVec4 current_colors[8] = {
+        T::ACCENT, T::WINDOW, T::GROUP, T::CTRL,
+        T::CTRLH, T::BORDER, T::TXT, T::DIM
+    };
+    bool colors_changed = !s_style_initialized;
+    for (int i = 0; i < 8 && !colors_changed; ++i) {
+        const ImVec4& a = current_colors[i];
+        const ImVec4& b = s_last_colors[i];
+        colors_changed = a.x != b.x || a.y != b.y || a.z != b.z || a.w != b.w;
+    }
+    if (!colors_changed)
+        return;
+    for (int i = 0; i < 8; ++i)
+        s_last_colors[i] = current_colors[i];
+    s_style_initialized = true;
+
     ImGuiStyle& s = ImGui::GetStyle();
     // loverboy is flat and thin — no rounding, 1px hairline borders
     s.WindowRounding = 8.f; s.ChildRounding = 6.f; s.FrameRounding = 5.f;
@@ -1409,13 +1428,37 @@ static const int   kFireModeCount = 2;
           << T::DIM.x << ' ' << T::DIM.y << ' ' << T::DIM.z << '\n'
           << g_ui_roundness << '\n' << (settings::ui::transparent ? 1 : 0) << '\n';
     }
-    // Persist appearance automatically; no manual theme-save control is needed.
+    // Check the small in-memory palette snapshot periodically, but touch disk only
+    // when an appearance setting actually changed.
     static void AutoSaveAppearance() {
-        static auto last_save = std::chrono::steady_clock::now();
+        static auto last_check = std::chrono::steady_clock::now();
+        static bool have_snapshot = false;
+        static float last_values[25]{};
         const auto now = std::chrono::steady_clock::now();
-        if (now - last_save >= std::chrono::seconds(1)) {
+        if (now - last_check < std::chrono::milliseconds(500))
+            return;
+        last_check = now;
+
+        const float values[25] = {
+            settings::ui::accent_color[0], settings::ui::accent_color[1],
+            settings::ui::accent_color[2], settings::ui::accent_color[3],
+            T::WINDOW.x, T::WINDOW.y, T::WINDOW.z,
+            T::GROUP.x, T::GROUP.y, T::GROUP.z,
+            T::CTRL.x, T::CTRL.y, T::CTRL.z,
+            T::CTRLH.x, T::CTRLH.y, T::CTRLH.z,
+            T::TXT.x, T::TXT.y, T::TXT.z,
+            T::BORDER.x, T::BORDER.y, T::BORDER.z,
+            T::DIM.x, T::DIM.y, T::DIM.z,
+            g_ui_roundness
+        };
+        bool changed = !have_snapshot;
+        for (int i = 0; i < 25 && !changed; ++i)
+            changed = values[i] != last_values[i];
+        if (changed) {
             SaveUiTheme();
-            last_save = now;
+            for (int i = 0; i < 25; ++i)
+                last_values[i] = values[i];
+            have_snapshot = true;
         }
     }
 
