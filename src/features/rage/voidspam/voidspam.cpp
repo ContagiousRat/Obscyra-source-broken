@@ -16,7 +16,6 @@
 #include <cmath>
 #include <limits>
 #include <thread>
-#include <random>
 #include <mutex>
 #include <vector>
 #include <unordered_set>
@@ -32,7 +31,7 @@ namespace voidspam
         constexpr float kMaximumHorizontalSearchDistance = 5000.f;
         constexpr float kSearchDistanceStep = 5.f;
         constexpr float kSearchAngleStepDegrees = 10.f;
-        constexpr size_t kRequiredEmptySpots = 3;
+        constexpr size_t kRequiredEmptySpots = 2;
         constexpr auto kIntermissionTeleportInterval = std::chrono::milliseconds(20);
         constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
@@ -223,7 +222,7 @@ namespace voidspam
             results.clear();
             results.reserve(kRequiredEmptySpots);
 
-            // Find three clear positions at least 175 studs horizontally from
+            // Find two clear positions at least 175 studs horizontally from
             // the logged position and at least 175 studs apart from one another.
             for (float radius = kMinimumHorizontalDistanceFromLoggedPosition;
                 radius <= kMaximumHorizontalSearchDistance; radius += kSearchDistanceStep)
@@ -288,7 +287,6 @@ namespace voidspam
         std::vector<math::vector3> empty_positions;
         size_t current_empty_position = 0;
         bool empty_positions_valid = false;
-        std::mt19937 random_engine{ std::random_device{}() };
         auto next_intermission_teleport = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
@@ -335,7 +333,7 @@ namespace voidspam
                             workspace_obstacles, original_position, empty_positions);
                         current_empty_position = 0;
 
-                        // Start at one of the three clear locations.
+                        // Start at the first of the two clear locations.
                         if (empty_positions_valid)
                         {
                             write_teleport(saved_primitive, empty_positions[current_empty_position],
@@ -433,18 +431,13 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    // Randomly rotate among the three clear locations every 20ms.
-                    if (empty_positions_valid && now >= next_intermission_teleport)
+                    // Cycle through every clear location in order every 20ms.
+                    // With two locations, this alternates strictly: 0, 1, 0, 1...
+                    if (empty_positions_valid && !empty_positions.empty() &&
+                        now >= next_intermission_teleport)
                     {
-                        std::uniform_int_distribution<size_t> choose_position(
-                            0, empty_positions.size() - 1);
-                        size_t next_position = current_empty_position;
-                        if (empty_positions.size() > 1)
-                        {
-                            while (next_position == current_empty_position)
-                                next_position = choose_position(random_engine);
-                        }
-                        current_empty_position = next_position;
+                        current_empty_position =
+                            (current_empty_position + 1) % empty_positions.size();
                         write_teleport(saved_primitive,
                             empty_positions[current_empty_position], active_rotation);
                         next_intermission_teleport = now + kIntermissionTeleportInterval;
