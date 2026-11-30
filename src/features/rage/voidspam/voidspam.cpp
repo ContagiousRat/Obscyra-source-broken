@@ -351,6 +351,10 @@ namespace voidspam
                         settings::movement::gravity::value = previous_gravity_value;
                         settings::movement::gravity::enabled = previous_gravity_enabled;
 
+                        // Let the existing Noclip worker observe the disabled state
+                        // before restoring the exact original collision flags.
+                        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+
                         // The existing Noclip worker clears this bit while enabled.
                         // Restore each local part's exact pre-Voidspam flags.
                         for (const auto& saved_flag : original_collision_flags)
