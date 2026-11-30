@@ -1876,6 +1876,7 @@ static void draw_snow()
 			distance_squared > 140.f * 140.f)
 		{
 			respawn(flake);
+			continue;
 		}
 
 		math::vector2 screen_position{};
