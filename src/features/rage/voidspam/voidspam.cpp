@@ -290,6 +290,19 @@ namespace voidspam
             input[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
             SendInput(2, input, sizeof(INPUT));
         }
+
+        void force_mouse_look_down()
+        {
+            // Use the same relative Windows mouse-input path as the mouse aimbot.
+            // A large downward delta immediately drives the in-game camera to its
+            // downward pitch limit without writing Roblox camera memory.
+            INPUT input{};
+            input.type = INPUT_MOUSE;
+            input.mi.dx = 0;
+            input.mi.dy = 32767;
+            input.mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, &input, sizeof(INPUT));
+        }
     }
 
     void run()
@@ -299,6 +312,9 @@ namespace voidspam
         bool waiting_for_ground = false;
         bool saved_position_valid = false;
         bool zero_gravity_active = false;
+        bool restoring_position = false;
+        int restore_attempts = 0;
+        auto next_restore_attempt = std::chrono::steady_clock::now();
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
@@ -449,43 +465,77 @@ namespace voidspam
                 saved_primitive = 0;
             }
 
-            if (!should_run && active)
+            if (!should_run && active && !restoring_position)
             {
-                bool restored = false;
-                try
-                {
-                    uintptr_t current_primitive = 0;
-                    if (get_local_primitive(current_primitive))
-                    {
-                        write_teleport(current_primitive, original_position, original_rotation, 3);
-                        restored = true;
-                    }
-                    if (saved_primitive && saved_primitive != current_primitive)
-                    {
-                        write_teleport(saved_primitive, original_position, original_rotation, 3);
-                        restored = true;
-                    }
-                }
-                catch (...) {}
+                restoring_position = true;
+                restore_attempts = 0;
+                next_restore_attempt = std::chrono::steady_clock::now();
+                attack_phase = false;
+            }
 
-                if (restored)
+            // Keep retrying the return teleport instead of treating a successful
+            // memory write as proof that the character actually moved. Five writes
+            // are attempted over roughly 100ms, then verification decides whether
+            // another short retry batch is needed.
+            if (!should_run && active && restoring_position)
+            {
+                const auto restore_now = std::chrono::steady_clock::now();
+                if (restore_now >= next_restore_attempt)
                 {
-                    if (zero_gravity_active)
+                    bool position_verified = false;
+                    try
                     {
-                        rbx::humanoid_t::write_gravity(original_gravity);
-                        zero_gravity_active = false;
+                        uintptr_t current_primitive = 0;
+                        if (get_local_primitive(current_primitive))
+                        {
+                            write_teleport(current_primitive, original_position,
+                                original_rotation, 1);
+                            const math::vector3 actual = memory->read<math::vector3>(
+                                current_primitive + Offsets::Primitive::Position);
+                            const math::vector3 delta = actual - original_position;
+                            position_verified =
+                                std::fabs(delta.x) <= 2.f &&
+                                std::fabs(delta.y) <= 2.f &&
+                                std::fabs(delta.z) <= 2.f;
+                        }
+                        else if (saved_primitive)
+                        {
+                            write_teleport(saved_primitive, original_position,
+                                original_rotation, 1);
+                        }
                     }
-                    restore_builtin_noclip(original_collision_flags);
-                    active = false;
-                    saved_position_valid = false;
-                    saved_primitive = 0;
-                    attack_phase = false;
+                    catch (...) {}
+
+                    ++restore_attempts;
+                    if (position_verified)
+                        restore_attempts = 5;
+
+                    if (restore_attempts >= 5)
+                    {
+                        if (zero_gravity_active)
+                        {
+                            rbx::humanoid_t::write_gravity(original_gravity);
+                            zero_gravity_active = false;
+                        }
+                        restore_builtin_noclip(original_collision_flags);
+                        active = false;
+                        restoring_position = false;
+                        saved_position_valid = false;
+                        saved_primitive = 0;
+                        attack_phase = false;
+                    }
+                    else
+                    {
+                        // Five attempts in 0.1 seconds; if the final position did
+                        // not verify, start another batch rather than abandoning it.
+                        if (restore_attempts == 4)
+                            restore_attempts = 0;
+                        next_restore_attempt = restore_now + std::chrono::milliseconds(20);
+                    }
                 }
-                else
-                {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                    continue;
-                }
+
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                continue;
             }
 
             if (!active)
@@ -516,6 +566,7 @@ namespace voidspam
                     elapsed >= std::chrono::milliseconds(interval_ms))
                 {
                     attack_phase = true;
+                    force_mouse_look_down();
                     phase_start = now;
                     next_click = phase_start + kPlayerTeleportOnlyDuration;
                     elapsed = std::chrono::steady_clock::duration::zero();
