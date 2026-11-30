@@ -1433,13 +1433,13 @@ static const int   kFireModeCount = 2;
     static void AutoSaveAppearance() {
         static auto last_check = std::chrono::steady_clock::now();
         static bool have_snapshot = false;
-        static float last_values[25]{};
+        static float last_values[26]{};
         const auto now = std::chrono::steady_clock::now();
         if (now - last_check < std::chrono::milliseconds(500))
             return;
         last_check = now;
 
-        const float values[25] = {
+        const float values[26] = {
             settings::ui::accent_color[0], settings::ui::accent_color[1],
             settings::ui::accent_color[2], settings::ui::accent_color[3],
             T::WINDOW.x, T::WINDOW.y, T::WINDOW.z,
@@ -1452,11 +1452,11 @@ static const int   kFireModeCount = 2;
             g_ui_roundness
         };
         bool changed = !have_snapshot;
-        for (int i = 0; i < 25 && !changed; ++i)
+        for (int i = 0; i < 26 && !changed; ++i)
             changed = values[i] != last_values[i];
         if (changed) {
             SaveUiTheme();
-            for (int i = 0; i < 25; ++i)
+            for (int i = 0; i < 26; ++i)
                 last_values[i] = values[i];
             have_snapshot = true;
         }
