@@ -5,6 +5,7 @@
 #include <game/game.h>
 #include <cache/cache.h>
 #include <memory/memory.h>
+#include <sdk/sdk.h>
 #include <Offsets/Offsets.hpp>
 #include <sdk/math/math.h>
 #include <settings.h>
@@ -19,6 +20,8 @@
 #include <unordered_set>
 #include <utility>
 #include <limits>
+#include <cmath>
+#include <algorithm>
 
 namespace rage
 {
@@ -100,7 +103,13 @@ namespace voidspam
             }
         }
 
-        bool find_nearest_qualifying_part(const math::vector3& origin, math::vector3& destination)
+        struct saved_collision_flag_t
+        {
+            uintptr_t primitive = 0;
+            uint8_t flags = 0;
+        };
+
+        bool find_ground_surface(const math::vector3& origin, math::vector3& stand_position)
         {
             if (!game::workspace.address)
                 return false;
@@ -114,18 +123,14 @@ namespace voidspam
             }
 
             std::vector<rbx::instance_t> pending;
-            try
-            {
-                pending = game::workspace.get_children();
-            }
-            catch (...)
-            {
-                return false;
-            }
+            try { pending = game::workspace.get_children(); }
+            catch (...) { return false; }
 
             constexpr size_t kMaximumInstancesToScan = 60000;
+            constexpr float kMaximumGroundSearchDepth = 1000.f;
+            constexpr float kRootHalfHeight = 3.f;
             size_t scanned = 0;
-            float nearest_distance_squared = (std::numeric_limits<float>::max)();
+            float nearest_drop = (std::numeric_limits<float>::max)();
             bool found = false;
 
             while (!pending.empty() && scanned < kMaximumInstancesToScan)
@@ -153,21 +158,30 @@ namespace voidspam
                             const uint8_t flags = memory->read<uint8_t>(
                                 primitive + Offsets::Primitive::Flags);
 
-                            if (size.x >= 6.f && size.y >= 4.f && size.z >= 3.f &&
+                            // Ground must be visible, collidable, broad enough to stand on,
+                            // and at least 4.5 studs thick vertically (reject thin roofs).
+                            if (size.x >= 6.f && size.y >= 4.5f && size.z >= 3.f &&
                                 transparency < 1.f &&
                                 (flags & Offsets::PrimitiveFlags::CanCollide) != 0)
                             {
                                 const math::vector3 position = memory->read<math::vector3>(
                                     primitive + Offsets::Primitive::Position);
-                                const float dx = position.x - origin.x;
-                                const float dy = position.y - origin.y;
-                                const float dz = position.z - origin.z;
-                                const float distance_squared = dx * dx + dy * dy + dz * dz;
+                                const float half_x = size.x * 0.5f;
+                                const float half_z = size.z * 0.5f;
+                                const float top_y = position.y + size.y * 0.5f;
+                                const float drop = origin.y - top_y;
 
-                                if (distance_squared < nearest_distance_squared)
+                                // Only accept a surface directly underneath the player's
+                                // current X/Z location, not a distant platform.
+                                const bool covers_player =
+                                    std::fabs(origin.x - position.x) <= half_x &&
+                                    std::fabs(origin.z - position.z) <= half_z;
+                                if (covers_player && drop >= -2.f &&
+                                    drop <= kMaximumGroundSearchDepth &&
+                                    drop < nearest_drop)
                                 {
-                                    nearest_distance_squared = distance_squared;
-                                    destination = position;
+                                    nearest_drop = drop;
+                                    stand_position = { origin.x, top_y + kRootHalfHeight, origin.z };
                                     found = true;
                                 }
                             }
@@ -178,26 +192,94 @@ namespace voidspam
                     {
                         auto children = instance.get_children();
                         for (auto& child : children)
-                        {
                             if (child.address && scanned + pending.size() < kMaximumInstancesToScan)
                                 pending.push_back(child);
-                        }
                     }
                 }
-                catch (...)
-                {
-                    continue;
-                }
+                catch (...) { continue; }
             }
 
             return found;
         }
 
-        struct saved_collision_flag_t
+        bool get_local_humanoid(uintptr_t& humanoid)
         {
-            uintptr_t primitive = 0;
-            uint8_t flags = 0;
-        };
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                humanoid = static_cast<uintptr_t>(cache::cached_local_player.humanoid.address);
+            }
+            if (!humanoid && game::local_character.address)
+            {
+                try { humanoid = game::local_character.find_first_child("Humanoid").address; }
+                catch (...) {}
+            }
+            return humanoid != 0;
+        }
+
+        bool is_local_character_grounded()
+        {
+            uintptr_t humanoid = 0;
+            if (!get_local_humanoid(humanoid))
+                return false;
+            try
+            {
+                return memory->read<int>(humanoid + Offsets::Humanoid::FloorMaterial) != 0;
+            }
+            catch (...) { return false; }
+        }
+
+        void set_builtin_noclip(bool enabled,
+            std::vector<saved_collision_flag_t>& saved_flags)
+        {
+            cache::entity_t local{};
+            {
+                std::lock_guard<std::mutex> lock(cache::mtx);
+                local = cache::cached_local_player;
+            }
+
+            for (const auto& part_pair : local.parts)
+            {
+                if (!part_pair.second.address)
+                    continue;
+                try
+                {
+                    const uintptr_t primitive = memory->read<uintptr_t>(
+                        part_pair.second.address + Offsets::BasePart::Primitive);
+                    if (!primitive)
+                        continue;
+
+                    uint8_t flags = memory->read<uint8_t>(
+                        primitive + Offsets::Primitive::Flags);
+                    if (enabled)
+                    {
+                        const auto found = std::find_if(saved_flags.begin(), saved_flags.end(),
+                            [primitive](const saved_collision_flag_t& item) {
+                                return item.primitive == primitive;
+                            });
+                        if (found == saved_flags.end())
+                            saved_flags.push_back({ primitive, flags });
+                        flags &= ~static_cast<uint8_t>(Offsets::PrimitiveFlags::CanCollide);
+                        memory->write<uint8_t>(primitive + Offsets::Primitive::Flags, flags);
+                    }
+                }
+                catch (...) {}
+            }
+        }
+
+        void restore_builtin_noclip(std::vector<saved_collision_flag_t>& saved_flags)
+        {
+            for (const auto& saved : saved_flags)
+            {
+                try
+                {
+                    if (saved.primitive)
+                        memory->write<uint8_t>(
+                            saved.primitive + Offsets::Primitive::Flags, saved.flags);
+                }
+                catch (...) {}
+            }
+            saved_flags.clear();
+        }
 
         void emulate_left_click()
         {
@@ -214,22 +296,23 @@ namespace voidspam
     {
         keybind::keybind_t activation{};
         bool active = false;
+        bool waiting_for_ground = false;
         bool saved_position_valid = false;
+        bool zero_gravity_active = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
+        math::vector3 ground_position{};
         math::vector3 intermission_position{};
-        bool intermission_position_valid = false;
-        bool movement_overrides_active = false;
-        bool previous_gravity_enabled = false;
-        float previous_gravity_value = 196.2f;
-        bool previous_noclip_enabled = false;
+        float original_gravity = 196.2f;
         std::vector<saved_collision_flag_t> original_collision_flags;
+        auto next_ground_search = std::chrono::steady_clock::now();
         auto next_intermission_teleport = std::chrono::steady_clock::now();
+        auto next_noclip_update = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
-        auto next_click = phase_start; 
+        auto next_click = phase_start;
         bool attack_phase = false;
 
         for (;;)
@@ -248,7 +331,7 @@ namespace voidspam
                 activation.was_pressed = false;
             }
 
-            if (should_run && !active)
+            if (should_run && !active && !waiting_for_ground)
             {
                 try
                 {
@@ -262,65 +345,92 @@ namespace voidspam
                             saved_primitive + Offsets::Primitive::Rotation);
                         active_rotation = original_rotation;
                         saved_position_valid = true;
-                        // Find the nearest visible, collidable part with minimum
-                        // dimensions of 6x4x3 studs and use its center.
-                        active = true;
-                        attack_phase = false;
-                        intermission_position_valid =
-                            find_nearest_qualifying_part(original_position, intermission_position);
-
-                        // Temporarily use the existing Misc Gravity and Noclip features.
-                        previous_gravity_enabled = settings::movement::gravity::enabled;
-                        previous_gravity_value = settings::movement::gravity::value;
-                        previous_noclip_enabled = settings::rage::noclip;
-                        original_collision_flags.clear();
-                        {
-                            cache::entity_t local{};
-                            {
-                                std::lock_guard<std::mutex> lock(cache::mtx);
-                                local = cache::cached_local_player;
-                            }
-                            for (const auto& part_pair : local.parts)
-                            {
-                                if (!part_pair.second.address)
-                                    continue;
-                                const uintptr_t primitive_address = memory->read<uintptr_t>(
-                                    part_pair.second.address + Offsets::BasePart::Primitive);
-                                if (!primitive_address)
-                                    continue;
-                                const uint8_t flags = memory->read<uint8_t>(
-                                    primitive_address + Offsets::Primitive::Flags);
-                                original_collision_flags.push_back({ primitive_address, flags });
-                            }
-                        }
-                        settings::movement::gravity::value = 0.f;
-                        settings::movement::gravity::enabled = true;
-                        settings::rage::noclip = true;
-                        movement_overrides_active = true;
-
-                        if (intermission_position_valid)
-                        {
-                            write_teleport(saved_primitive, intermission_position,
-                                active_rotation, kTeleportWriteIterations);
-                        }
-                        next_intermission_teleport = std::chrono::steady_clock::now() +
-                            kIntermissionTeleportInterval;
-
-                        phase_start = std::chrono::steady_clock::now();
-                        next_click = phase_start + kPlayerTeleportOnlyDuration;
+                        waiting_for_ground = true;
+                        next_ground_search = std::chrono::steady_clock::now();
                     }
                 }
-                catch (...)
+                catch (...) {}
+            }
+
+            // First locate a substantial floor directly below the player, move onto
+            // its top surface, and wait for Roblox to confirm grounded via FloorMaterial.
+            if (should_run && waiting_for_ground)
+            {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= next_ground_search)
                 {
-                    // Keep a captured position so the release path can still restore it.
-                    if (!saved_position_valid)
+                    try
                     {
-                        saved_primitive = 0;
-                        active = false;
+                        uintptr_t current_primitive = 0;
+                        if (get_local_primitive(current_primitive))
+                        {
+                            const math::vector3 current_position = memory->read<math::vector3>(
+                                current_primitive + Offsets::Primitive::Position);
+                            if (find_ground_surface(current_position, ground_position))
+                            {
+                                write_teleport(current_primitive, ground_position,
+                                    active_rotation, 3);
+                                saved_primitive = current_primitive;
+                            }
+                        }
+
+                        if (is_local_character_grounded())
+                        {
+                            // Log the grounded position, then move six studs straight down.
+                            if (get_local_primitive(saved_primitive))
+                            {
+                                original_position = memory->read<math::vector3>(
+                                    saved_primitive + Offsets::Primitive::Position);
+                                original_rotation = memory->read<math::matrix3>(
+                                    saved_primitive + Offsets::Primitive::Rotation);
+                                active_rotation = original_rotation;
+                                intermission_position = original_position;
+                                intermission_position.y -= 6.f;
+
+                                original_gravity = rbx::humanoid_t::read_gravity();
+                                if (original_gravity <= 0.f)
+                                    original_gravity = 196.2f;
+
+                                zero_gravity_active = true;
+                                rbx::humanoid_t::write_gravity(0.f);
+                                original_collision_flags.clear();
+                                set_builtin_noclip(true, original_collision_flags);
+
+                                active = true;
+                                waiting_for_ground = false;
+                                attack_phase = false;
+                                write_teleport(saved_primitive, intermission_position,
+                                    active_rotation, 3);
+
+                                phase_start = now;
+                                next_click = phase_start + kPlayerTeleportOnlyDuration;
+                                next_intermission_teleport = now + kIntermissionTeleportInterval;
+                                next_noclip_update = now + std::chrono::milliseconds(10);
+                            }
+                        }
                     }
+                    catch (...) {}
+                    next_ground_search = now + std::chrono::milliseconds(100);
                 }
             }
-            else if (!should_run && active)
+
+            // Releasing Voidspam while waiting for the ground cancels the setup and
+            // returns to the original position without ever enabling gravity override.
+            if (!should_run && waiting_for_ground)
+            {
+                try
+                {
+                    uintptr_t current_primitive = 0;
+                    if (saved_position_valid && get_local_primitive(current_primitive))
+                        write_teleport(current_primitive, original_position, original_rotation, 3);
+                }
+                catch (...) {}
+                waiting_for_ground = false;
+                saved_position_valid = false;
+                saved_primitive = 0;
+            }
+
+            if (!should_run && active)
             {
                 bool restored = false;
                 try
@@ -328,54 +438,28 @@ namespace voidspam
                     uintptr_t current_primitive = 0;
                     if (get_local_primitive(current_primitive))
                     {
-                        write_teleport(current_primitive, original_position,
-                            original_rotation, kTeleportWriteIterations);
+                        write_teleport(current_primitive, original_position, original_rotation, 3);
                         restored = true;
                     }
                     if (saved_primitive && saved_primitive != current_primitive)
                     {
-                        write_teleport(saved_primitive, original_position,
-                            original_rotation, kTeleportWriteIterations);
+                        write_teleport(saved_primitive, original_position, original_rotation, 3);
                         restored = true;
                     }
                 }
-                catch (...)
-                {
-                    // Keep the saved state and retry on the next pass.
-                }
+                catch (...) {}
+
                 if (restored)
                 {
-                    if (movement_overrides_active)
+                    if (zero_gravity_active)
                     {
-                        settings::rage::noclip = previous_noclip_enabled;
-                        settings::movement::gravity::value = previous_gravity_value;
-                        settings::movement::gravity::enabled = previous_gravity_enabled;
-
-                        // Let the existing Noclip worker observe the disabled state
-                        // before restoring the exact original collision flags.
-                        std::this_thread::sleep_for(std::chrono::milliseconds(15));
-
-                        // The existing Noclip worker clears this bit while enabled.
-                        // Restore each local part's exact pre-Voidspam flags.
-                        for (const auto& saved_flag : original_collision_flags)
-                        {
-                            try
-                            {
-                                if (saved_flag.primitive)
-                                    memory->write<uint8_t>(
-                                        saved_flag.primitive + Offsets::Primitive::Flags,
-                                        saved_flag.flags);
-                            }
-                            catch (...) {}
-                        }
-                        original_collision_flags.clear();
-                        movement_overrides_active = false;
+                        rbx::humanoid_t::write_gravity(original_gravity);
+                        zero_gravity_active = false;
                     }
-
+                    restore_builtin_noclip(original_collision_flags);
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
-                    intermission_position_valid = false;
                     attack_phase = false;
                 }
                 else
@@ -395,14 +479,20 @@ namespace voidspam
             {
                 const auto now = std::chrono::steady_clock::now();
 
+                // Keep built-in noclip active only while Voidspam's zero-gravity
+                // phase is active. This does not change either menu feature toggle.
+                if (zero_gravity_active && now >= next_noclip_update)
+                {
+                    set_builtin_noclip(true, original_collision_flags);
+                    next_noclip_update = now + std::chrono::milliseconds(10);
+                }
+
                 int interval_ms = settings::rage::voidspam::interval_ms;
                 if (interval_ms < 100) interval_ms = 100;
                 if (interval_ms > 5000) interval_ms = 5000;
 
                 auto elapsed = now - phase_start;
 
-                // Ground phase lasts for the configured Time between attacks.
-                // Then the 300ms player-attack phase begins.
                 if (!attack_phase &&
                     elapsed >= std::chrono::milliseconds(interval_ms))
                 {
@@ -420,8 +510,7 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    // Hold the fixed destination six studs below the logged position.
-                    if (intermission_position_valid && now >= next_intermission_teleport)
+                    if (now >= next_intermission_teleport)
                     {
                         write_teleport(saved_primitive, intermission_position, active_rotation);
                         next_intermission_teleport = now + kIntermissionTeleportInterval;
@@ -429,7 +518,6 @@ namespace voidspam
                 }
                 else
                 {
-                    // For all 300ms of the attack phase, stay 5 studs above the target.
                     math::vector3 target_position{};
                     if (get_combat_target_head_position(target_position))
                     {
@@ -437,7 +525,6 @@ namespace voidspam
                         write_teleport(saved_primitive, target_position, active_rotation);
                     }
 
-                    // During only the final 200ms, also emulate left clicks at 20 CPS.
                     if (elapsed >= kPlayerTeleportOnlyDuration && now >= next_click)
                     {
                         emulate_left_click();
@@ -445,10 +532,7 @@ namespace voidspam
                     }
                 }
             }
-            catch (...)
-            {
-                // Keep the worker alive if a transient Roblox read/write fails.
-            }
+            catch (...) {}
 
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
