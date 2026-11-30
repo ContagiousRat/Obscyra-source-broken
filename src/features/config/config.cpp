@@ -537,6 +537,7 @@ namespace config
 		write_bool(ss, "hitsounds", settings::rage::hitsounds);
 		write_int(ss, "hitsound_type", settings::rage::hitsound_type);
 		write_bool(ss, "rapidfire", settings::rage::rapidfire);
+		write_bool(ss, "snow_mode", settings::rage::snow_mode);
 		write_bool(ss, "voidspam_enabled", settings::rage::voidspam::enabled);
 		write_int(ss, "voidspam_keybind", settings::rage::voidspam::keybind);
 		write_int(ss, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
@@ -708,6 +709,10 @@ namespace config
 		ss << "    \"clocktime\": {\n";
 		write_bool(ss, "enabled", settings::lighting::clocktime::enabled);
 		write_float(ss, "clock_time", settings::lighting::clocktime::clock_time);
+		ss << "    },\n";
+		ss << "    \"ambient\": {\n";
+		write_bool(ss, "enabled", settings::lighting::ambient::enabled);
+		ss << "      \"color\": [" << settings::lighting::ambient::color[0] << ", " << settings::lighting::ambient::color[1] << ", " << settings::lighting::ambient::color[2] << "]\n";
 		ss << "    }\n";
 		ss << "  },\n";
 
@@ -1438,6 +1443,7 @@ namespace config
 		std::string exposure_section = extract_section(lighting_section, "exposure");
 		std::string shadows_section = extract_section(lighting_section, "shadows");
 		std::string clocktime_section = extract_section(lighting_section, "clocktime");
+		std::string ambient_section = extract_section(lighting_section, "ambient");
 		std::string auth_section = extract_section(json, "auth");
 
 		if (!aimbot_section.empty())
@@ -1530,6 +1536,7 @@ namespace config
 			settings::rage::hitsounds = read_bool(rage_section, "hitsounds", settings::rage::hitsounds);
 			settings::rage::hitsound_type = read_int(rage_section, "hitsound_type", settings::rage::hitsound_type);
 			settings::rage::rapidfire = read_bool(rage_section, "rapidfire", settings::rage::rapidfire);
+			settings::rage::snow_mode = read_bool(rage_section, "snow_mode", settings::rage::snow_mode);
 			settings::rage::voidspam::enabled = read_bool(rage_section, "voidspam_enabled", settings::rage::voidspam::enabled);
 			settings::rage::voidspam::keybind = read_int(rage_section, "voidspam_keybind", settings::rage::voidspam::keybind);
 			settings::rage::voidspam::activation_mode = read_int(rage_section, "voidspam_activation_mode", settings::rage::voidspam::activation_mode);
@@ -1726,6 +1733,21 @@ namespace config
 		{
 			settings::lighting::clocktime::enabled = read_bool(clocktime_section, "enabled", settings::lighting::clocktime::enabled);
 			settings::lighting::clocktime::clock_time = read_float(clocktime_section, "clock_time", settings::lighting::clocktime::clock_time);
+		}
+
+		if (!ambient_section.empty())
+		{
+			settings::lighting::ambient::enabled = read_bool(ambient_section, "enabled", settings::lighting::ambient::enabled);
+			try
+			{
+				const auto ambient_json = nlohmann::json::parse(ambient_section);
+				if (ambient_json.contains("color") && ambient_json["color"].is_array() && ambient_json["color"].size() == 3)
+				{
+					for (size_t i = 0; i < 3; ++i)
+						settings::lighting::ambient::color[i] = ambient_json["color"][i].get<float>();
+				}
+			}
+			catch (...) {}
 		}
 
 		// Older configs stored the watermark switch in the legacy menu section.
