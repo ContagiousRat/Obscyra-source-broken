@@ -13,12 +13,8 @@
 
 #include <windows.h>
 #include <chrono>
-#include <cmath>
-#include <limits>
 #include <thread>
 #include <mutex>
-#include <vector>
-#include <unordered_set>
 
 namespace rage
 {
@@ -26,20 +22,11 @@ namespace voidspam
 {
     namespace
     {
-        constexpr float kMinimumHorizontalDistanceFromLoggedPosition = 175.f;
-        constexpr float kMinimumVerticalDistanceAboveLoggedPosition = 50.f;
-        constexpr float kMaximumHorizontalSearchDistance = 5000.f;
-        constexpr float kSearchDistanceStep = 5.f;
-        constexpr float kSearchAngleStepDegrees = 10.f;
-        constexpr size_t kRequiredEmptySpots = 2;
         constexpr auto kIntermissionTeleportInterval = std::chrono::milliseconds(20);
-        constexpr size_t kMaxWorkspaceInstances = 60000;
         constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
         constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
-        constexpr float kCharacterHalfWidth = 2.f;
-        constexpr float kCharacterHalfHeight = 3.f;
 
         bool get_local_primitive(uintptr_t& primitive)
         {
@@ -109,160 +96,6 @@ namespace voidspam
             }
         }
 
-        struct obstacle_t
-        {
-            uintptr_t address = 0;
-            math::vector3 position{};
-            math::vector3 half_size{};
-        };
-
-        void collect_workspace_geometry(std::vector<obstacle_t>& obstacles)
-        {
-            obstacles.clear();
-            if (!game::workspace.address)
-                return;
-
-            // Ignore only the local character's own body parts. Every other
-            // BasePart is an obstacle, regardless of CanCollide or Transparency.
-            std::unordered_set<uintptr_t> local_character_parts;
-            {
-                cache::entity_t local{};
-                std::lock_guard<std::mutex> lock(cache::mtx);
-                local = cache::cached_local_player;
-                for (const auto& part : local.parts)
-                    if (part.second.address)
-                        local_character_parts.insert(static_cast<uintptr_t>(part.second.address));
-            }
-
-            std::vector<rbx::instance_t> pending;
-            pending.emplace_back(game::workspace.address);
-            std::unordered_set<uintptr_t> visited;
-            visited.reserve(4096);
-
-            size_t examined = 0;
-            while (!pending.empty() && examined < kMaxWorkspaceInstances)
-            {
-                const rbx::instance_t current = pending.back();
-                pending.pop_back();
-                if (!current.address || !visited.insert(static_cast<uintptr_t>(current.address)).second)
-                    continue;
-                ++examined;
-
-                const uintptr_t primitive = memory->read<uintptr_t>(
-                    current.address + Offsets::BasePart::Primitive);
-                if (primitive && primitive != 0xFFFFFFFFFFFFFFFFull &&
-                    local_character_parts.find(static_cast<uintptr_t>(current.address)) ==
-                        local_character_parts.end())
-                {
-                    const math::vector3 position = memory->read<math::vector3>(
-                        primitive + Offsets::Primitive::Position);
-                    const math::vector3 size = memory->read<math::vector3>(
-                        primitive + Offsets::Primitive::Size);
-                    const bool valid_geometry =
-                        std::isfinite(position.x) && std::isfinite(position.y) &&
-                        std::isfinite(position.z) && std::isfinite(size.x) &&
-                        std::isfinite(size.y) && std::isfinite(size.z) &&
-                        size.x > 0.f && size.y > 0.f && size.z > 0.f &&
-                        size.x < 1000000.f && size.y < 1000000.f && size.z < 1000000.f;
-                    if (valid_geometry)
-                        obstacles.push_back({
-                            static_cast<uintptr_t>(current.address), position,
-                            { size.x * 0.5f, size.y * 0.5f, size.z * 0.5f }
-                        });
-                }
-
-                try
-                {
-                    auto children = current.get_children();
-                    for (const auto& child : children)
-                        if (child.address && pending.size() < kMaxWorkspaceInstances)
-                            pending.push_back(child);
-                }
-                catch (...) {}
-            }
-        }
-
-        bool point_is_clear(const std::vector<obstacle_t>& obstacles,
-            const math::vector3& candidate)
-        {
-            const float body_min_x = candidate.x - kCharacterHalfWidth;
-            const float body_max_x = candidate.x + kCharacterHalfWidth;
-            const float body_min_y = candidate.y - kCharacterHalfHeight;
-            const float body_max_y = candidate.y + kCharacterHalfHeight;
-            const float body_min_z = candidate.z - kCharacterHalfWidth;
-            const float body_max_z = candidate.z + kCharacterHalfWidth;
-
-            for (const auto& obstacle : obstacles)
-            {
-                const float min_x = obstacle.position.x - obstacle.half_size.x;
-                const float max_x = obstacle.position.x + obstacle.half_size.x;
-                const float min_y = obstacle.position.y - obstacle.half_size.y;
-                const float max_y = obstacle.position.y + obstacle.half_size.y;
-                const float min_z = obstacle.position.z - obstacle.half_size.z;
-                const float max_z = obstacle.position.z + obstacle.half_size.z;
-                if (body_max_x > min_x && body_min_x < max_x &&
-                    body_max_y > min_y && body_min_y < max_y &&
-                    body_max_z > min_z && body_min_z < max_z)
-                    return false;
-            }
-            return true;
-        }
-
-        bool find_clear_spaces(const std::vector<obstacle_t>& obstacles,
-            const math::vector3& logged_position, std::vector<math::vector3>& results)
-        {
-            constexpr float kPi = 3.14159265358979323846f;
-            constexpr float kMinimumSeparationSquared =
-                kMinimumHorizontalDistanceFromLoggedPosition *
-                kMinimumHorizontalDistanceFromLoggedPosition;
-            const float angle_step = kSearchAngleStepDegrees * kPi / 180.f;
-            const float target_y = logged_position.y +
-                kMinimumVerticalDistanceAboveLoggedPosition;
-
-            results.clear();
-            results.reserve(kRequiredEmptySpots);
-
-            // Find two clear positions at least 175 studs horizontally from
-            // the logged position and at least 175 studs apart from one another.
-            for (float radius = kMinimumHorizontalDistanceFromLoggedPosition;
-                radius <= kMaximumHorizontalSearchDistance; radius += kSearchDistanceStep)
-            {
-                for (float angle = 0.f; angle < 2.f * kPi; angle += angle_step)
-                {
-                    const math::vector3 candidate{
-                        logged_position.x + std::cos(angle) * radius,
-                        target_y,
-                        logged_position.z + std::sin(angle) * radius
-                    };
-
-                    if (!point_is_clear(obstacles, candidate))
-                        continue;
-
-                    bool sufficiently_separated = true;
-                    for (const auto& existing : results)
-                    {
-                        const float dx = candidate.x - existing.x;
-                        const float dz = candidate.z - existing.z;
-                        if (dx * dx + dz * dz < kMinimumSeparationSquared)
-                        {
-                            sufficiently_separated = false;
-                            break;
-                        }
-                    }
-
-                    if (sufficiently_separated)
-                    {
-                        results.push_back(candidate);
-                        if (results.size() >= kRequiredEmptySpots)
-                            return true;
-                    }
-                }
-            }
-
-            results.clear();
-            return false;
-        }
-
         void emulate_left_click()
         {
             INPUT input[2]{};
@@ -283,10 +116,8 @@ namespace voidspam
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
-        std::vector<obstacle_t> workspace_obstacles;
-        std::vector<math::vector3> empty_positions;
-        size_t current_empty_position = 0;
-        bool empty_positions_valid = false;
+        math::vector3 intermission_position{};
+        bool intermission_position_valid = false;
         auto next_intermission_teleport = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
@@ -323,24 +154,18 @@ namespace voidspam
                             saved_primitive + Offsets::Primitive::Rotation);
                         active_rotation = original_rotation;
                         saved_position_valid = true;
-                        // Mark active immediately after capturing the original position.
-                        // If no clear locations can be found, remain at the captured position
-                        // rather than falling back to the old high-altitude teleport.
+                        // Use one fixed intermission destination: six studs below
+                        // the position captured when Voidspam was activated.
                         active = true;
                         attack_phase = false;
-                        collect_workspace_geometry(workspace_obstacles);
-                        empty_positions_valid = find_clear_spaces(
-                            workspace_obstacles, original_position, empty_positions);
-                        current_empty_position = 0;
+                        intermission_position = original_position;
+                        intermission_position.y -= 6.f;
+                        intermission_position_valid = true;
 
-                        // Start at the first of the two clear locations.
-                        if (empty_positions_valid)
-                        {
-                            write_teleport(saved_primitive, empty_positions[current_empty_position],
-                                active_rotation, kTeleportWriteIterations);
-                            next_intermission_teleport = std::chrono::steady_clock::now() +
-                                kIntermissionTeleportInterval;
-                        }
+                        write_teleport(saved_primitive, intermission_position,
+                            active_rotation, kTeleportWriteIterations);
+                        next_intermission_teleport = std::chrono::steady_clock::now() +
+                            kIntermissionTeleportInterval;
 
                         phase_start = std::chrono::steady_clock::now();
                         next_click = phase_start + kPlayerTeleportOnlyDuration;
@@ -384,9 +209,7 @@ namespace voidspam
                     active = false;
                     saved_position_valid = false;
                     saved_primitive = 0;
-                    workspace_obstacles.clear();
-                    empty_positions.clear();
-                    empty_positions_valid = false;
+                    intermission_position_valid = false;
                     attack_phase = false;
                 }
                 else
@@ -431,15 +254,10 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    // Cycle through every clear location in order every 20ms.
-                    // With two locations, this alternates strictly: 0, 1, 0, 1...
-                    if (empty_positions_valid && !empty_positions.empty() &&
-                        now >= next_intermission_teleport)
+                    // Hold the fixed destination six studs below the logged position.
+                    if (intermission_position_valid && now >= next_intermission_teleport)
                     {
-                        current_empty_position =
-                            (current_empty_position + 1) % empty_positions.size();
-                        write_teleport(saved_primitive,
-                            empty_positions[current_empty_position], active_rotation);
+                        write_teleport(saved_primitive, intermission_position, active_rotation);
                         next_intermission_teleport = now + kIntermissionTeleportInterval;
                     }
                 }
