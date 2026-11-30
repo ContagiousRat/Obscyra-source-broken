@@ -482,21 +482,13 @@ namespace voidspam
                 const auto restore_now = std::chrono::steady_clock::now();
                 if (restore_now >= next_restore_attempt)
                 {
-                    bool position_verified = false;
+                    uintptr_t current_primitive = 0;
                     try
                     {
-                        uintptr_t current_primitive = 0;
                         if (get_local_primitive(current_primitive))
                         {
                             write_teleport(current_primitive, original_position,
                                 original_rotation, 1);
-                            const math::vector3 actual = memory->read<math::vector3>(
-                                current_primitive + Offsets::Primitive::Position);
-                            const math::vector3 delta = actual - original_position;
-                            position_verified =
-                                std::fabs(delta.x) <= 2.f &&
-                                std::fabs(delta.y) <= 2.f &&
-                                std::fabs(delta.z) <= 2.f;
                         }
                         else if (saved_primitive)
                         {
@@ -507,29 +499,47 @@ namespace voidspam
                     catch (...) {}
 
                     ++restore_attempts;
-                    if (position_verified)
-                        restore_attempts = 5;
-
                     if (restore_attempts >= 5)
                     {
-                        if (zero_gravity_active)
+                        bool position_verified = false;
+                        try
                         {
-                            rbx::humanoid_t::write_gravity(original_gravity);
-                            zero_gravity_active = false;
+                            if (get_local_primitive(current_primitive))
+                            {
+                                const math::vector3 actual = memory->read<math::vector3>(
+                                    current_primitive + Offsets::Primitive::Position);
+                                const math::vector3 delta = actual - original_position;
+                                position_verified =
+                                    std::fabs(delta.x) <= 2.f &&
+                                    std::fabs(delta.y) <= 2.f &&
+                                    std::fabs(delta.z) <= 2.f;
+                            }
                         }
-                        restore_builtin_noclip(original_collision_flags);
-                        active = false;
-                        restoring_position = false;
-                        saved_position_valid = false;
-                        saved_primitive = 0;
-                        attack_phase = false;
+                        catch (...) {}
+
+                        if (position_verified)
+                        {
+                            if (zero_gravity_active)
+                            {
+                                rbx::humanoid_t::write_gravity(original_gravity);
+                                zero_gravity_active = false;
+                            }
+                            restore_builtin_noclip(original_collision_flags);
+                            active = false;
+                            restoring_position = false;
+                            saved_position_valid = false;
+                            saved_primitive = 0;
+                            attack_phase = false;
+                        }
+                        else
+                        {
+                            // Position did not stick; retry another five writes.
+                            restore_attempts = 0;
+                            next_restore_attempt = restore_now + std::chrono::milliseconds(20);
+                        }
                     }
                     else
                     {
-                        // Five attempts in 0.1 seconds; if the final position did
-                        // not verify, start another batch rather than abandoning it.
-                        if (restore_attempts == 4)
-                            restore_attempts = 0;
                         next_restore_attempt = restore_now + std::chrono::milliseconds(20);
                     }
                 }
