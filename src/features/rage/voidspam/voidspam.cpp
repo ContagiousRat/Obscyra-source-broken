@@ -261,9 +261,6 @@ namespace voidspam
         auto next_click = phase_start; 
         bool attack_phase = false;
 
-        std::random_device rd;
-        std::mt19937 rng(rd());
-
         for (;;)
         {
             activation.key = settings::rage::voidspam::keybind;
