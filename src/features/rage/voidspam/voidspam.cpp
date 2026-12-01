@@ -286,17 +286,98 @@ namespace voidspam
             SendInput(2, input, sizeof(INPUT));
         }
 
-        void force_mouse_look_down()
+        uintptr_t get_current_camera()
         {
-            // Use the same relative Windows mouse-input path as the mouse aimbot.
-            // A large downward delta immediately drives the in-game camera to its
-            // downward pitch limit without writing Roblox camera memory.
-            INPUT input{};
-            input.type = INPUT_MOUSE;
-            input.mi.dx = 0;
-            input.mi.dy = 32767;
-            input.mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, &input, sizeof(INPUT));
+            if (!game::datamodel.address) return 0;
+            const uintptr_t workspace = memory->read<uintptr_t>(
+                game::datamodel.address + Offsets::DataModel::Workspace);
+            if (!workspace) return 0;
+            return memory->read<uintptr_t>(
+                workspace + Offsets::Workspace::CurrentCamera);
+        }
+
+        uintptr_t get_phantom_forces_camera_primitive(uintptr_t camera)
+        {
+            if (!camera) return 0;
+            try
+            {
+                rbx::instance_t camera_instance(camera);
+                const auto camera_part = camera_instance.find_first_child("Part");
+                if (!camera_part.address) return 0;
+                return memory->read<uintptr_t>(
+                    camera_part.address + Offsets::BasePart::Primitive);
+            }
+            catch (...) { return 0; }
+        }
+
+        math::matrix3 make_downward_rotation()
+        {
+            math::matrix3 result{};
+            result.m[0][0] = 0.f;  result.m[0][1] = -1.f; result.m[0][2] = 0.f;
+            result.m[1][0] = 0.f;  result.m[1][1] = 0.f;  result.m[1][2] = 1.f;
+            result.m[2][0] = -1.f; result.m[2][1] = 0.f;  result.m[2][2] = 0.f;
+            return result;
+        }
+
+        void apply_attack_view(int mode, uintptr_t& camera, uintptr_t& camera_primitive,
+            bool& original_view_valid, math::matrix3& original_view)
+        {
+            if (mode == 0)
+            {
+                INPUT input{}; input.type = INPUT_MOUSE; input.mi.dy = 32767;
+                input.mi.dwFlags = MOUSEEVENTF_MOVE; SendInput(1, &input, sizeof(INPUT));
+                return;
+            }
+            camera = get_current_camera();
+            if (!camera) return;
+            try
+            {
+                if (mode == 2)
+                {
+                    camera_primitive = get_phantom_forces_camera_primitive(camera);
+                    if (!camera_primitive) return;
+                    if (!original_view_valid)
+                    {
+                        original_view = memory->read<math::matrix3>(
+                            camera_primitive + Offsets::Primitive::Rotation);
+                        original_view_valid = true;
+                    }
+                    memory->write<math::matrix3>(camera_primitive + Offsets::Primitive::Rotation,
+                        make_downward_rotation());
+                }
+                else
+                {
+                    if (!original_view_valid)
+                    {
+                        original_view = memory->read<math::matrix3>(
+                            camera + Offsets::Camera::Rotation);
+                        original_view_valid = true;
+                    }
+                    memory->write<math::matrix3>(camera + Offsets::Camera::Rotation,
+                        make_downward_rotation());
+                }
+            }
+            catch (...) {}
+        }
+
+        void restore_attack_view(int mode, uintptr_t camera, uintptr_t camera_primitive,
+            bool original_view_valid, const math::matrix3& original_view)
+        {
+            if (mode == 0)
+            {
+                INPUT input{}; input.type = INPUT_MOUSE; input.mi.dy = -32767;
+                input.mi.dwFlags = MOUSEEVENTF_MOVE; SendInput(1, &input, sizeof(INPUT));
+                return;
+            }
+            if (!original_view_valid) return;
+            try
+            {
+                if (mode == 2 && camera_primitive)
+                    memory->write<math::matrix3>(camera_primitive + Offsets::Primitive::Rotation, original_view);
+                else if (camera)
+                    memory->write<math::matrix3>(camera + Offsets::Camera::Rotation, original_view);
+            }
+            catch (...) {}
         }
     }
 
@@ -325,6 +406,12 @@ namespace voidspam
         auto phase_start = std::chrono::steady_clock::now();
         auto next_click = phase_start;
         bool attack_phase = false;
+        int attack_aim_mode = 0;
+        uintptr_t attack_camera = 0;
+        uintptr_t attack_camera_primitive = 0;
+        bool attack_original_view_valid = false;
+        math::matrix3 attack_original_view{};
+        int return_stable_ticks = 0;
 
         for (;;)
         {
@@ -466,6 +553,10 @@ namespace voidspam
             {
                 restoring_position = true;
                 return_position_reached = false;
+                return_stable_ticks = 0;
+                if (attack_phase)
+                    restore_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
+                        attack_original_view_valid, attack_original_view);
                 attack_phase = false;
 
                 // Restore normal physics and collisions BEFORE returning. Leaving
@@ -519,12 +610,23 @@ namespace voidspam
 
                         // Factor two: Roblox confirms actual contact with a surface.
                         const bool grounded_verified = is_local_character_grounded();
+                        const math::vector3 velocity = memory->read<math::vector3>(
+                            current_primitive + Offsets::Primitive::AssemblyLinearVelocity);
+                        const bool velocity_stable =
+                            std::fabs(velocity.x) <= 1.5f &&
+                            std::fabs(velocity.y) <= 1.5f &&
+                            std::fabs(velocity.z) <= 1.5f;
+                        if (return_position_reached && position_verified && grounded_verified && velocity_stable)
+                            ++return_stable_ticks;
+                        else
+                            return_stable_ticks = 0;
 
-                        if (return_position_reached && position_verified && grounded_verified)
+                        if (return_stable_ticks >= 3)
                         {
                             active = false;
                             restoring_position = false;
                             return_position_reached = false;
+                            return_stable_ticks = 0;
                             saved_position_valid = false;
                             saved_primitive = 0;
                             attack_phase = false;
@@ -569,14 +671,25 @@ namespace voidspam
                     elapsed >= std::chrono::milliseconds(interval_ms))
                 {
                     attack_phase = true;
-                    force_mouse_look_down();
+                    attack_aim_mode = settings::aimbot::mode;
+                    if (attack_aim_mode < 0 || attack_aim_mode > 2) attack_aim_mode = 0;
+                    attack_camera = 0;
+                    attack_camera_primitive = 0;
+                    attack_original_view_valid = false;
+                    apply_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
+                        attack_original_view_valid, attack_original_view);
                     phase_start = now;
                     next_click = phase_start + kPlayerTeleportOnlyDuration;
                     elapsed = std::chrono::steady_clock::duration::zero();
                 }
                 else if (attack_phase && elapsed >= kAttackPhaseDuration)
                 {
+                    restore_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
+                        attack_original_view_valid, attack_original_view);
                     attack_phase = false;
+                    attack_camera = 0;
+                    attack_camera_primitive = 0;
+                    attack_original_view_valid = false;
                     phase_start = now;
                     elapsed = std::chrono::steady_clock::duration::zero();
                 }
@@ -598,6 +711,9 @@ namespace voidspam
                 }
                 else
                 {
+                    if (attack_aim_mode != 0)
+                        apply_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
+                            attack_original_view_valid, attack_original_view);
                     math::vector3 target_position{};
                     if (get_combat_target_head_position(target_position))
                     {
