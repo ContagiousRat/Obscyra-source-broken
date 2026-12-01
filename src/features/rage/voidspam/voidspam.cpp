@@ -391,6 +391,7 @@ namespace voidspam
         bool restoring_position = false;
         bool return_position_reached = false;
         std::chrono::steady_clock::time_point return_force_start{};
+        std::chrono::steady_clock::time_point return_started{};
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
@@ -556,6 +557,7 @@ namespace voidspam
                 return_position_reached = false;
                 return_stable_ticks = 0;
                 return_force_start = std::chrono::steady_clock::now();
+                return_started = return_force_start;
                 if (attack_phase)
                     restore_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
                         attack_original_view_valid, attack_original_view);
@@ -577,8 +579,9 @@ namespace voidspam
             // fails, begin another 500ms burst and verify again.
             if (!should_run && active && restoring_position)
             {
-                math::vector3 return_position = original_position;
-                return_position.y += 2.f;
+                // Return to the exact logged standing position; the previous +2 offset
+                // could leave the character hovering and keep the return lock active.
+                const math::vector3 return_position = original_position;
                 const auto return_now = std::chrono::steady_clock::now();
                 const auto force_elapsed = return_now - return_force_start;
                 uintptr_t current_primitive = 0;
@@ -617,7 +620,15 @@ namespace voidspam
                         else
                             return_stable_ticks = 0;
 
-                        if (return_stable_ticks >= 3)
+                        const bool return_timeout_fallback =
+                            position_verified &&
+                            return_now - return_started >= std::chrono::seconds(2);
+
+                        // Prefer all three checks, but never hold the character in a
+                        // teleport loop indefinitely when Roblox's grounded/velocity
+                        // reporting is stale. Once position is confirmed after 2s,
+                        // release control so normal movement and physics can resume.
+                        if (return_stable_ticks >= 3 || return_timeout_fallback)
                         {
                             active = false;
                             restoring_position = false;
