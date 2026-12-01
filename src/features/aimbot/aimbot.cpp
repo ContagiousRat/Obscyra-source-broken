@@ -1519,27 +1519,18 @@ void aimbot::run()
 			aimbot::last_target = cache::entity_t{};
 
 
-			if (settings::aimbot::mode == 1 && s_cam_scriptable_set) {
-				const std::uint64_t active_camera = get_active_camera_for_aimbot();
-				try {
-					if (active_camera) {
-						memory->write<int>(active_camera + Offsets::Camera::CameraType,
-							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
-						memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject);
-					}
-				}
-				catch (...) {}
-				s_cam_scriptable_set = false;
-				s_cam_orig_type = -1;
-				s_cam_orig_subject = 0;
-			}
+			// Keep Scriptable camera ownership while the aimbot feature remains enabled.
+			// Restoring CameraType on key release lets Roblox's cached CameraModule
+			// orientation overwrite the angle we just set, causing the visible snap-back.
+			// The original camera type/subject are restored only when the feature itself is disabled.
 
 			Sleep(1);
 			continue;
 		}
 
-		// Camera mode: set CameraType=Scriptable once on activation so Roblox's
-		// CameraModule doesn't fight our writes — and stays frozen on deactivation.
+		// Camera mode: maintain exclusive Scriptable ownership while the
+		// activation key is held. On key release, ownership is retained so the
+		// CameraModule cannot snap the view back to its cached pre-aim angle.
 		if (settings::aimbot::mode == 1) {
 			const std::uint64_t active_camera = get_active_camera_for_aimbot();
 			if (active_camera) {
