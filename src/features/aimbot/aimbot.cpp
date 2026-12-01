@@ -1489,16 +1489,15 @@ void aimbot::run()
 			if (s_cam_scriptable_set) {
 				const std::uint64_t active_camera = get_active_camera_for_aimbot();
 				try {
-					if (active_camera)
+					if (active_camera) {
 						memory->write<int>(active_camera + Offsets::Camera::CameraType,
 							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
+						memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject);
+					}
 				}
 				catch (...) {}
-				try { memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject); } catch (...) {}
-				try { memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject); } catch (...) {}
 				s_cam_scriptable_set = false;
 				s_cam_orig_type = -1;
-				s_cam_orig_subject = 0;
 				s_cam_orig_subject = 0;
 			}
 			Sleep(1);
@@ -1523,13 +1522,16 @@ void aimbot::run()
 			if (settings::aimbot::mode == 1 && s_cam_scriptable_set) {
 				const std::uint64_t active_camera = get_active_camera_for_aimbot();
 				try {
-					if (active_camera)
+					if (active_camera) {
 						memory->write<int>(active_camera + Offsets::Camera::CameraType,
 							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
+						memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject);
+					}
 				}
 				catch (...) {}
 				s_cam_scriptable_set = false;
 				s_cam_orig_type = -1;
+				s_cam_orig_subject = 0;
 			}
 
 			Sleep(1);
