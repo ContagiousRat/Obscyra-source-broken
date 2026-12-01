@@ -506,13 +506,13 @@ static void mouse_aim(const math::vector2& target)
 		// Relative mouse counts are not guaranteed to map 1:1 to screen pixels.
 		// Use a conservative proportional correction and re-measure the target
 		// on the next update. This is direct control, not temporal smoothing.
-		constexpr float kDirectAimGain = 0.30f;
+		constexpr float kDirectAimGain = 0.50f;
 		delta_x *= kDirectAimGain;
 		delta_y *= kDirectAimGain;
 
 		// Bound each report so a sudden target/viewport change cannot produce
-		// one enormous mouse movement.
-		constexpr float kMaxDirectStep = 18.0f;
+		// one enormous mouse movement, without making normal corrections feel slow.
+		constexpr float kMaxDirectStep = 30.0f;
 		delta_x = (std::max)(-kMaxDirectStep, (std::min)(kMaxDirectStep, delta_x));
 		delta_y = (std::max)(-kMaxDirectStep, (std::min)(kMaxDirectStep, delta_y));
 	}
