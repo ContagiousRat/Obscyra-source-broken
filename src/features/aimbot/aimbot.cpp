@@ -653,22 +653,6 @@ static void camera_aimbot()
 {
 	if (aimbot::player.instance.address == 0 || game::datamodel.address == 0)
 	{
-		// No target — reset Rivals viewport offset so the camera doesn't stay
-		// locked at the last aim angle and snap 180° when the target dies.
-		if (game::datamodel.address != 0)
-		{
-			try {
-				std::uint64_t ws = memory->read<std::uint64_t>(game::datamodel.address + Offsets::DataModel::Workspace);
-				if (ws) {
-					std::uint64_t cam = memory->read<std::uint64_t>(ws + Offsets::Workspace::CurrentCamera);
-					if (cam) {
-						rbx::camera_t rivals_cam{ cam };
-						rivals_cam.set_viewport(rbx::vector2int16{ 0, 0 });
-					}
-				}
-			}
-			catch (...) {}
-		}
 		return;
 	}
 
@@ -897,37 +881,14 @@ static void camera_aimbot()
 		if (std::isnan(lerped_forward.x) || std::isnan(lerped_forward.y) || std::isnan(lerped_forward.z))
 			return;
 
-		// For Rivals (6035872082): CameraModule fights any rotation write and corrupts
-		// visengine ViewMatrix every frame → shake + ESP position drift.
-		// Use viewport spoofing instead: redirect aim without touching camera rotation.
-		std::uint64_t game_id = memory->read<std::uint64_t>(game::datamodel.address + Offsets::DataModel::GameId);
-		if (game_id == 6035872082)
-		{
-			math::vector3 aim_world = camera_pos + lerped_forward * distance;
-			math::vector2 aim_dims = game::visengine.get_dimensions();
-			math::matrix4 aim_vm = game::visengine.get_viewmatrix();
-			math::vector2 aim_screen;
-			if (game::visengine.world_to_screen(aim_world, aim_screen, aim_dims, aim_vm))
-			{
-				// mirror silentaim's make_viewport_from_target:
-				// vp = 2*(dims - screen) shifts camera so aim_world is centered
-				rbx::camera_t rivals_cam{ camera };
-				rbx::vector2int16 vp;
-				vp.x = static_cast<int16_t>(std::clamp(
-					(int)(2.0f * (aim_dims.x - aim_screen.x)), (int)INT16_MIN, (int)INT16_MAX));
-				vp.y = static_cast<int16_t>(std::clamp(
-					(int)(2.0f * (aim_dims.y - aim_screen.y)), (int)INT16_MIN, (int)INT16_MAX));
-				rivals_cam.set_viewport(vp);
-			}
-		}
-		else
-		{
-			math::matrix3 smoothed_rotation = look_at(camera_pos, camera_pos + lerped_forward * distance);
-			memory->write<math::matrix3>(camera + Offsets::Camera::Rotation, smoothed_rotation);
-		}
+		// Write the camera rotation directly for every experience. The previous
+		// Rivals-only viewport spoof changed the projection offset, not the actual
+		// camera orientation, so Camera mode appeared not to turn the camera.
+		math::matrix3 smoothed_rotation = look_at(camera_pos, camera_pos + lerped_forward * distance);
+		memory->write_buffer(camera + Offsets::Camera::Rotation, &smoothed_rotation, sizeof(smoothed_rotation));
 	}
 	else {
-		memory->write<math::matrix3>(camera + Offsets::Camera::Rotation, target_rot);
+		memory->write_buffer(camera + Offsets::Camera::Rotation, &target_rot, sizeof(target_rot));
 	}
 }
 
@@ -1553,22 +1514,6 @@ void aimbot::run()
 			aimbot::player = cache::entity_t{};
 			aimbot::last_target = cache::entity_t{};
 
-			// Restore Rivals viewport when camera+smooth aim is released
-			if (settings::aimbot::mode == 1 && settings::aimbot::smoothing &&
-				game::datamodel.address && game::camera != 0)
-			{
-				std::uint64_t game_id_r = memory->read<std::uint64_t>(
-					game::datamodel.address + Offsets::DataModel::GameId);
-				if (game_id_r == 6035872082)
-				{
-					math::vector2 restore_dims = game::visengine.get_dimensions();
-					rbx::camera_t restore_cam{ game::camera };
-					rbx::vector2int16 vp_reset;
-					vp_reset.x = static_cast<int16_t>(restore_dims.x);
-					vp_reset.y = static_cast<int16_t>(restore_dims.y);
-					restore_cam.set_viewport(vp_reset);
-				}
-			}
 
 			if (settings::aimbot::mode == 1 && s_cam_scriptable_set) {
 				const std::uint64_t active_camera = get_active_camera_for_aimbot();
@@ -1588,13 +1533,16 @@ void aimbot::run()
 
 		// Camera mode: set CameraType=Scriptable once on activation so Roblox's
 		// CameraModule doesn't fight our writes — and stays frozen on deactivation.
-		if (settings::aimbot::mode == 1 && !s_cam_scriptable_set) {
+		if (settings::aimbot::mode == 1) {
 			const std::uint64_t active_camera = get_active_camera_for_aimbot();
 			if (active_camera) {
 				try {
-					s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
-					memory->write<int>(active_camera + Offsets::Camera::CameraType, 6); // Scriptable
-					s_cam_scriptable_set = true;
+					if (!s_cam_scriptable_set) {
+						s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
+						s_cam_scriptable_set = true;
+					}
+					// Keep Scriptable active in case Roblox resets CameraType.
+					memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
 				}
 				catch (...) {}
 			}
