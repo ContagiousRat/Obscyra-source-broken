@@ -390,6 +390,7 @@ namespace voidspam
         bool zero_gravity_active = false;
         bool restoring_position = false;
         bool return_position_reached = false;
+        std::chrono::steady_clock::time_point return_force_start{};
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
@@ -554,6 +555,7 @@ namespace voidspam
                 restoring_position = true;
                 return_position_reached = false;
                 return_stable_ticks = 0;
+                return_force_start = std::chrono::steady_clock::now();
                 if (attack_phase)
                     restore_attack_view(attack_aim_mode, attack_camera, attack_camera_primitive,
                         attack_original_view_valid, attack_original_view);
@@ -570,45 +572,38 @@ namespace voidspam
                 restore_builtin_noclip(original_collision_flags);
             }
 
-            // Two-factor return verification:
-            // 1) Confirm the root has reached the return area.
-            // 2) Stop forcing its position, let normal physics settle it, then
-            //    require both a nearby position and a non-Air FloorMaterial.
+            // Return in continuous 500ms teleport bursts. Only after a full burst
+            // do we evaluate the three independent success checks. If any check
+            // fails, begin another 500ms burst and verify again.
             if (!should_run && active && restoring_position)
             {
                 math::vector3 return_position = original_position;
                 return_position.y += 2.f;
-
+                const auto return_now = std::chrono::steady_clock::now();
+                const auto force_elapsed = return_now - return_force_start;
                 uintptr_t current_primitive = 0;
-                bool position_near_return = false;
-                math::vector3 actual_position{};
                 try
                 {
                     if (get_local_primitive(current_primitive))
+                        saved_primitive = current_primitive;
+
+                    if (saved_primitive && force_elapsed < std::chrono::milliseconds(500))
                     {
-                        if (!return_position_reached)
-                            write_teleport(current_primitive, return_position, original_rotation);
-
-                        actual_position = memory->read<math::vector3>(
+                        // Keep applying the return position on every worker tick
+                        // for the entire 0.5 second window.
+                        write_teleport(saved_primitive, return_position, original_rotation);
+                        return_stable_ticks = 0;
+                    }
+                    else if (current_primitive)
+                    {
+                        // The 500ms burst has ended. Now perform all three checks.
+                        const math::vector3 actual_position = memory->read<math::vector3>(
                             current_primitive + Offsets::Primitive::Position);
-                        const math::vector3 delta = actual_position - return_position;
-                        position_near_return =
-                            std::fabs(delta.x) <= 2.f &&
-                            std::fabs(delta.y) <= 2.f &&
-                            std::fabs(delta.z) <= 2.f;
-
-                        if (!return_position_reached && position_near_return)
-                            return_position_reached = true;
-
-                        // Factor one: the character remains within the logged
-                        // ground area's footprint and close to its logged height.
                         const math::vector3 ground_delta = actual_position - original_position;
                         const bool position_verified =
                             std::fabs(ground_delta.x) <= 2.f &&
                             std::fabs(ground_delta.z) <= 2.f &&
                             std::fabs(ground_delta.y) <= 3.5f;
-
-                        // Factor two: Roblox confirms actual contact with a surface.
                         const bool grounded_verified = is_local_character_grounded();
                         const math::vector3 velocity = memory->read<math::vector3>(
                             current_primitive + Offsets::Primitive::AssemblyLinearVelocity);
@@ -616,7 +611,8 @@ namespace voidspam
                             std::fabs(velocity.x) <= 1.5f &&
                             std::fabs(velocity.y) <= 1.5f &&
                             std::fabs(velocity.z) <= 1.5f;
-                        if (return_position_reached && position_verified && grounded_verified && velocity_stable)
+
+                        if (position_verified && grounded_verified && velocity_stable)
                             ++return_stable_ticks;
                         else
                             return_stable_ticks = 0;
@@ -631,18 +627,32 @@ namespace voidspam
                             saved_primitive = 0;
                             attack_phase = false;
                         }
+                        else
+                        {
+                            // A failed check starts another full 500ms teleport burst.
+                            return_force_start = return_now;
+                        }
                     }
-                    else if (saved_primitive && !return_position_reached)
+                    else
                     {
-                        write_teleport(saved_primitive, return_position, original_rotation);
+                        // No live primitive yet: retry the burst rather than
+                        // treating a missing readback as a successful return.
+                        return_force_start = return_now;
+                        return_stable_ticks = 0;
+                        if (saved_primitive)
+                            write_teleport(saved_primitive, return_position, original_rotation);
                     }
                 }
-                catch (...) {}
+                catch (...)
+                {
+                    // Any read/write failure is a failed verification; retry.
+                    return_force_start = std::chrono::steady_clock::now();
+                    return_stable_ticks = 0;
+                }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 continue;
             }
-
             if (!active)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
