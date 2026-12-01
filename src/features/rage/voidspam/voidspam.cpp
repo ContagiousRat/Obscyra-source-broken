@@ -402,7 +402,7 @@ namespace voidspam
 
                         if (settled_at_ground && is_local_character_grounded())
                         {
-                            // Log the grounded position, then move six studs straight down.
+                            // Log the grounded position, then move 5.5 studs straight down.
                             if (get_local_primitive(saved_primitive))
                             {
                                 original_position = memory->read<math::vector3>(
@@ -411,7 +411,7 @@ namespace voidspam
                                     saved_primitive + Offsets::Primitive::Rotation);
                                 active_rotation = original_rotation;
                                 intermission_position = original_position;
-                                intermission_position.y -= 6.f;
+                                intermission_position.y -= 5.5f;
 
                                 original_gravity = rbx::humanoid_t::read_gravity();
                                 if (original_gravity <= 0.f)
