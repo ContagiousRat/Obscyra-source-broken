@@ -395,6 +395,7 @@ namespace OffsetLoader {
                 O(World, AirProperties) O(World, FallenPartsDestroyHeight) O(World, Gravity)
                 O(World, Primitives) O(World, worldStepsPerSec)
                 END
+
             // Additional fields from the supplied offsets dump that were not in the original loader map.
 
         }
