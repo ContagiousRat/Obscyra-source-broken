@@ -893,7 +893,6 @@ static void camera_aimbot()
 			smoothed_rotation.m[2][0], smoothed_rotation.m[2][1], smoothed_rotation.m[2][2]
 		};
 		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
-		memory->write<math::vector3>(camera + Offsets::Camera::Position, camera_pos);
 	}
 	else {
 		float rotation_data[9] = {
@@ -902,7 +901,6 @@ static void camera_aimbot()
 			target_rot.m[2][0], target_rot.m[2][1], target_rot.m[2][2]
 		};
 		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
-		memory->write<math::vector3>(camera + Offsets::Camera::Position, camera_pos);
 	}
 }
 
@@ -1520,6 +1518,24 @@ void aimbot::run()
 		aimbot_kb.key = settings::aimbot::keybind;
 		aimbot_kb.mode = static_cast<keybind::activation_mode>(settings::aimbot::activation_mode);
 
+		// Keep exclusive camera ownership for the entire enabled Camera-mode
+		// session, including frames when the activation key is released.
+		if (settings::aimbot::mode == 1) {
+			const std::uint64_t active_camera = get_active_camera_for_aimbot();
+			if (active_camera) {
+				try {
+					if (!s_cam_scriptable_set) {
+						s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
+						s_cam_orig_subject = memory->read<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject);
+						s_cam_scriptable_set = true;
+					}
+				memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
+				memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, 0);
+				}
+				catch (...) {}
+			}
+		}
+
 		if (!keybind::is_active(aimbot_kb))
 		{
 			// Signal camera_aimbot to reseed its smooth state — prevents the
@@ -1541,27 +1557,7 @@ void aimbot::run()
 			continue;
 		}
 
-		// Camera mode: maintain exclusive Scriptable ownership while the
-		// activation key is held. On key release, ownership is retained so the
-		// CameraModule cannot snap the view back to its cached pre-aim angle.
-		if (settings::aimbot::mode == 1) {
-			const std::uint64_t active_camera = get_active_camera_for_aimbot();
-			if (active_camera) {
-				try {
-					if (!s_cam_scriptable_set) {
-						s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
-						s_cam_orig_subject = memory->read<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject);
-						s_cam_scriptable_set = true;
-					}
-					// Keep Scriptable active in case Roblox resets CameraType.
-					memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
-					// Detach Roblox's subject-follow controller while we own camera rotation.
-					memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, 0);
-				}
-				catch (...) {}
-			}
-		}
-
+		// Camera ownership is enforced above, before keybind handling.
 		math::matrix4 view = game::visengine.get_viewmatrix();
 		math::vector2 dims = game::visengine.get_dimensions();
 
