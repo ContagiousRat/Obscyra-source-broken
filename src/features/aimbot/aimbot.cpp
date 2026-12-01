@@ -27,6 +27,7 @@ static std::atomic<bool> g_cam_reset{ false };
 // camera angle when the keybind is released — while Scriptable, Roblox won't touch it.
 static bool s_cam_scriptable_set = false;
 static int  s_cam_orig_type = -1;
+static std::uint64_t s_cam_orig_subject = 0;
 
 static std::uint64_t get_active_camera_for_aimbot()
 {
@@ -1493,8 +1494,12 @@ void aimbot::run()
 							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
 				}
 				catch (...) {}
+				try { memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject); } catch (...) {}
+				try { memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, s_cam_orig_subject); } catch (...) {}
 				s_cam_scriptable_set = false;
 				s_cam_orig_type = -1;
+				s_cam_orig_subject = 0;
+				s_cam_orig_subject = 0;
 			}
 			Sleep(1);
 			continue;
@@ -1539,10 +1544,13 @@ void aimbot::run()
 				try {
 					if (!s_cam_scriptable_set) {
 						s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
+						s_cam_orig_subject = memory->read<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject);
 						s_cam_scriptable_set = true;
 					}
 					// Keep Scriptable active in case Roblox resets CameraType.
 					memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
+					// Detach Roblox's subject-follow controller while we own camera rotation.
+					memory->write<std::uint64_t>(active_camera + Offsets::Camera::CameraSubject, 0);
 				}
 				catch (...) {}
 			}
