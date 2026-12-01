@@ -17,7 +17,7 @@ namespace Offsets {
     inline std::string ClientVersion = "version-a6be0dc9d0dd480e";
 
     namespace AirProperties {
-         inline constexpr uintptr_t AirDensity = 0x24;
+         inline uintptr_t AirDensity = 0x24;
         inline uintptr_t GlobalWind = 0x3c;
     }
 
@@ -75,20 +75,20 @@ namespace Offsets {
     }
 
     namespace BloomEffect {
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t Intensity = 0xa0;
         inline uintptr_t Size = 0xa4;
         inline uintptr_t Threshold = 0xa8;
     }
 
     namespace BlurEffect {
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t Size = 0xa0;
     }
 
     namespace ByteCode {
-         inline constexpr uintptr_t Pointer = 0x10;
-         inline constexpr uintptr_t Size = 0x28;
+         inline uintptr_t Pointer = 0x10;
+         inline uintptr_t Size = 0x28;
     }
 
     namespace CachedItem {
@@ -96,16 +96,16 @@ namespace Offsets {
     }
 
     namespace Camera {
-         inline constexpr uintptr_t CameraSubject = 0x1e;
+         inline uintptr_t CameraSubject = 0x1e;
         inline uintptr_t CameraType = 0x120;
-         inline constexpr uintptr_t FieldOfView = 0x128;
-         inline constexpr uintptr_t ImagePlaneDepth = 0x2d4;
-         inline constexpr uintptr_t Position = 0xe4;
-         inline constexpr uintptr_t Rotation = 0xc0;
-         inline constexpr uintptr_t Viewport = 0x284;
-         inline constexpr uintptr_t ViewportSize = 0x2c4;
-         inline constexpr uintptr_t CFrame = 0xc0;
-         inline constexpr uintptr_t Focus = 0xf0;
+         inline uintptr_t FieldOfView = 0x128;
+         inline uintptr_t ImagePlaneDepth = 0x2d4;
+         inline uintptr_t Position = 0xe4;
+         inline uintptr_t Rotation = 0xc0;
+         inline uintptr_t Viewport = 0x284;
+         inline uintptr_t ViewportSize = 0x2c4;
+         inline uintptr_t CFrame = 0xc0;
+         inline uintptr_t Focus = 0xf0;
     }
 
     namespace CharacterMesh {
@@ -128,33 +128,33 @@ namespace Offsets {
     namespace ColorCorrectionEffect {
         inline uintptr_t Brightness = 0xdc;
         inline uintptr_t Contrast = 0xe4;
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t TintColor = 0xd0;
     }
 
     namespace ColorGradingEffect {
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t TonemapperPreset = 0xa0;
     }
 
     namespace DataModel {
-         inline constexpr uintptr_t CreatorId = 0x160;
-         inline constexpr uintptr_t GameId = 0x168;
+         inline uintptr_t CreatorId = 0x160;
+         inline uintptr_t GameId = 0x168;
         inline uintptr_t GameLoaded = 0x5b8;
         inline uintptr_t JobId = 0x108;
-         inline constexpr uintptr_t PlaceId = 0x170;
-         inline constexpr uintptr_t PlaceVersion = 0x172;
+         inline uintptr_t PlaceId = 0x170;
+         inline uintptr_t PlaceVersion = 0x172;
         inline uintptr_t PrimitiveCount = 0x430;
-         inline constexpr uintptr_t ScriptContext = 0x470;
+         inline uintptr_t ScriptContext = 0x470;
         inline uintptr_t ServerIP = 0x5a0;
         inline uintptr_t ToRenderView1 = 0x1d8;
         inline uintptr_t ToRenderView2 = 0x8;
         inline uintptr_t ToRenderView3 = 0x28;
-         inline constexpr uintptr_t Workspace = 0x168;
+         inline uintptr_t Workspace = 0x168;
     }
 
     namespace DepthOfFieldEffect {
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t FarIntensity = 0xa0;
         inline uintptr_t FocusDistance = 0xa4;
         inline uintptr_t InFocusRadius = 0xa8;
@@ -176,8 +176,8 @@ namespace Offsets {
     }
 
     namespace FakeDataModel {
-         inline constexpr uintptr_t Pointer = 0x8f64f10;
-         inline constexpr uintptr_t RealDataModel = 0x1f8;
+         inline uintptr_t Pointer = 0x8f64f10;
+         inline uintptr_t RealDataModel = 0x1f8;
     }
 
     namespace FileMeshData {
@@ -187,8 +187,8 @@ namespace Offsets {
         inline uintptr_t FacesEnd = 0x38;
         inline uintptr_t Vertices = 0x0;
         inline uintptr_t VerticesEnd = 0x8;
-         inline constexpr uintptr_t FaceStride = 0xc;
-         inline constexpr uintptr_t VertexStride = 0x20;
+         inline uintptr_t FaceStride = 0xc;
+         inline uintptr_t VertexStride = 0x20;
     }
 
     namespace GuiBase2D {
@@ -256,19 +256,19 @@ namespace Offsets {
     }
 
     namespace Instance {
-         inline constexpr uintptr_t ChildrenEnd = 0x8;
-         inline constexpr uintptr_t ChildrenStart = 0x70;
-         inline constexpr uintptr_t ClassBase = 0x400;
-         inline constexpr uintptr_t ClassDescriptor = 0x18;
-         inline constexpr uintptr_t ClassName = 0x8;
+         inline uintptr_t ChildrenEnd = 0x8;
+         inline uintptr_t ChildrenStart = 0x70;
+         inline uintptr_t ClassBase = 0x400;
+         inline uintptr_t ClassDescriptor = 0x18;
+         inline uintptr_t ClassName = 0x8;
         inline uintptr_t Name = 0x0;
-         inline constexpr uintptr_t NameContainer = 0x68;
-         inline constexpr uintptr_t Parent = 0x60;
-         inline constexpr uintptr_t This = 0x8;
+         inline uintptr_t NameContainer = 0x68;
+         inline uintptr_t Parent = 0x60;
+         inline uintptr_t This = 0x8;
     }
 
     namespace LRUHolder {
-         inline constexpr uintptr_t MemEnforcedLRUCache = 0x20;
+         inline uintptr_t MemEnforcedLRUCache = 0x20;
     }
 
     namespace LRUNode {
@@ -279,8 +279,8 @@ namespace Offsets {
 
     namespace Lighting {
         inline uintptr_t Ambient = 0xb8;
-         inline constexpr uintptr_t Brightness = 0x108;
-         inline constexpr uintptr_t ClockTime = 0xb8;
+         inline uintptr_t Brightness = 0x108;
+         inline uintptr_t ClockTime = 0xb8;
         inline uintptr_t ColorShift_Bottom = 0xd0;
         inline uintptr_t ColorShift_Top = 0xc4;
         inline uintptr_t EnvironmentDiffuseScale = 0x104;
@@ -290,10 +290,10 @@ namespace Offsets {
         inline uintptr_t FogEnd = 0x114;
         inline uintptr_t FogStart = 0x118;
         inline uintptr_t GeographicLatitude = 0x11c;
-         inline constexpr uintptr_t GlobalShadows = 0x132;
-         inline constexpr uintptr_t GradientBottom = 0x180;
-         inline constexpr uintptr_t GradientTop = 0x140;
-         inline constexpr uintptr_t LightColor = 0x14c;
+         inline uintptr_t GlobalShadows = 0x132;
+         inline uintptr_t GradientBottom = 0x180;
+         inline uintptr_t GradientTop = 0x140;
+         inline uintptr_t LightColor = 0x14c;
         inline uintptr_t LightDirection = 0x158;
         inline uintptr_t MoonPosition = 0x174;
         inline uintptr_t OutdoorAmbient = 0xe8;
@@ -304,7 +304,7 @@ namespace Offsets {
 
     namespace LocalScript {
         inline uintptr_t ByteCode = 0x0;
-         inline constexpr uintptr_t GUID = 0xb8;
+         inline uintptr_t GUID = 0xb8;
         inline uintptr_t Hash = 0x188;
     }
 
@@ -333,11 +333,11 @@ namespace Offsets {
     }
 
     namespace MemEnforcedLRUCache {
-         inline constexpr uintptr_t Head = 0x8;
+         inline uintptr_t Head = 0x8;
     }
 
     namespace MeshContentProvider {
-         inline constexpr uintptr_t LRUHolder = 0xc0;
+         inline uintptr_t LRUHolder = 0xc0;
     }
 
     namespace MeshPart {
@@ -349,7 +349,7 @@ namespace Offsets {
     namespace Misc {
         inline uintptr_t Adornee = 0xd8;
         inline uintptr_t AnimationId = 0xa8;
-         inline constexpr uintptr_t StringLength = 0x10;
+         inline uintptr_t StringLength = 0x10;
         inline uintptr_t Value = 0xa0;
     }
 
@@ -366,9 +366,9 @@ namespace Offsets {
     }
 
     namespace MouseService {
-         inline constexpr uintptr_t InputObject = 0x1d8;
-         inline constexpr uintptr_t InputObject2 = 0x1e8;
-         inline constexpr uintptr_t MousePosition = 0xdc;
+         inline uintptr_t InputObject = 0x1d8;
+         inline uintptr_t InputObject2 = 0x1e8;
+         inline uintptr_t MousePosition = 0xdc;
         inline uintptr_t SensitivityPointer = 0x0;
     }
 
@@ -391,20 +391,20 @@ namespace Offsets {
     }
 
     namespace Player {
-         inline constexpr uintptr_t AccountAge = 0x331;
+         inline uintptr_t AccountAge = 0x331;
         inline uintptr_t CameraMode = 0x378;
-         inline constexpr uintptr_t DisplayName = 0x98;
-         inline constexpr uintptr_t HealthDisplayDistance = 0x3c0;
-         inline constexpr uintptr_t LocalPlayer = 0x118;
-         inline constexpr uintptr_t LocaleId = 0x760;
-         inline constexpr uintptr_t MaxZoomDistance = 0x390;
-         inline constexpr uintptr_t MinZoomDistance = 0x394;
-         inline constexpr uintptr_t ModelInstance = 0x1e;
-         inline constexpr uintptr_t Mouse = 0xd30;
-         inline constexpr uintptr_t NameDisplayDistance = 0x3d0;
+         inline uintptr_t DisplayName = 0x98;
+         inline uintptr_t HealthDisplayDistance = 0x3c0;
+         inline uintptr_t LocalPlayer = 0x118;
+         inline uintptr_t LocaleId = 0x760;
+         inline uintptr_t MaxZoomDistance = 0x390;
+         inline uintptr_t MinZoomDistance = 0x394;
+         inline uintptr_t ModelInstance = 0x1e;
+         inline uintptr_t Mouse = 0xd30;
+         inline uintptr_t NameDisplayDistance = 0x3d0;
         inline uintptr_t Team = 0x2e0;
         inline uintptr_t TeamColor = 0x3b8;
-         inline constexpr uintptr_t UserId = 0x90;
+         inline uintptr_t UserId = 0x90;
     }
 
     namespace PlayerConfigurer {
@@ -413,7 +413,7 @@ namespace Offsets {
 
     namespace PlayerMouse {
         inline uintptr_t Icon = 0xb0;
-         inline constexpr uintptr_t Workspace = 0x250;
+         inline uintptr_t Workspace = 0x250;
     }
 
     namespace Primitive {
@@ -448,28 +448,28 @@ namespace Offsets {
 
     // noir-specific: needs re-derivation per build via RbxDumper or manual reversal
     namespace Raycast {
-         inline constexpr uintptr_t RaycastBoundDesc = 0x86fb760;
-         inline constexpr uintptr_t RaycastBoundFn = 0xb0;
-         inline constexpr uintptr_t RaycastBoundFnRva = 0xd16f20;
-         inline constexpr uintptr_t RaycastDescriptorRva = 0x86fb760;
+         inline uintptr_t RaycastBoundDesc = 0x86fb760;
+         inline uintptr_t RaycastBoundFn = 0xb0;
+         inline uintptr_t RaycastBoundFnRva = 0xd16f20;
+         inline uintptr_t RaycastDescriptorRva = 0x86fb760;
     }
 
     namespace RenderJob {
-         inline constexpr uintptr_t FakeDataModel = 0x38;
-         inline constexpr uintptr_t RealDataModel = 0x1f0;
-         inline constexpr uintptr_t RenderView = 0x1e0;
+         inline uintptr_t FakeDataModel = 0x38;
+         inline uintptr_t RealDataModel = 0x1f0;
+         inline uintptr_t RenderView = 0x1e0;
     }
 
     namespace RenderView {
-         inline constexpr uintptr_t DeviceD3D11 = 0x10;
+         inline uintptr_t DeviceD3D11 = 0x10;
         inline uintptr_t LightingValid = 0x0;  // re-derive
         inline uintptr_t SkyValid = 0x0;       // re-derive
         inline uintptr_t VisualEngine = 0x0;   // re-derive
     }
 
     namespace RunService {
-         inline constexpr uintptr_t HeartbeatFPS = 0xc8;
-         inline constexpr uintptr_t HeartbeatTask = 0xd8;
+         inline uintptr_t HeartbeatFPS = 0xc8;
+         inline uintptr_t HeartbeatTask = 0xd8;
     }
 
     namespace Script {
@@ -488,22 +488,22 @@ namespace Offsets {
 
     namespace Sky {
         inline uintptr_t MoonAngularSize = 0x22c;
-         inline constexpr uintptr_t MoonTextureId = 0x200;
-         inline constexpr uintptr_t SkyboxBk = 0xe0;
-         inline constexpr uintptr_t SkyboxDn = 0x110;
-         inline constexpr uintptr_t SkyboxFt = 0x140;
-         inline constexpr uintptr_t SkyboxLf = 0x170;
+         inline uintptr_t MoonTextureId = 0x200;
+         inline uintptr_t SkyboxBk = 0xe0;
+         inline uintptr_t SkyboxDn = 0x110;
+         inline uintptr_t SkyboxFt = 0x140;
+         inline uintptr_t SkyboxLf = 0x170;
         inline uintptr_t SkyboxOrientation = 0x220;
-         inline constexpr uintptr_t SkyboxRt = 0x1a0;
-         inline constexpr uintptr_t SkyboxUp = 0x1d0;
+         inline uintptr_t SkyboxRt = 0x1a0;
+         inline uintptr_t SkyboxUp = 0x1d0;
         inline uintptr_t StarCount = 0x230;
         inline uintptr_t SunAngularSize = 0x224;
         inline uintptr_t SunTextureId = 0x200;
         inline uintptr_t DrawCubeCallB = 0x0; // re-derive dla f0ea5da9
         inline uintptr_t DrawStarsB = 0x0;    // re-derive dla f0ea5da9
-         inline constexpr uintptr_t DrawAdv = 0x1ce90f0;
-         inline constexpr uintptr_t DrawCube = 0x1cde7c0;
-         inline constexpr uintptr_t ShaderSetup = 0x1cc5240;
+         inline uintptr_t DrawAdv = 0x1ce90f0;
+         inline uintptr_t DrawCube = 0x1cde7c0;
+         inline uintptr_t ShaderSetup = 0x1cc5240;
     }
 
     namespace Sound {
@@ -531,11 +531,11 @@ namespace Offsets {
     }
 
     namespace StatsItem {
-         inline constexpr uintptr_t Value = 0x1f9;
+         inline uintptr_t Value = 0x1f9;
     }
 
     namespace SunRaysEffect {
-         inline constexpr uintptr_t Enabled = 0x8b;
+         inline uintptr_t Enabled = 0x8b;
         inline uintptr_t Intensity = 0xa0;
         inline uintptr_t Spread = 0xa4;
     }
@@ -553,11 +553,11 @@ namespace Offsets {
     }
 
     namespace TaskScheduler {
-         inline constexpr uintptr_t JobEnd = 0xd0;
-         inline constexpr uintptr_t JobName = 0x18;
-         inline constexpr uintptr_t JobStart = 0xc8;
-         inline constexpr uintptr_t MaxFPS = 0xb0;
-         inline constexpr uintptr_t Pointer = 0x8f17a58;
+         inline uintptr_t JobEnd = 0xd0;
+         inline uintptr_t JobName = 0x18;
+         inline uintptr_t JobStart = 0xc8;
+         inline uintptr_t MaxFPS = 0xb0;
+         inline uintptr_t Pointer = 0x8f17a58;
     }
 
     namespace Team {
@@ -565,13 +565,13 @@ namespace Offsets {
     }
 
     namespace Terrain {
-         inline constexpr uintptr_t GrassLength = 0x1d8;
+         inline uintptr_t GrassLength = 0x1d8;
         inline uintptr_t MaterialColors = 0x4a0;
-         inline constexpr uintptr_t WaterColor = 0x1c8;
-         inline constexpr uintptr_t WaterReflectance = 0x1e0;
-         inline constexpr uintptr_t WaterTransparency = 0x1e4;
-         inline constexpr uintptr_t WaterWaveSize = 0x1e8;
-         inline constexpr uintptr_t WaterWaveSpeed = 0x1ec;
+         inline uintptr_t WaterColor = 0x1c8;
+         inline uintptr_t WaterReflectance = 0x1e0;
+         inline uintptr_t WaterTransparency = 0x1e4;
+         inline uintptr_t WaterWaveSize = 0x1e8;
+         inline uintptr_t WaterWaveSpeed = 0x1ec;
     }
 
     namespace Textures {
@@ -606,11 +606,11 @@ namespace Offsets {
     }
 
     namespace VisualEngine {
-         inline constexpr uintptr_t Dimensions = 0xb10;
+         inline uintptr_t Dimensions = 0xb10;
         inline uintptr_t FakeDataModel = 0xaf0;
-         inline constexpr uintptr_t Pointer = 0x8a07518;
-         inline constexpr uintptr_t RenderView = 0xc50;
-         inline constexpr uintptr_t ViewMatrix = 0x1b0;
+         inline uintptr_t Pointer = 0x8a07518;
+         inline uintptr_t RenderView = 0xc50;
+         inline uintptr_t ViewMatrix = 0x1b0;
     }
 
     namespace Weld {
@@ -624,23 +624,23 @@ namespace Offsets {
     }
 
     namespace WindowInputState {
-         inline constexpr uintptr_t CapsLock = 0x18;
-         inline constexpr uintptr_t CurrentTextBox = 0x20;
+         inline uintptr_t CapsLock = 0x18;
+         inline uintptr_t CurrentTextBox = 0x20;
     }
 
     namespace Workspace {
-         inline constexpr uintptr_t CurrentCamera = 0x4a8;
-         inline constexpr uintptr_t DistributedGameTime = 0x4c8;
+         inline uintptr_t CurrentCamera = 0x4a8;
+         inline uintptr_t DistributedGameTime = 0x4c8;
         inline uintptr_t ReadOnlyGravity = 0x9c8;
-         inline constexpr uintptr_t World = 0x408;
+         inline uintptr_t World = 0x408;
     }
 
     namespace World {
-         inline constexpr uintptr_t AirProperties = 0x218;
-         inline constexpr uintptr_t FallenPartsDestroyHeight = 0x204;
-         inline constexpr uintptr_t Gravity = 0x214;
+         inline uintptr_t AirProperties = 0x218;
+         inline uintptr_t FallenPartsDestroyHeight = 0x204;
+         inline uintptr_t Gravity = 0x214;
         inline uintptr_t Primitives = 0x2a0;
-         inline constexpr uintptr_t worldStepsPerSec = 0x870;
+         inline uintptr_t worldStepsPerSec = 0x870;
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -717,22 +717,22 @@ namespace Offsets {
         inline uintptr_t luaB_tostring = 0x26420b0;
         inline uintptr_t luaB_type = 0x263fd90;
         inline uintptr_t luaB_typeof = 0x2640400;
-         inline constexpr uintptr_t BoolType = 0x1;
-         inline constexpr uintptr_t NilType = 0x0;
-         inline constexpr uintptr_t NodeKey = 0x10;
-         inline constexpr uintptr_t NodeKeyTag = 0x1c;
-         inline constexpr uintptr_t NodeSize = 0x20;
-         inline constexpr uintptr_t NumberType = 0x3;
-         inline constexpr uintptr_t StringType = 0x5;
-         inline constexpr uintptr_t TStringData = 0x18;
-         inline constexpr uintptr_t TStringHash = 0x10;
-         inline constexpr uintptr_t TStringLen = 0x14;
-         inline constexpr uintptr_t TStringTag = 0x1;
-         inline constexpr uintptr_t TValueTag = 0xc;
-         inline constexpr uintptr_t TableLsizenode = 0x5;
-         inline constexpr uintptr_t TableNode = 0x18;
-         inline constexpr uintptr_t TableTag = 0x1;
-         inline constexpr uintptr_t TableType = 0x6;
+         inline uintptr_t BoolType = 0x1;
+         inline uintptr_t NilType = 0x0;
+         inline uintptr_t NodeKey = 0x10;
+         inline uintptr_t NodeKeyTag = 0x1c;
+         inline uintptr_t NodeSize = 0x20;
+         inline uintptr_t NumberType = 0x3;
+         inline uintptr_t StringType = 0x5;
+         inline uintptr_t TStringData = 0x18;
+         inline uintptr_t TStringHash = 0x10;
+         inline uintptr_t TStringLen = 0x14;
+         inline uintptr_t TStringTag = 0x1;
+         inline uintptr_t TValueTag = 0xc;
+         inline uintptr_t TableLsizenode = 0x5;
+         inline uintptr_t TableNode = 0x18;
+         inline uintptr_t TableTag = 0x1;
+         inline uintptr_t TableType = 0x6;
     }
 
     // coroutine.* RVAs
@@ -847,145 +847,145 @@ namespace Offsets {
 
 
     namespace Attribute {
-         inline constexpr uintptr_t ToNext = 0x10;
-         inline constexpr uintptr_t ToNextAlt = 0x0;
-         inline constexpr uintptr_t ToValue = 0x20;
-         inline constexpr uintptr_t ToValueAlt = 0x30;
+         inline uintptr_t ToNext = 0x10;
+         inline uintptr_t ToNextAlt = 0x0;
+         inline uintptr_t ToValue = 0x20;
+         inline uintptr_t ToValueAlt = 0x30;
     }
 
     namespace Closure {
-         inline constexpr uintptr_t isC = 0x4;
-         inline constexpr uintptr_t proto = 0x38;
+         inline uintptr_t isC = 0x4;
+         inline uintptr_t proto = 0x38;
     }
 
     namespace DeviceD3D11Gfx {
-         inline constexpr uintptr_t ContextObj = 0x1e8;
-         inline constexpr uintptr_t ContextObjDrawSlot = 0x1b;
-         inline constexpr uintptr_t ContextObjToContext = 0x18;
-         inline constexpr uintptr_t ContextObjVTableRva = 0x71bbc38;
-         inline constexpr uintptr_t ContextPtr = 0x198;
-         inline constexpr uintptr_t DevicePtr = 0x190;
-         inline constexpr uintptr_t SwapChainDevice = 0xd8;
-         inline constexpr uintptr_t SwapChainPtr = 0x80;
-         inline constexpr uintptr_t VTableRva = 0x71bb798;
+         inline uintptr_t ContextObj = 0x1e8;
+         inline uintptr_t ContextObjDrawSlot = 0x1b;
+         inline uintptr_t ContextObjToContext = 0x18;
+         inline uintptr_t ContextObjVTableRva = 0x71bbc38;
+         inline uintptr_t ContextPtr = 0x198;
+         inline uintptr_t DevicePtr = 0x190;
+         inline uintptr_t SwapChainDevice = 0xd8;
+         inline uintptr_t SwapChainPtr = 0x80;
+         inline uintptr_t VTableRva = 0x71bb798;
     }
 
     namespace FastCluster {
-         inline constexpr uintptr_t MaterialColor = 0x24;
-         inline constexpr uintptr_t MaterialFillMode = 0x11;
-         inline constexpr uintptr_t MaterialFlags = 0x20;
-         inline constexpr uintptr_t MaterialMatFlags = 0x18;
-         inline constexpr uintptr_t MaterialParam = 0x1c;
-         inline constexpr uintptr_t MaterialStride = 0x88;
-         inline constexpr uintptr_t TechniqueBegin = 0x0;
-         inline constexpr uintptr_t TechniqueEnd = 0x8;
-         inline constexpr uintptr_t VTableRva = 0x721fc00;
-         inline constexpr uintptr_t VTableRvaSub = 0x721fac8;
+         inline uintptr_t MaterialColor = 0x24;
+         inline uintptr_t MaterialFillMode = 0x11;
+         inline uintptr_t MaterialFlags = 0x20;
+         inline uintptr_t MaterialMatFlags = 0x18;
+         inline uintptr_t MaterialParam = 0x1c;
+         inline uintptr_t MaterialStride = 0x88;
+         inline uintptr_t TechniqueBegin = 0x0;
+         inline uintptr_t TechniqueEnd = 0x8;
+         inline uintptr_t VTableRva = 0x721fc00;
+         inline uintptr_t VTableRvaSub = 0x721fac8;
     }
 
     namespace FastClusterBinding {
-         inline constexpr uintptr_t VTableRva = 0x7220e48;
+         inline uintptr_t VTableRva = 0x7220e48;
     }
 
     namespace FastClusterEntity {
-         inline constexpr uintptr_t AlphaByte = 0x14;
-         inline constexpr uintptr_t BBoxMaxX = 0xa4;
-         inline constexpr uintptr_t BBoxMaxY = 0xa8;
-         inline constexpr uintptr_t BBoxMaxZ = 0xac;
-         inline constexpr uintptr_t BBoxMinX = 0x98;
-         inline constexpr uintptr_t BBoxMinY = 0x9c;
-         inline constexpr uintptr_t BBoxMinZ = 0xa0;
-         inline constexpr uintptr_t ContextPtr = 0x8;
-         inline constexpr uintptr_t DecalMaterialPtr = 0x48;
-         inline constexpr uintptr_t MaterialPtr = 0x20;
-         inline constexpr uintptr_t MeshVTableRva = 0x71bbf98;
-         inline constexpr uintptr_t PrimitiveIndexArrayPtr = 0x80;
-         inline constexpr uintptr_t RenderQueueId = 0x10;
-         inline constexpr uintptr_t TechniqueArrayPtr = 0x70;
-         inline constexpr uintptr_t VTableRva = 0x7220f20;
+         inline uintptr_t AlphaByte = 0x14;
+         inline uintptr_t BBoxMaxX = 0xa4;
+         inline uintptr_t BBoxMaxY = 0xa8;
+         inline uintptr_t BBoxMaxZ = 0xac;
+         inline uintptr_t BBoxMinX = 0x98;
+         inline uintptr_t BBoxMinY = 0x9c;
+         inline uintptr_t BBoxMinZ = 0xa0;
+         inline uintptr_t ContextPtr = 0x8;
+         inline uintptr_t DecalMaterialPtr = 0x48;
+         inline uintptr_t MaterialPtr = 0x20;
+         inline uintptr_t MeshVTableRva = 0x71bbf98;
+         inline uintptr_t PrimitiveIndexArrayPtr = 0x80;
+         inline uintptr_t RenderQueueId = 0x10;
+         inline uintptr_t TechniqueArrayPtr = 0x70;
+         inline uintptr_t VTableRva = 0x7220f20;
     }
 
     namespace GCObject {
-         inline constexpr uintptr_t FIXEDBIT = 0x3;
-         inline constexpr uintptr_t marked = 0x1;
-         inline constexpr uintptr_t memcat = 0x2;
-         inline constexpr uintptr_t tt = 0x1;
+         inline uintptr_t FIXEDBIT = 0x3;
+         inline uintptr_t marked = 0x1;
+         inline uintptr_t memcat = 0x2;
+         inline uintptr_t tt = 0x1;
     }
 
     namespace GeometryD3D11 {
-         inline constexpr uintptr_t VTableRva = 0x71bbf98;
+         inline uintptr_t VTableRva = 0x71bbf98;
     }
 
     namespace InstancedBinding {
-         inline constexpr uintptr_t SpecialMeshVTableRva = 0x721ea40;
-         inline constexpr uintptr_t VTableRva = 0x721ecf8;
+         inline uintptr_t SpecialMeshVTableRva = 0x721ea40;
+         inline uintptr_t VTableRva = 0x721ecf8;
     }
 
     namespace InstancedEntity {
-         inline constexpr uintptr_t VTableRva = 0x721ecb0;
+         inline uintptr_t VTableRva = 0x721ecb0;
     }
 
     namespace Legacy {
-         inline constexpr uintptr_t FakeDataModelPointer = 0x8f64f10;
-         inline constexpr uintptr_t VisualEnginePointer = 0x8a07518;
+         inline uintptr_t FakeDataModelPointer = 0x8f64f10;
+         inline uintptr_t VisualEnginePointer = 0x8a07518;
     }
 
     namespace LuaVM {
-         inline constexpr uintptr_t SetGC = 0x8;
-         inline constexpr uintptr_t collectgarbage = 0x206a840;
-         inline constexpr uintptr_t lua_gc = 0x2407640;
+         inline uintptr_t SetGC = 0x8;
+         inline uintptr_t collectgarbage = 0x206a840;
+         inline uintptr_t lua_gc = 0x2407640;
     }
 
     namespace MaterialLayer {
-         inline constexpr uintptr_t ColorData = 0x24;
-         inline constexpr uintptr_t FillModeByte = 0x11;
-         inline constexpr uintptr_t Flags2 = 0x20;
-         inline constexpr uintptr_t MatFlags = 0x18;
-         inline constexpr uintptr_t Param = 0x1c;
-         inline constexpr uintptr_t Stride = 0x88;
+         inline uintptr_t ColorData = 0x24;
+         inline uintptr_t FillModeByte = 0x11;
+         inline uintptr_t Flags2 = 0x20;
+         inline uintptr_t MatFlags = 0x18;
+         inline uintptr_t Param = 0x1c;
+         inline uintptr_t Stride = 0x88;
     }
 
     namespace MeshResource {
-         inline constexpr uintptr_t VTableRva = 0x721c3e0;
+         inline uintptr_t VTableRva = 0x721c3e0;
     }
 
     namespace Proto {
-         inline constexpr uintptr_t source = 0x48;
+         inline uintptr_t source = 0x48;
     }
 
     namespace TString {
-         inline constexpr uintptr_t data = 0x18;
-         inline constexpr uintptr_t hash = 0x10;
-         inline constexpr uintptr_t len = 0x14;
+         inline uintptr_t data = 0x18;
+         inline uintptr_t hash = 0x10;
+         inline uintptr_t len = 0x14;
     }
 
     namespace TechniqueArray {
-         inline constexpr uintptr_t BeginOffset = 0x0;
-         inline constexpr uintptr_t EndOffset = 0x8;
-         inline constexpr uintptr_t EntryStride = 0x88;
+         inline uintptr_t BeginOffset = 0x0;
+         inline uintptr_t EndOffset = 0x8;
+         inline uintptr_t EntryStride = 0x88;
     }
 
     namespace WorldRoot {
-         inline constexpr uintptr_t RaycastBoundDesc = 0x86fb760;
-         inline constexpr uintptr_t RaycastBoundFn = 0xb0;
-         inline constexpr uintptr_t RaycastBoundFnRva = 0xd16f20;
-         inline constexpr uintptr_t RaycastDescriptorRva = 0x86fb760;
+         inline uintptr_t RaycastBoundDesc = 0x86fb760;
+         inline uintptr_t RaycastBoundFn = 0xb0;
+         inline uintptr_t RaycastBoundFnRva = 0xd16f20;
+         inline uintptr_t RaycastDescriptorRva = 0x86fb760;
     }
 
     namespace global_State {
-         inline constexpr uintptr_t mainthread = 0x370;
+         inline uintptr_t mainthread = 0x370;
     }
 
     namespace lua_Page {
-         inline constexpr uintptr_t blockSize = 0x30;
-         inline constexpr uintptr_t data = 0x40;
-         inline constexpr uintptr_t listnext = 0x18;
-         inline constexpr uintptr_t pageSize = 0x2c;
+         inline uintptr_t blockSize = 0x30;
+         inline uintptr_t data = 0x40;
+         inline uintptr_t listnext = 0x18;
+         inline uintptr_t pageSize = 0x2c;
     }
 
     namespace lua_State {
-         inline constexpr uintptr_t base = 0x58;
-         inline constexpr uintptr_t global = 0x90;
-         inline constexpr uintptr_t top = 0x50;
+         inline uintptr_t base = 0x58;
+         inline uintptr_t global = 0x90;
+         inline uintptr_t top = 0x50;
     }
 }
