@@ -501,38 +501,31 @@ static void mouse_aim(const math::vector2& target)
 		delta_y *= sfy;
 	}
 
-	// Rate-limit to 8 ms: coalesce sub-frame calls into one SendInput.
-	// Prevents flooding the Windows input queue; accumulator drains cleanly on each send.
+	// Rate-limit to 8 ms, but never accumulate the full target delta while waiting.
+	// mouse_aim() is called repeatedly with a fresh cursor position; adding each
+	// repeated delta compounds the same movement and causes overshoot/oscillation.
 	static thread_local std::chrono::steady_clock::time_point s_last_send{};
 	static thread_local float s_rem_x = 0.f;
 	static thread_local float s_rem_y = 0.f;
 
 	const auto now = std::chrono::steady_clock::now();
-	const bool throttled = (s_last_send != std::chrono::steady_clock::time_point{}) &&
-		(std::chrono::duration_cast<std::chrono::milliseconds>(now - s_last_send).count() < 8);
-
-	if (throttled)
+	if (s_last_send != std::chrono::steady_clock::time_point{} &&
+		std::chrono::duration_cast<std::chrono::milliseconds>(now - s_last_send).count() < 8)
 	{
-		s_rem_x += delta_x;
-		s_rem_y += delta_y;
-		// Clamp runaway remainder (target died mid-flight, FOV jump, etc.)
-		if (fabsf(s_rem_x) > 32.f) s_rem_x = 0.f;
-		if (fabsf(s_rem_y) > 32.f) s_rem_y = 0.f;
 		return;
 	}
 
 	s_last_send = now;
+
+	// Carry only fractional-pixel rounding error, never an old target delta.
 	delta_x += s_rem_x;
 	delta_y += s_rem_y;
 
 	const int move_x = static_cast<int>(std::round(delta_x));
 	const int move_y = static_cast<int>(std::round(delta_y));
 
-	// Subpixel remainder — carry fractional part to the next send.
 	s_rem_x = delta_x - static_cast<float>(move_x);
 	s_rem_y = delta_y - static_cast<float>(move_y);
-	if (fabsf(s_rem_x) > 8.f) s_rem_x = 0.f;
-	if (fabsf(s_rem_y) > 8.f) s_rem_y = 0.f;
 
 	if (move_x == 0 && move_y == 0)
 		return;
