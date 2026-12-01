@@ -397,6 +397,7 @@ namespace OffsetLoader {
                 O(lua_State, base) O(lua_State, global) O(lua_State, top)
             END
 
+
         }
         catch (const std::exception& e) {
             printf("OffsetLoader: bad value type in %s: %s\n", resolved.c_str(), e.what());
