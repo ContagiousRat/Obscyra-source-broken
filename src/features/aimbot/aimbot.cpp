@@ -28,6 +28,25 @@ static std::atomic<bool> g_cam_reset{ false };
 static bool s_cam_scriptable_set = false;
 static int  s_cam_orig_type = -1;
 
+static std::uint64_t get_active_camera_for_aimbot()
+{
+	if (!game::datamodel.address)
+		return 0;
+	try
+	{
+		const std::uint64_t workspace = memory->read<std::uint64_t>(
+			game::datamodel.address + Offsets::DataModel::Workspace);
+		if (!workspace)
+			return 0;
+		return memory->read<std::uint64_t>(
+			workspace + Offsets::Workspace::CurrentCamera);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+}
+
 static float get_world_distance_to_entity(const cache::entity_t& entity, cache::entity_t& local_player);
 
 static bool is_player_knocked(const cache::entity_t& player)
@@ -1505,10 +1524,12 @@ void aimbot::run()
 		{
 			aimbot::sticky_target = cache::entity_t{};
 			aimbot::last_target = cache::entity_t{};
-			if (s_cam_scriptable_set && game::camera != 0) {
+			if (s_cam_scriptable_set) {
+				const std::uint64_t active_camera = get_active_camera_for_aimbot();
 				try {
-					memory->write<int>(game::camera + Offsets::Camera::CameraType,
-						s_cam_orig_type != -1 ? s_cam_orig_type : 0);
+					if (active_camera)
+						memory->write<int>(active_camera + Offsets::Camera::CameraType,
+							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
 				}
 				catch (...) {}
 				s_cam_scriptable_set = false;
@@ -1549,10 +1570,12 @@ void aimbot::run()
 				}
 			}
 
-			if (settings::aimbot::mode == 1 && s_cam_scriptable_set && game::camera != 0) {
+			if (settings::aimbot::mode == 1 && s_cam_scriptable_set) {
+				const std::uint64_t active_camera = get_active_camera_for_aimbot();
 				try {
-					memory->write<int>(game::camera + Offsets::Camera::CameraType,
-						s_cam_orig_type != -1 ? s_cam_orig_type : 0);
+					if (active_camera)
+						memory->write<int>(active_camera + Offsets::Camera::CameraType,
+							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
 				}
 				catch (...) {}
 				s_cam_scriptable_set = false;
@@ -1565,13 +1588,16 @@ void aimbot::run()
 
 		// Camera mode: set CameraType=Scriptable once on activation so Roblox's
 		// CameraModule doesn't fight our writes — and stays frozen on deactivation.
-		if (settings::aimbot::mode == 1 && !s_cam_scriptable_set && game::camera != 0) {
-			try {
-				s_cam_orig_type = memory->read<int>(game::camera + Offsets::Camera::CameraType);
-				memory->write<int>(game::camera + Offsets::Camera::CameraType, 6); // Scriptable
-				s_cam_scriptable_set = true;
+		if (settings::aimbot::mode == 1 && !s_cam_scriptable_set) {
+			const std::uint64_t active_camera = get_active_camera_for_aimbot();
+			if (active_camera) {
+				try {
+					s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
+					memory->write<int>(active_camera + Offsets::Camera::CameraType, 6); // Scriptable
+					s_cam_scriptable_set = true;
+				}
+				catch (...) {}
 			}
-			catch (...) {}
 		}
 
 		math::matrix4 view = game::visengine.get_viewmatrix();
