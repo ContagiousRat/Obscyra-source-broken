@@ -70,9 +70,7 @@ namespace OffsetLoader {
 
         nlohmann::json j;
         try {
-            j = nlohmann::json::parse(content);
-            // Additional fields from the supplied offsets dump that were not in the original loader map.
-            SEC(Attribute)
+            j = nlohmann::json::parse(content);            SEC(Attribute)
                 O(Attribute, ToNext) O(Attribute, ToNextAlt) O(Attribute, ToValue) O(Attribute, ToValueAlt)
             END
             SEC(Camera)
@@ -397,6 +395,8 @@ namespace OffsetLoader {
                 O(World, AirProperties) O(World, FallenPartsDestroyHeight) O(World, Gravity)
                 O(World, Primitives) O(World, worldStepsPerSec)
                 END
+            // Additional fields from the supplied offsets dump that were not in the original loader map.
+
         }
         catch (const std::exception& e) {
             printf("OffsetLoader: bad value type in %s: %s\n", resolved.c_str(), e.what());
