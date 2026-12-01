@@ -29,8 +29,6 @@ namespace voidspam
 {
     namespace
     {
-        constexpr auto kIntermissionTeleportInterval = std::chrono::milliseconds(20);
-        constexpr int kTeleportWriteIterations = 10000;
         constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
         constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
@@ -91,16 +89,13 @@ namespace voidspam
         }
 
         void write_teleport(uintptr_t primitive, const math::vector3& position,
-            const math::matrix3& rotation, int iterations = 1)
+            const math::matrix3& rotation)
         {
             const math::vector3 zero{};
-            for (int i = 0; i < iterations; ++i)
-            {
-                memory->write<math::vector3>(primitive + Offsets::Primitive::Position, position);
-                memory->write<math::matrix3>(primitive + Offsets::Primitive::Rotation, rotation);
-                memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyLinearVelocity, zero);
-                memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyAngularVelocity, zero);
-            }
+            memory->write<math::vector3>(primitive + Offsets::Primitive::Position, position);
+            memory->write<math::matrix3>(primitive + Offsets::Primitive::Rotation, rotation);
+            memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyLinearVelocity, zero);
+            memory->write<math::vector3>(primitive + Offsets::Primitive::AssemblyAngularVelocity, zero);
         }
 
         struct saved_collision_flag_t
@@ -326,7 +321,6 @@ namespace voidspam
         float original_gravity = 196.2f;
         std::vector<saved_collision_flag_t> original_collision_flags;
         auto next_ground_search = std::chrono::steady_clock::now();
-        auto next_intermission_teleport = std::chrono::steady_clock::now();
         auto next_noclip_update = std::chrono::steady_clock::now();
 
         auto phase_start = std::chrono::steady_clock::now();
@@ -390,11 +384,16 @@ namespace voidspam
                             if (!ground_destination_set &&
                                 find_ground_surface(current_position, ground_position))
                             {
-                                write_teleport(current_primitive, ground_position,
-                                    active_rotation, 3);
                                 ground_destination_set = true;
                                 ground_teleport_time = now;
                             }
+                        }
+
+                        if (ground_destination_set)
+                        {
+                            // Hold the ground destination once per worker tick while
+                            // waiting for the game to report a grounded state.
+                            write_teleport(current_primitive, ground_position, active_rotation);
                         }
 
                         const bool settled_at_ground =
@@ -429,11 +428,10 @@ namespace voidspam
                                 ground_destination_set = false;
                                 attack_phase = false;
                                 write_teleport(saved_primitive, intermission_position,
-                                    active_rotation, 3);
+                                    active_rotation);
 
                                 phase_start = now;
                                 next_click = phase_start + kPlayerTeleportOnlyDuration;
-                                next_intermission_teleport = now + kIntermissionTeleportInterval;
                                 next_noclip_update = now + std::chrono::milliseconds(10);
                             }
                         }
@@ -456,7 +454,7 @@ namespace voidspam
                 {
                     uintptr_t current_primitive = 0;
                     if (saved_position_valid && get_local_primitive(current_primitive))
-                        write_teleport(current_primitive, original_position, original_rotation, 3);
+                        write_teleport(current_primitive, original_position, original_rotation);
                 }
                 catch (...) {}
                 waiting_for_ground = false;
@@ -473,80 +471,50 @@ namespace voidspam
                 attack_phase = false;
             }
 
-            // Keep retrying the return teleport instead of treating a successful
-            // memory write as proof that the character actually moved. Five writes
-            // are attempted over roughly 100ms, then verification decides whether
-            // another short retry batch is needed.
+            // Keep applying the return destination once per worker tick until the
+            // character's position readback confirms that it has arrived.
             if (!should_run && active && restoring_position)
             {
-                const auto restore_now = std::chrono::steady_clock::now();
-                if (restore_now >= next_restore_attempt)
+                // Return slightly above the logged ground position so the
+                // character is not forced directly into the floor.
+                math::vector3 return_position = original_position;
+                return_position.y += 2.f;
+
+                uintptr_t current_primitive = 0;
+                bool position_verified = false;
+                try
                 {
-                    // Return slightly above the logged ground position so the
-                    // character is not forced directly into the floor.
-                    math::vector3 return_position = original_position;
-                    return_position.y += 2.f;
-
-                    uintptr_t current_primitive = 0;
-                    try
+                    if (get_local_primitive(current_primitive))
                     {
-                        if (get_local_primitive(current_primitive))
-                        {
-                            write_teleport(current_primitive, return_position,
-                                original_rotation, 1);
-                        }
-                        else if (saved_primitive)
-                        {
-                            write_teleport(saved_primitive, return_position,
-                                original_rotation, 1);
-                        }
+                        write_teleport(current_primitive, return_position, original_rotation);
+                        const math::vector3 actual = memory->read<math::vector3>(
+                            current_primitive + Offsets::Primitive::Position);
+                        const math::vector3 delta = actual - return_position;
+                        position_verified =
+                            std::fabs(delta.x) <= 2.f &&
+                            std::fabs(delta.y) <= 2.f &&
+                            std::fabs(delta.z) <= 2.f;
                     }
-                    catch (...) {}
-
-                    ++restore_attempts;
-                    if (restore_attempts >= 5)
+                    else if (saved_primitive)
                     {
-                        bool position_verified = false;
-                        try
-                        {
-                            if (get_local_primitive(current_primitive))
-                            {
-                                const math::vector3 actual = memory->read<math::vector3>(
-                                    current_primitive + Offsets::Primitive::Position);
-                                const math::vector3 delta = actual - return_position;
-                                position_verified =
-                                    std::fabs(delta.x) <= 2.f &&
-                                    std::fabs(delta.y) <= 2.f &&
-                                    std::fabs(delta.z) <= 2.f;
-                            }
-                        }
-                        catch (...) {}
+                        write_teleport(saved_primitive, return_position, original_rotation);
+                    }
+                }
+                catch (...) {}
 
-                        if (position_verified)
-                        {
-                            if (zero_gravity_active)
-                            {
-                                rbx::humanoid_t::write_gravity(original_gravity);
-                                zero_gravity_active = false;
-                            }
-                            restore_builtin_noclip(original_collision_flags);
-                            active = false;
-                            restoring_position = false;
-                            saved_position_valid = false;
-                            saved_primitive = 0;
-                            attack_phase = false;
-                        }
-                        else
-                        {
-                            // Position did not stick; retry another five writes.
-                            restore_attempts = 0;
-                            next_restore_attempt = restore_now + std::chrono::milliseconds(20);
-                        }
-                    }
-                    else
+                if (position_verified)
+                {
+                    if (zero_gravity_active)
                     {
-                        next_restore_attempt = restore_now + std::chrono::milliseconds(20);
+                        rbx::humanoid_t::write_gravity(original_gravity);
+                        zero_gravity_active = false;
                     }
+                    restore_builtin_noclip(original_collision_flags);
+                    active = false;
+                    restoring_position = false;
+                    saved_position_valid = false;
+                    saved_primitive = 0;
+                    attack_phase = false;
                 }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -595,11 +563,8 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    if (now >= next_intermission_teleport)
-                    {
-                        write_teleport(saved_primitive, intermission_position, active_rotation);
-                        next_intermission_teleport = now + kIntermissionTeleportInterval;
-                    }
+                    // Reapply the intermission destination once per worker tick.
+                    write_teleport(saved_primitive, intermission_position, active_rotation);
                 }
                 else
                 {
