@@ -503,20 +503,24 @@ static void mouse_aim(const math::vector2& target)
 
 	else
 	{
-		// No temporal smoothing: use a proportional correction so one mouse
-		// report cannot overshoot when screen pixels and mouse counts differ.
-		// The next call measures the new target offset and corrects again.
-		constexpr float kDirectAimGain = 0.75f;
+		// Relative mouse counts are not guaranteed to map 1:1 to screen pixels.
+		// Use a conservative proportional correction and re-measure the target
+		// on the next update. This is direct control, not temporal smoothing.
+		constexpr float kDirectAimGain = 0.30f;
 		delta_x *= kDirectAimGain;
 		delta_y *= kDirectAimGain;
+
+		// Bound each report so a sudden target/viewport change cannot produce
+		// one enormous mouse movement.
+		constexpr float kMaxDirectStep = 18.0f;
+		delta_x = (std::max)(-kMaxDirectStep, (std::min)(kMaxDirectStep, delta_x));
+		delta_y = (std::max)(-kMaxDirectStep, (std::min)(kMaxDirectStep, delta_y));
 	}
 
 	// Rate-limit to 8 ms, but never accumulate the full target delta while waiting.
 	// mouse_aim() is called repeatedly with a fresh cursor position; adding each
 	// repeated delta compounds the same movement and causes overshoot/oscillation.
 	static thread_local std::chrono::steady_clock::time_point s_last_send{};
-	static thread_local float s_rem_x = 0.f;
-	static thread_local float s_rem_y = 0.f;
 
 	const auto now = std::chrono::steady_clock::now();
 	if (s_last_send != std::chrono::steady_clock::time_point{} &&
@@ -527,22 +531,10 @@ static void mouse_aim(const math::vector2& target)
 
 	s_last_send = now;
 
-	// Carry fractional rounding error only while continuing in the same
-	// direction. Discard it immediately when the correction reverses, so a
-	// leftover fraction cannot keep nudging the cursor past the target.
-	if (delta_x == 0.f || (s_rem_x != 0.f && std::signbit(delta_x) != std::signbit(s_rem_x)))
-		s_rem_x = 0.f;
-	if (delta_y == 0.f || (s_rem_y != 0.f && std::signbit(delta_y) != std::signbit(s_rem_y)))
-		s_rem_y = 0.f;
-
-	delta_x += s_rem_x;
-	delta_y += s_rem_y;
-
+	// Do not carry fractional movement between updates. A stale fraction can
+	// keep pushing after the target crosses the cursor and create tiny wobble.
 	const int move_x = static_cast<int>(std::round(delta_x));
 	const int move_y = static_cast<int>(std::round(delta_y));
-
-	s_rem_x = delta_x - static_cast<float>(move_x);
-	s_rem_y = delta_y - static_cast<float>(move_y);
 
 	if (move_x == 0 && move_y == 0)
 		return;
