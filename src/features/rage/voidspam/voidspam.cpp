@@ -310,12 +310,28 @@ namespace voidspam
             catch (...) { return 0; }
         }
 
-        math::matrix3 make_downward_rotation()
+        math::matrix3 make_look_at_rotation(const math::vector3& from, const math::vector3& to)
         {
+            math::vector3 forward = to - from;
+            float length = forward.length();
+            if (length < 0.0001f) return math::matrix3::identity();
+            forward = forward * (1.f / length);
+            math::vector3 world_up(0.f, 1.f, 0.f);
+            math::vector3 right = world_up.cross(forward);
+            length = right.length();
+            if (length < 0.0001f)
+            {
+                world_up = math::vector3(0.f, 0.f, 1.f);
+                right = world_up.cross(forward);
+                length = right.length();
+                if (length < 0.0001f) return math::matrix3::identity();
+            }
+            right = right * (1.f / length);
+            const math::vector3 up = forward.cross(right);
             math::matrix3 result{};
-            result.m[0][0] = 0.f;  result.m[0][1] = -1.f; result.m[0][2] = 0.f;
-            result.m[1][0] = 0.f;  result.m[1][1] = 0.f;  result.m[1][2] = 1.f;
-            result.m[2][0] = -1.f; result.m[2][1] = 0.f;  result.m[2][2] = 0.f;
+            result.m[0][0] = -right.x; result.m[0][1] = up.x; result.m[0][2] = -forward.x;
+            result.m[1][0] = -right.y; result.m[1][1] = up.y; result.m[1][2] = -forward.y;
+            result.m[2][0] = -right.z; result.m[2][1] = up.z; result.m[2][2] = -forward.z;
             return result;
         }
 
@@ -353,8 +369,13 @@ namespace voidspam
                             camera + Offsets::Camera::Rotation);
                         original_view_valid = true;
                     }
+                    const math::vector3 camera_position = memory->read<math::vector3>(
+                        camera + Offsets::Camera::Position);
+                    const math::vector3 downward_direction(0.f, -1.f, 0.f);
+                    const math::matrix3 downward_rotation = make_look_at_rotation(
+                        camera_position, camera_position + downward_direction);
                     memory->write<math::matrix3>(camera + Offsets::Camera::Rotation,
-                        make_downward_rotation());
+                        downward_rotation);
                 }
             }
             catch (...) {}
@@ -390,6 +411,7 @@ namespace voidspam
         bool zero_gravity_active = false;
         bool restoring_position = false;
         bool return_position_reached = false;
+        bool return_noclip_restored = true;
         std::chrono::steady_clock::time_point return_force_start{};
         std::chrono::steady_clock::time_point return_started{};
         uintptr_t saved_primitive = 0;
@@ -555,6 +577,7 @@ namespace voidspam
             {
                 restoring_position = true;
                 return_position_reached = false;
+                return_noclip_restored = false;
                 return_stable_ticks = 0;
                 return_force_start = std::chrono::steady_clock::now();
                 return_started = return_force_start;
@@ -571,7 +594,6 @@ namespace voidspam
                     rbx::humanoid_t::write_gravity(original_gravity);
                     zero_gravity_active = false;
                 }
-                restore_builtin_noclip(original_collision_flags);
             }
 
             // Return in continuous 500ms teleport bursts. Only after a full burst
@@ -595,6 +617,12 @@ namespace voidspam
                         // Keep applying the return position on every worker tick
                         // for the entire 0.5 second window.
                         write_teleport(saved_primitive, return_position, original_rotation);
+                        // Restore collision immediately after the first return-position teleport.
+                        if (!return_noclip_restored)
+                        {
+                            restore_builtin_noclip(original_collision_flags);
+                            return_noclip_restored = true;
+                        }
                         return_stable_ticks = 0;
                     }
                     else if (current_primitive)
@@ -633,6 +661,7 @@ namespace voidspam
                             active = false;
                             restoring_position = false;
                             return_position_reached = false;
+                            return_noclip_restored = true;
                             return_stable_ticks = 0;
                             saved_position_valid = false;
                             saved_primitive = 0;
