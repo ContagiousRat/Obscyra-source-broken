@@ -308,8 +308,7 @@ namespace voidspam
         bool saved_position_valid = false;
         bool zero_gravity_active = false;
         bool restoring_position = false;
-        int restore_attempts = 0;
-        auto next_restore_attempt = std::chrono::steady_clock::now();
+        bool return_position_reached = false;
         uintptr_t saved_primitive = 0;
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
@@ -466,6 +465,7 @@ namespace voidspam
             if (!should_run && active && !restoring_position)
             {
                 restoring_position = true;
+                return_position_reached = false;
                 attack_phase = false;
 
                 // Restore normal physics and collisions BEFORE returning. Leaving
@@ -479,52 +479,63 @@ namespace voidspam
                 restore_builtin_noclip(original_collision_flags);
             }
 
-            // Keep applying the return destination once per worker tick until the
-            // root position confirms that the return teleport has landed.
+            // Two-factor return verification:
+            // 1) Confirm the root has reached the return area.
+            // 2) Stop forcing its position, let normal physics settle it, then
+            //    require both a nearby position and a non-Air FloorMaterial.
             if (!should_run && active && restoring_position)
             {
-                // Return slightly above the logged ground position so the
-                // character can settle onto the surface with normal collisions.
                 math::vector3 return_position = original_position;
-                return_position.y +=  2.f;
+                return_position.y += 2.f;
 
                 uintptr_t current_primitive = 0;
-                bool position_verified = false;
+                bool position_near_return = false;
+                math::vector3 actual_position{};
                 try
                 {
                     if (get_local_primitive(current_primitive))
                     {
-                        write_teleport(current_primitive, return_position, original_rotation);
-                        const math::vector3 actual = memory->read<math::vector3>(
+                        if (!return_position_reached)
+                            write_teleport(current_primitive, return_position, original_rotation);
+
+                        actual_position = memory->read<math::vector3>(
                             current_primitive + Offsets::Primitive::Position);
-                        const math::vector3 delta = actual - return_position;
-                        position_verified =
+                        const math::vector3 delta = actual_position - return_position;
+                        position_near_return =
                             std::fabs(delta.x) <= 2.f &&
                             std::fabs(delta.y) <= 2.f &&
                             std::fabs(delta.z) <= 2.f;
+
+                        if (!return_position_reached && position_near_return)
+                            return_position_reached = true;
+
+                        // Factor one: the character remains within the logged
+                        // ground area's footprint and close to its logged height.
+                        const math::vector3 ground_delta = actual_position - original_position;
+                        const bool position_verified =
+                            std::fabs(ground_delta.x) <= 2.f &&
+                            std::fabs(ground_delta.z) <= 2.f &&
+                            std::fabs(ground_delta.y) <= 3.5f;
+
+                        // Factor two: Roblox confirms actual contact with a surface.
+                        const bool grounded_verified = is_local_character_grounded();
+
+                        if (return_position_reached && position_verified && grounded_verified)
+                        {
+                            active = false;
+                            restoring_position = false;
+                            return_position_reached = false;
+                            saved_position_valid = false;
+                            saved_primitive = 0;
+                            attack_phase = false;
+                        }
                     }
-                    else if (saved_primitive)
+                    else if (saved_primitive && !return_position_reached)
                     {
                         write_teleport(saved_primitive, return_position, original_rotation);
-                        const math::vector3 actual = memory->read<math::vector3>(
-                            saved_primitive + Offsets::Primitive::Position);
-                        const math::vector3 delta = actual - return_position;
-                        position_verified =
-                            std::fabs(delta.x) <= 2.f &&
-                            std::fabs(delta.y) <= 2.f &&
-                            std::fabs(delta.z) <= 2.f;
                     }
                 }
                 catch (...) {}
-
-                if (position_verified)
-                {
-                    active = false;
-                    restoring_position = false;
-                    saved_position_valid = false;
-                    saved_primitive = 0;
-                    attack_phase = false;
-                }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 continue;
