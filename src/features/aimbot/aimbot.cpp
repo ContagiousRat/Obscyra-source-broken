@@ -27,7 +27,7 @@ static std::atomic<bool> g_cam_reset{ false };
 // camera angle when the keybind is released — while Scriptable, Roblox won't touch it.
 static bool s_cam_scriptable_set = false;
 static int  s_cam_orig_type = -1;
-static std::uint64_t s_cam_orig_subject = 0;
+static std::uint64_t s_cam_owned_instance = 0;
 
 static std::uint64_t get_active_camera_for_aimbot()
 {
@@ -1498,16 +1498,14 @@ void aimbot::run()
 			aimbot::sticky_target = cache::entity_t{};
 			aimbot::last_target = cache::entity_t{};
 			if (s_cam_scriptable_set) {
-				const std::uint64_t active_camera = get_active_camera_for_aimbot();
 				try {
-					if (active_camera) {
-						memory->write<int>(active_camera + Offsets::Camera::CameraType,
-							s_cam_orig_type != -1 ? s_cam_orig_type : 0);
-					}
+					if (s_cam_owned_instance && s_cam_orig_type != -1)
+						memory->write<int>(s_cam_owned_instance + Offsets::Camera::CameraType, s_cam_orig_type);
 				}
 				catch (...) {}
 				s_cam_scriptable_set = false;
 				s_cam_orig_type = -1;
+				s_cam_owned_instance = 0;
 			}
 			Sleep(1);
 			continue;
@@ -1516,20 +1514,35 @@ void aimbot::run()
 		aimbot_kb.key = settings::aimbot::keybind;
 		aimbot_kb.mode = static_cast<keybind::activation_mode>(settings::aimbot::activation_mode);
 
-		// Keep exclusive camera ownership for the entire enabled Camera-mode
-		// session, including frames when the activation key is released.
+		// Watch the actual Workspace.CurrentCamera instance. Roblox can replace
+		// it during respawn/camera transitions; save that instance's own type and
+		// re-acquire Scriptable ownership instead of applying stale state.
 		if (settings::aimbot::mode == 1) {
 			const std::uint64_t active_camera = get_active_camera_for_aimbot();
 			if (active_camera) {
 				try {
-					if (!s_cam_scriptable_set) {
+					if (!s_cam_scriptable_set || active_camera != s_cam_owned_instance) {
+						s_cam_owned_instance = active_camera;
 						s_cam_orig_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
 						s_cam_scriptable_set = true;
+						g_cam_reset = true;
 					}
-				memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
+					const int observed_type = memory->read<int>(active_camera + Offsets::Camera::CameraType);
+					if (observed_type != 6)
+						memory->write<int>(active_camera + Offsets::Camera::CameraType, 6);
 				}
 				catch (...) {}
 			}
+		}
+		else if (s_cam_scriptable_set) {
+			try {
+				if (s_cam_owned_instance && s_cam_orig_type != -1)
+					memory->write<int>(s_cam_owned_instance + Offsets::Camera::CameraType, s_cam_orig_type);
+			}
+			catch (...) {}
+			s_cam_scriptable_set = false;
+			s_cam_orig_type = -1;
+			s_cam_owned_instance = 0;
 		}
 
 		if (!keybind::is_active(aimbot_kb))
