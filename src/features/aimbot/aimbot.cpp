@@ -18,6 +18,7 @@
 #include <mutex>
 #include <atomic>
 #include <cctype>
+#include <cstdio>
 #include <wallcheck/wallcheck.h>
 
 // Camera aimbot smooth-state reset: set to true when keybind releases or target dies
@@ -650,6 +651,73 @@ static math::matrix3 lerp_rotation(const math::matrix3& from, const math::matrix
 	return result;
 }
 
+// Write only the camera's 3x3 rotation matrix, then read it back to verify
+// that the remote write reached the expected camera instance. Never touch position.
+static bool write_camera_rotation_verified(std::uint64_t camera, const math::matrix3& rotation)
+{
+	if (!camera)
+		return false;
+
+	float rotation_data[9] = {
+		rotation.m[0][0], rotation.m[0][1], rotation.m[0][2],
+		rotation.m[1][0], rotation.m[1][1], rotation.m[1][2],
+		rotation.m[2][0], rotation.m[2][1], rotation.m[2][2]
+	};
+
+	const std::uint64_t rotation_address = camera + Offsets::Camera::Rotation;
+	memory->write_buffer(rotation_address, rotation_data, sizeof(rotation_data));
+
+	// Read-back catches failed writes and stale/replaced camera pointers.
+	const math::matrix3 observed = memory->read<math::matrix3>(rotation_address);
+	float max_error = 0.0f;
+	for (int row = 0; row < 3; ++row)
+	{
+		for (int col = 0; col < 3; ++col)
+		{
+			const float expected = rotation_data[row * 3 + col];
+			const float actual = observed.m[row][col];
+			if (!std::isfinite(actual))
+				return false;
+			max_error = (std::max)(max_error, std::fabs(expected - actual));
+		}
+	}
+
+	if (max_error <= 0.0025f)
+		return true;
+
+	// One bounded correction for a transient lost write. Do not loop or repeatedly
+	// fight the game's camera thread; a second read tells us whether it stuck.
+	memory->write_buffer(rotation_address, rotation_data, sizeof(rotation_data));
+	const math::matrix3 corrected = memory->read<math::matrix3>(rotation_address);
+	max_error = 0.0f;
+	for (int row = 0; row < 3; ++row)
+	{
+		for (int col = 0; col < 3; ++col)
+		{
+			const float expected = rotation_data[row * 3 + col];
+			const float actual = corrected.m[row][col];
+			if (!std::isfinite(actual))
+				return false;
+			max_error = (std::max)(max_error, std::fabs(expected - actual));
+		}
+	}
+
+	static auto last_warning = std::chrono::steady_clock::time_point{};
+	const auto now = std::chrono::steady_clock::now();
+	if (max_error > 0.0025f &&
+		(now - last_warning) >= std::chrono::seconds(1))
+	{
+		last_warning = now;
+		char message[192]{};
+		std::snprintf(message, sizeof(message),
+			"[Obscyra Camera] Rotation read-back mismatch (camera=0x%llX, maxError=%.5f). Camera memory may be overwritten or stale.\\n",
+			static_cast<unsigned long long>(camera), max_error);
+		OutputDebugStringA(message);
+	}
+
+	return max_error <= 0.0025f;
+}
+
 static void camera_aimbot()
 {
 	if (aimbot::player.instance.address == 0 || game::datamodel.address == 0)
@@ -882,25 +950,13 @@ static void camera_aimbot()
 		if (std::isnan(lerped_forward.x) || std::isnan(lerped_forward.y) || std::isnan(lerped_forward.z))
 			return;
 
-		// Write the camera rotation directly for every experience. The previous
-		// Rivals-only viewport spoof changed the projection offset, not the actual
-		// camera orientation, so Camera mode appeared not to turn the camera.
+		// Rotation-only write with read-back verification. If Roblox or a stale
+		// camera pointer defeats the write, the helper performs one bounded retry.
 		math::matrix3 smoothed_rotation = look_at(camera_pos, camera_pos + lerped_forward * distance);
-		// Match Freecam's explicit nine-float row-major camera rotation write.
-		float rotation_data[9] = {
-			smoothed_rotation.m[0][0], smoothed_rotation.m[0][1], smoothed_rotation.m[0][2],
-			smoothed_rotation.m[1][0], smoothed_rotation.m[1][1], smoothed_rotation.m[1][2],
-			smoothed_rotation.m[2][0], smoothed_rotation.m[2][1], smoothed_rotation.m[2][2]
-		};
-		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
+		write_camera_rotation_verified(camera, smoothed_rotation);
 	}
 	else {
-		float rotation_data[9] = {
-			target_rot.m[0][0], target_rot.m[0][1], target_rot.m[0][2],
-			target_rot.m[1][0], target_rot.m[1][1], target_rot.m[1][2],
-			target_rot.m[2][0], target_rot.m[2][1], target_rot.m[2][2]
-		};
-		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
+		write_camera_rotation_verified(camera, target_rot);
 	}
 }
 
