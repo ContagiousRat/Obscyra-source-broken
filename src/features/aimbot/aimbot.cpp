@@ -501,6 +501,16 @@ static void mouse_aim(const math::vector2& target)
 		delta_y *= sfy;
 	}
 
+	else
+	{
+		// No temporal smoothing: use a proportional correction so one mouse
+		// report cannot overshoot when screen pixels and mouse counts differ.
+		// The next call measures the new target offset and corrects again.
+		constexpr float kDirectAimGain = 0.75f;
+		delta_x *= kDirectAimGain;
+		delta_y *= kDirectAimGain;
+	}
+
 	// Rate-limit to 8 ms, but never accumulate the full target delta while waiting.
 	// mouse_aim() is called repeatedly with a fresh cursor position; adding each
 	// repeated delta compounds the same movement and causes overshoot/oscillation.
@@ -517,7 +527,14 @@ static void mouse_aim(const math::vector2& target)
 
 	s_last_send = now;
 
-	// Carry only fractional-pixel rounding error, never an old target delta.
+	// Carry fractional rounding error only while continuing in the same
+	// direction. Discard it immediately when the correction reverses, so a
+	// leftover fraction cannot keep nudging the cursor past the target.
+	if (delta_x == 0.f || (s_rem_x != 0.f && std::signbit(delta_x) != std::signbit(s_rem_x)))
+		s_rem_x = 0.f;
+	if (delta_y == 0.f || (s_rem_y != 0.f && std::signbit(delta_y) != std::signbit(s_rem_y)))
+		s_rem_y = 0.f;
+
 	delta_x += s_rem_x;
 	delta_y += s_rem_y;
 
