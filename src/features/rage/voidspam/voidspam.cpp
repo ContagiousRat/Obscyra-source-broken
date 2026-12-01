@@ -197,52 +197,6 @@ namespace voidspam
             return found;
         }
 
-        bool get_local_upper_torso_primitive(uintptr_t& primitive)
-        {
-            cache::entity_t local{};
-            {
-                std::lock_guard<std::mutex> lock(cache::mtx);
-                local = cache::cached_local_player;
-            }
-
-            const auto torso = local.parts.find("UpperTorso");
-            if (torso == local.parts.end() || !torso->second.address)
-                return false;
-
-            primitive = memory->read<uintptr_t>(
-                torso->second.address + Offsets::BasePart::Primitive);
-            return primitive != 0;
-        }
-
-        void apply_r15_torso_pose(uintptr_t root_primitive, uintptr_t torso_primitive,
-            const math::vector3& saved_position, const math::matrix3& saved_rotation)
-        {
-            if (!root_primitive || !torso_primitive)
-                return;
-
-            // Approximate a folded R15 torso by turning UpperTorso upside down
-            // and lowering it into the leg area. This uses the part primitive
-            // because this build's offsets do not expose Motor6D.Transform.
-            const math::vector3 root_position = memory->read<math::vector3>(
-                root_primitive + Offsets::Primitive::Position);
-            math::matrix3 flipped = saved_rotation;
-            for (int row = 0; row < 3; ++row)
-            {
-                flipped.m[row][1] = -flipped.m[row][1];
-                flipped.m[row][2] = -flipped.m[row][2];
-            }
-
-            const math::vector3 folded_position(
-                root_position.x,
-                root_position.y - 1.25f,
-                root_position.z);
-
-            memory->write<math::vector3>(
-                torso_primitive + Offsets::Primitive::Position, folded_position);
-            memory->write<math::matrix3>(
-                torso_primitive + Offsets::Primitive::Rotation, flipped);
-        }
-
         bool get_local_humanoid(uintptr_t& humanoid)
         {
             {
@@ -469,10 +423,6 @@ namespace voidspam
         math::vector3 original_position{};
         math::matrix3 original_rotation{};
         math::matrix3 active_rotation{};
-        uintptr_t torso_primitive = 0;
-        bool torso_pose_saved = false;
-        math::vector3 torso_original_position{};
-        math::matrix3 torso_original_rotation{};
         math::vector3 ground_position{};
         math::vector3 intermission_position{};
         bool ground_destination_set = false;
@@ -575,7 +525,16 @@ namespace voidspam
                                     saved_primitive + Offsets::Primitive::Position);
                                 original_rotation = memory->read<math::matrix3>(
                                     saved_primitive + Offsets::Primitive::Rotation);
-                                active_rotation = original_rotation;
+                                // Rotate the whole character 90 degrees around its local
+                                // forward axis so the avatar lies horizontally.
+                                const math::matrix3 sideways = math::matrix3_from_axis_angle(
+                                    math::vector3(0.f, 0.f, 1.f), 1.57079632679f);
+                                active_rotation = math::matrix3{};
+                                for (int row = 0; row < 3; ++row)
+                                    for (int col = 0; col < 3; ++col)
+                                        for (int k = 0; k < 3; ++k)
+                                            active_rotation.m[row][col] +=
+                                                original_rotation.m[row][k] * sideways.m[k][col];
                                 intermission_position = original_position;
                                 intermission_position.y -= 5.5f;
 
@@ -587,17 +546,6 @@ namespace voidspam
                                 rbx::humanoid_t::write_gravity(0.f);
                                 original_collision_flags.clear();
                                 set_builtin_noclip(true, original_collision_flags);
-
-                                torso_primitive = 0;
-                                torso_pose_saved = false;
-                                if (get_local_upper_torso_primitive(torso_primitive))
-                                {
-                                    torso_original_position = memory->read<math::vector3>(
-                                        torso_primitive + Offsets::Primitive::Position);
-                                    torso_original_rotation = memory->read<math::matrix3>(
-                                        torso_primitive + Offsets::Primitive::Rotation);
-                                    torso_pose_saved = true;
-                                }
 
                                 active = true;
                                 waiting_for_ground = false;
@@ -683,9 +631,6 @@ namespace voidspam
                         // Keep applying the return position on every worker tick
                         // for the entire 0.5 second window.
                         write_teleport(saved_primitive, return_position, original_rotation);
-                        if (torso_pose_saved && torso_primitive)
-                            apply_r15_torso_pose(saved_primitive, torso_primitive,
-                                torso_original_position, torso_original_rotation);
                         // Restore collision immediately after the first return-position teleport.
                         if (!return_noclip_restored)
                         {
@@ -735,17 +680,6 @@ namespace voidspam
                             saved_position_valid = false;
                             saved_primitive = 0;
                             attack_phase = false;
-                            if (torso_pose_saved && torso_primitive)
-                            {
-                                memory->write<math::vector3>(
-                                    torso_primitive + Offsets::Primitive::Position,
-                                    torso_original_position);
-                                memory->write<math::matrix3>(
-                                    torso_primitive + Offsets::Primitive::Rotation,
-                                    torso_original_rotation);
-                            }
-                            torso_pose_saved = false;
-                            torso_primitive = 0;
                         }
                         else
                         {
@@ -864,11 +798,6 @@ namespace voidspam
                     }
                 }
 
-                // Keep the R15 UpperTorso folded for every active phase,
-                // including intermission and attack.
-                if (torso_pose_saved && torso_primitive && saved_primitive)
-                    apply_r15_torso_pose(saved_primitive, torso_primitive,
-                        torso_original_position, torso_original_rotation);
             }
             catch (...) {}
 
