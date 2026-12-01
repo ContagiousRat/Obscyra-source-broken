@@ -466,19 +466,27 @@ namespace voidspam
             if (!should_run && active && !restoring_position)
             {
                 restoring_position = true;
-                restore_attempts = 0;
-                next_restore_attempt = std::chrono::steady_clock::now();
                 attack_phase = false;
+
+                // Restore normal physics and collisions BEFORE returning. Leaving
+                // noclip enabled during the return can let the character fall
+                // through the floor as soon as the teleport loop ends.
+                if (zero_gravity_active)
+                {
+                    rbx::humanoid_t::write_gravity(original_gravity);
+                    zero_gravity_active = false;
+                }
+                restore_builtin_noclip(original_collision_flags);
             }
 
             // Keep applying the return destination once per worker tick until the
-            // character's position readback confirms that it has arrived.
+            // root position confirms that the return teleport has landed.
             if (!should_run && active && restoring_position)
             {
                 // Return slightly above the logged ground position so the
-                // character is not forced directly into the floor.
+                // character can settle onto the surface with normal collisions.
                 math::vector3 return_position = original_position;
-                return_position.y += 2.f;
+                return_position.y +=  2.f;
 
                 uintptr_t current_primitive = 0;
                 bool position_verified = false;
@@ -498,18 +506,19 @@ namespace voidspam
                     else if (saved_primitive)
                     {
                         write_teleport(saved_primitive, return_position, original_rotation);
+                        const math::vector3 actual = memory->read<math::vector3>(
+                            saved_primitive + Offsets::Primitive::Position);
+                        const math::vector3 delta = actual - return_position;
+                        position_verified =
+                            std::fabs(delta.x) <= 2.f &&
+                            std::fabs(delta.y) <= 2.f &&
+                            std::fabs(delta.z) <= 2.f;
                     }
                 }
                 catch (...) {}
 
                 if (position_verified)
                 {
-                    if (zero_gravity_active)
-                    {
-                        rbx::humanoid_t::write_gravity(original_gravity);
-                        zero_gravity_active = false;
-                    }
-                    restore_builtin_noclip(original_collision_flags);
                     active = false;
                     restoring_position = false;
                     saved_position_valid = false;
