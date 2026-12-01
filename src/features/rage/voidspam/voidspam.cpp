@@ -29,7 +29,7 @@ namespace voidspam
 {
     namespace
     {
-        constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
+        constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(150);
         constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
 
