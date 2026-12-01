@@ -460,17 +460,6 @@ static bool get_target_point_for_entity
 
 static void mouse_aim(const math::vector2& target)
 {
-	// With smoothing disabled, use absolute cursor positioning rather than
-	// relative mouse counts. This removes count-to-pixel scaling error and
-	// prevents repeated relative corrections from accumulating.
-	if (!settings::aimbot::smoothing)
-	{
-		const int target_x = static_cast<int>(std::lround(target.x));
-		const int target_y = static_cast<int>(std::lround(target.y));
-		SetCursorPos(target_x, target_y);
-		return;
-	}
-
 	POINT cursor{};
 	if (!GetCursorPos(&cursor))
 		return;
