@@ -310,7 +310,7 @@ static bool get_target_point_for_entity
 	float fov,
 	float& out_distance,
 	math::vector2& out_screen,
-	bool fov_from_center = false   // true for silent aim: FOV measured from screen center, not cursor
+	bool fov_from_center = false   // true for camera/silent aim: FOV measured from screen center
 )
 {
 	math::vector2 cursor_pos;
@@ -1240,8 +1240,8 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 
 		float distance{};
 		math::vector2 target_screen{};
-		const bool sa_mode = (settings::aimbot::mode == 2);
-		if (!get_target_point_for_entity(entity, view, dims, settings::aimbot::fov, distance, target_screen, sa_mode))
+		const bool center_based_mode = (settings::aimbot::mode != 0);
+		if (!get_target_point_for_entity(entity, view, dims, settings::aimbot::fov, distance, target_screen, center_based_mode))
 		{
 			continue;
 		}
@@ -1432,7 +1432,7 @@ static cache::entity_t get_closest_player(const math::matrix4& view, const math:
 		{
 			if (entity.instance.address == aimbot::last_target.instance.address)
 			{
-				if (get_target_point_for_entity(entity, view, dims, settings::aimbot::fov, last_distance, last_screen, settings::aimbot::mode == 2))
+				if (get_target_point_for_entity(entity, view, dims, settings::aimbot::fov, last_distance, last_screen, settings::aimbot::mode != 0))
 				{
 					last_still_valid = true;
 					// Keep last target unless new one is significantly closer (30% threshold)
