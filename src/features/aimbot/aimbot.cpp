@@ -886,10 +886,23 @@ static void camera_aimbot()
 		// Rivals-only viewport spoof changed the projection offset, not the actual
 		// camera orientation, so Camera mode appeared not to turn the camera.
 		math::matrix3 smoothed_rotation = look_at(camera_pos, camera_pos + lerped_forward * distance);
-		memory->write_buffer(camera + Offsets::Camera::Rotation, &smoothed_rotation, sizeof(smoothed_rotation));
+		// Match Freecam's explicit nine-float row-major camera rotation write.
+		float rotation_data[9] = {
+			smoothed_rotation.m[0][0], smoothed_rotation.m[0][1], smoothed_rotation.m[0][2],
+			smoothed_rotation.m[1][0], smoothed_rotation.m[1][1], smoothed_rotation.m[1][2],
+			smoothed_rotation.m[2][0], smoothed_rotation.m[2][1], smoothed_rotation.m[2][2]
+		};
+		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
+		memory->write<math::vector3>(camera + Offsets::Camera::Position, camera_pos);
 	}
 	else {
-		memory->write_buffer(camera + Offsets::Camera::Rotation, &target_rot, sizeof(target_rot));
+		float rotation_data[9] = {
+			target_rot.m[0][0], target_rot.m[0][1], target_rot.m[0][2],
+			target_rot.m[1][0], target_rot.m[1][1], target_rot.m[1][2],
+			target_rot.m[2][0], target_rot.m[2][1], target_rot.m[2][2]
+		};
+		memory->write_buffer(camera + Offsets::Camera::Rotation, rotation_data, sizeof(rotation_data));
+		memory->write<math::vector3>(camera + Offsets::Camera::Position, camera_pos);
 	}
 }
 
