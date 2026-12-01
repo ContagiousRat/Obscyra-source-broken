@@ -358,8 +358,13 @@ namespace voidspam
                             camera_primitive + Offsets::Primitive::Rotation);
                         original_view_valid = true;
                     }
+                    const math::vector3 camera_position = memory->read<math::vector3>(
+                        camera + Offsets::Camera::Position);
+                    const math::vector3 downward_direction(0.f, -1.f, 0.f);
+                    const math::matrix3 downward_rotation = make_look_at_rotation(
+                        camera_position, camera_position + downward_direction);
                     memory->write<math::matrix3>(camera_primitive + Offsets::Primitive::Rotation,
-                        make_downward_rotation());
+                        downward_rotation);
                 }
                 else
                 {
