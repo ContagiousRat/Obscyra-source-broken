@@ -612,6 +612,12 @@ static void draw_fov_circle(float fov_radius, float circle_colour[4], float outl
 			target_center = ImVec2(static_cast<float>(cursor.x), static_cast<float>(cursor.y));
 		}
 	}
+	else if (settings::aimbot::enabled && settings::aimbot::mode == 1)
+	{
+		// Camera aim uses the screen center as its FOV origin.
+		const math::vector2 dims = game::visengine.get_dimensions();
+		target_center = ImVec2(dims.x * 0.5f, dims.y * 0.5f);
+	}
 	else
 	{
 		POINT cursor{};
