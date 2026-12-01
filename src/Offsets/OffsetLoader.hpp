@@ -47,7 +47,7 @@ namespace OffsetLoader {
     // ---- loader macros (undefined at the bottom of the function) ----
     // SEC(Namespace) opens a section, O(Namespace, Name) loads one offset, END closes it.
 #define SEC(NS) if (root.contains(#NS) && root[#NS].is_object()) { auto& ns = root[#NS];
-#define O(NS, X) if (ns.contains(#X)) { Offsets::NS::X = ns[#X].get<uintptr_t>(); ++loaded; }
+#define O(NS, X) if (ns.contains(#X) && (ns[#X].is_number_integer() || ns[#X].is_number_unsigned())) { const uintptr_t value = ns[#X].get<uintptr_t>(); if (value != 0) { Offsets::NS::X = value; ++loaded; } }
 #define END }
 
     // Returns: 0 = no JSON (using defaults), 1 = loaded from JSON, -1 = JSON exists but parse error
@@ -71,6 +71,97 @@ namespace OffsetLoader {
         nlohmann::json j;
         try {
             j = nlohmann::json::parse(content);
+            // Additional fields from the supplied offsets dump that were not in the original loader map.
+            SEC(Attribute)
+                O(Attribute, ToNext) O(Attribute, ToNextAlt) O(Attribute, ToValue) O(Attribute, ToValueAlt)
+            END
+            SEC(Camera)
+                O(Camera, CFrame) O(Camera, Focus)
+            END
+            SEC(Closure)
+                O(Closure, isC) O(Closure, proto)
+            END
+            SEC(DeviceD3D11Gfx)
+                O(DeviceD3D11Gfx, ContextObj) O(DeviceD3D11Gfx, ContextObjDrawSlot) O(DeviceD3D11Gfx, ContextObjToContext) O(DeviceD3D11Gfx, ContextObjVTableRva)
+                O(DeviceD3D11Gfx, ContextPtr) O(DeviceD3D11Gfx, DevicePtr) O(DeviceD3D11Gfx, SwapChainDevice) O(DeviceD3D11Gfx, SwapChainPtr)
+                O(DeviceD3D11Gfx, VTableRva)
+            END
+            SEC(FastCluster)
+                O(FastCluster, MaterialColor) O(FastCluster, MaterialFillMode) O(FastCluster, MaterialFlags) O(FastCluster, MaterialMatFlags)
+                O(FastCluster, MaterialParam) O(FastCluster, MaterialStride) O(FastCluster, TechniqueBegin) O(FastCluster, TechniqueEnd)
+                O(FastCluster, VTableRva) O(FastCluster, VTableRvaSub)
+            END
+            SEC(FastClusterBinding)
+                O(FastClusterBinding, VTableRva)
+            END
+            SEC(FastClusterEntity)
+                O(FastClusterEntity, AlphaByte) O(FastClusterEntity, BBoxMaxX) O(FastClusterEntity, BBoxMaxY) O(FastClusterEntity, BBoxMaxZ)
+                O(FastClusterEntity, BBoxMinX) O(FastClusterEntity, BBoxMinY) O(FastClusterEntity, BBoxMinZ) O(FastClusterEntity, ContextPtr)
+                O(FastClusterEntity, DecalMaterialPtr) O(FastClusterEntity, MaterialPtr) O(FastClusterEntity, MeshVTableRva) O(FastClusterEntity, PrimitiveIndexArrayPtr)
+                O(FastClusterEntity, RenderQueueId) O(FastClusterEntity, TechniqueArrayPtr) O(FastClusterEntity, VTableRva)
+            END
+            SEC(FileMeshData)
+                O(FileMeshData, FaceStride) O(FileMeshData, VertexStride)
+            END
+            SEC(GCObject)
+                O(GCObject, FIXEDBIT) O(GCObject, marked) O(GCObject, memcat) O(GCObject, tt)
+            END
+            SEC(GeometryD3D11)
+                O(GeometryD3D11, VTableRva)
+            END
+            SEC(InstancedBinding)
+                O(InstancedBinding, SpecialMeshVTableRva) O(InstancedBinding, VTableRva)
+            END
+            SEC(InstancedEntity)
+                O(InstancedEntity, VTableRva)
+            END
+            SEC(Legacy)
+                O(Legacy, FakeDataModelPointer) O(Legacy, VisualEnginePointer)
+            END
+            SEC(LuaVM)
+                O(LuaVM, SetGC) O(LuaVM, collectgarbage) O(LuaVM, lua_gc)
+            END
+            SEC(Luau)
+                O(Luau, BoolType) O(Luau, NilType) O(Luau, NodeKey) O(Luau, NodeKeyTag)
+                O(Luau, NodeSize) O(Luau, NumberType) O(Luau, StringType) O(Luau, TStringData)
+                O(Luau, TStringHash) O(Luau, TStringLen) O(Luau, TStringTag) O(Luau, TValueTag)
+                O(Luau, TableLsizenode) O(Luau, TableNode) O(Luau, TableTag) O(Luau, TableType)
+            END
+            SEC(MaterialLayer)
+                O(MaterialLayer, ColorData) O(MaterialLayer, FillModeByte) O(MaterialLayer, Flags2) O(MaterialLayer, MatFlags)
+                O(MaterialLayer, Param) O(MaterialLayer, Stride)
+            END
+            SEC(MeshResource)
+                O(MeshResource, VTableRva)
+            END
+            SEC(Proto)
+                O(Proto, source)
+            END
+            SEC(Raycast)
+                O(Raycast, RaycastBoundFnRva) O(Raycast, RaycastDescriptorRva)
+            END
+            SEC(Sky)
+                O(Sky, DrawAdv) O(Sky, DrawCube) O(Sky, ShaderSetup)
+            END
+            SEC(TString)
+                O(TString, data) O(TString, hash) O(TString, len)
+            END
+            SEC(TechniqueArray)
+                O(TechniqueArray, BeginOffset) O(TechniqueArray, EndOffset) O(TechniqueArray, EntryStride)
+            END
+            SEC(WorldRoot)
+                O(WorldRoot, RaycastBoundDesc) O(WorldRoot, RaycastBoundFn) O(WorldRoot, RaycastBoundFnRva) O(WorldRoot, RaycastDescriptorRva)
+            END
+            SEC(global_State)
+                O(global_State, mainthread)
+            END
+            SEC(lua_Page)
+                O(lua_Page, blockSize) O(lua_Page, data) O(lua_Page, listnext) O(lua_Page, pageSize)
+            END
+            SEC(lua_State)
+                O(lua_State, base) O(lua_State, global) O(lua_State, top)
+            END
+
         }
         catch (const std::exception& e) {
             printf("OffsetLoader: JSON parse error in %s: %s\n", resolved.c_str(), e.what());
