@@ -29,7 +29,7 @@ namespace voidspam
 {
     namespace
     {
-        constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(150);
+        constexpr auto kAttackPhaseDuration = std::chrono::milliseconds(300);
         constexpr auto kPlayerTeleportOnlyDuration = std::chrono::milliseconds(100);
         constexpr auto kClickInterval = std::chrono::milliseconds(50); // 20 clicks per second
 
@@ -583,8 +583,18 @@ namespace voidspam
 
                 if (!attack_phase)
                 {
-                    // Reapply the intermission destination once per worker tick.
-                    write_teleport(saved_primitive, intermission_position, active_rotation);
+                    // Resolve the local root again instead of relying only on the
+                    // primitive captured at activation. Character/root instances can
+                    // change during an attack, leaving the saved pointer stale.
+                    uintptr_t current_primitive = 0;
+                    if (get_local_primitive(current_primitive))
+                        saved_primitive = current_primitive;
+
+                    // Reapply the intermission destination every worker tick. This
+                    // also makes the first tick after the 300ms attack phase an
+                    // immediate return to the logged position.
+                    if (saved_primitive)
+                        write_teleport(saved_primitive, intermission_position, active_rotation);
                 }
                 else
                 {
@@ -592,7 +602,13 @@ namespace voidspam
                     if (get_combat_target_head_position(target_position))
                     {
                         target_position.y += settings::rage::voidspam::target_height;
-                        write_teleport(saved_primitive, target_position, active_rotation);
+
+                        uintptr_t current_primitive = 0;
+                        if (get_local_primitive(current_primitive))
+                            saved_primitive = current_primitive;
+
+                        if (saved_primitive)
+                            write_teleport(saved_primitive, target_position, active_rotation);
                     }
 
                     if (elapsed >= kPlayerTeleportOnlyDuration && now >= next_click)
