@@ -2870,7 +2870,7 @@ void external_config::ensure()
 	if (!fs::exists(path))
 	{
 		nlohmann::json j;
-		j["cheat_name"] = "noir.wtf";
+		j["cheat_name"] = "Obscyra";
 		j["autoload_config"] = "";
 		j["hide_console"] = true;
 
@@ -2886,6 +2886,8 @@ void external_config::ensure()
 void external_config::load()
 {
 	ensure();
+	// Ignore legacy saved branding so older config files cannot restore noir.wtf.
+	external_config::cheat_name = "Obscyra";
 
 	std::string path = (std::filesystem::path(config::get_config_directory()) / "external" / "config.json").string();
 	std::ifstream f(path);
@@ -2894,9 +2896,6 @@ void external_config::load()
 	try
 	{
 		nlohmann::json j = nlohmann::json::parse(f);
-
-		if (j.contains("cheat_name") && j["cheat_name"].is_string())
-			external_config::cheat_name = j["cheat_name"].get<std::string>();
 
 		if (j.contains("autoload_config") && j["autoload_config"].is_string())
 			external_config::autoload_config = j["autoload_config"].get<std::string>();
