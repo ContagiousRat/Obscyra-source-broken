@@ -94,7 +94,7 @@ int main()
 
     int offsetResult = OffsetLoader::LoadOffsets();
     if (offsetResult == -1) {
-        printf("WARNING: offsets.json has errors, using built-in defaults\\n");
+        printf("WARNING: offsets.json has errors, using built-in defaults\n");
     }
 
     bool version_mismatch = false;
