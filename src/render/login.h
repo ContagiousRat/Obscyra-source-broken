@@ -710,14 +710,17 @@ namespace login {
             else if (pass.empty()) {
                 set_error("Password cannot be empty");
             }
-            else if (auth::login(user, pass)) {
+            else {
+                std::string loginError;
+                if (auth::login(user, pass, loginError)) {
                 s_authed = true;
                 s_logged_user = user;
                 memset(s_pass, 0, sizeof(s_pass));
                 memset(s_pass2, 0, sizeof(s_pass2));
-            }
-            else {
-                set_error("Invalid username or password");
+                }
+                else {
+                    set_error(loginError.empty() ? "Login failed. Please try again." : loginError.c_str());
+                }
             }
         }
 
