@@ -7,18 +7,14 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
 $size = 64
-$bitmap = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 $graphics.Clear([System.Drawing.Color]::Transparent)
 $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
 
-$font = New-Object System.Drawing.Font("Arial", 52, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-$brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 38, 130, 255))
-$format = New-Object System.Drawing.StringFormat
-$format.Alignment = [System.Drawing.StringAlignment]::Center
-$format.LineAlignment = [System.Drawing.StringAlignment]::Center
-$graphics.DrawString("O", $font, $brush, (New-Object System.Drawing.RectangleF(0, -2, $size, $size)), $format)
+# A single bold blue capital O, with no background or extra lettering.
+$pen = [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(255, 38, 130, 255), 9)
+$graphics.DrawEllipse($pen, [System.Drawing.RectangleF]::new(11, 11, 42, 42))
 
 $iconHandle = $bitmap.GetHicon()
 $icon = [System.Drawing.Icon]::FromHandle($iconHandle)
@@ -34,9 +30,7 @@ finally {
     $stream.Dispose()
     $icon.Dispose()
     $graphics.Dispose()
-    $font.Dispose()
-    $brush.Dispose()
-    $format.Dispose()
+    $pen.Dispose()
     $bitmap.Dispose()
 }
 
