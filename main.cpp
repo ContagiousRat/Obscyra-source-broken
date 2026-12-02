@@ -65,7 +65,7 @@ int main()
     // Load external config (rebranding) first
     external_config::load();
 
-    printf("=== %s ===\n\n", external_config::cheat_name.c_str());
+    printf("=== Obscyra ===\n\n");
 
     static const char* BINARY_NAME = ("RobloxPlayerBeta.exe");
 
