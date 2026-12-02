@@ -87,16 +87,15 @@ int main()
     }
     printf("Module found!\n");
 
-    // Check the live offset pack before loading offsets.json. If the network is unavailable,
-    // AutoUpdater leaves the last valid cache untouched and the loader uses that cache.
-    AutoUpdater::Init();
+    // Read the exact version of the attached Roblox client, then fetch its matching
+    // offsets from offsets.imtheo.lol/<version>/offsets.json.
+    std::string robloxVersion = OffsetLoader::GetRobloxVersionFromProcess(memory->get_process_handle(), memory->get_process_id());
+    AutoUpdater::Init(robloxVersion);
+
     int offsetResult = OffsetLoader::LoadOffsets();
     if (offsetResult == -1) {
-        printf("WARNING: offsets.json has errors, using built-in defaults\n");
+        printf("WARNING: offsets.json has errors, using built-in defaults\\n");
     }
-
-    // Check Roblox version
-    std::string robloxVersion = OffsetLoader::GetRobloxVersionFromProcess(memory->get_process_handle(), memory->get_process_id());
 
     bool version_mismatch = false;
 
