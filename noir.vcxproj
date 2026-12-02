@@ -52,7 +52,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)src;$(ProjectDir)src/features/spotify;$(ProjectDir)ext;$(ProjectDir)ext/imgui;$(ProjectDir)ext/imgui/backends;$(ProjectDir)ext/imgui/misc;$(ProjectDir)ext/ft/freetype/include;$(ProjectDir)ext/Clipper2Lib/include;$(ProjectDir)ext/json;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)src;$(ProjectDir)ext;$(ProjectDir)ext/imgui;$(ProjectDir)ext/imgui/backends;$(ProjectDir)ext/imgui/misc;$(ProjectDir)ext/ft/freetype/include;$(ProjectDir)ext/Clipper2Lib/include;$(ProjectDir)ext/json;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -79,7 +79,7 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)src;$(ProjectDir)src/features/spotify;$(ProjectDir)ext;$(ProjectDir)ext/imgui;$(ProjectDir)ext/imgui/backends;$(ProjectDir)ext/imgui/misc;$(ProjectDir)ext/ft/freetype/include;$(ProjectDir)ext/Clipper2Lib/include;$(ProjectDir)ext/json;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)src;$(ProjectDir)ext;$(ProjectDir)ext/imgui;$(ProjectDir)ext/imgui/backends;$(ProjectDir)ext/imgui/misc;$(ProjectDir)ext/ft/freetype/include;$(ProjectDir)ext/Clipper2Lib/include;$(ProjectDir)ext/json;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -203,12 +203,6 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
     <ClCompile Include="src\features\silentaim\raycast_silent.cpp" />
     <ClCompile Include="src\features\silentaim\silentaim.cpp" />
     <ClCompile Include="src\features\skinchanger\skinchanger.cpp" />
-    <ClCompile Include="src\features\spotify\Lyrics.cpp" />
-    <ClCompile Include="src\features\spotify\glue\menu_spotify.cpp">
-      <ObjectFileName>$(IntDir)glue_menu_spotify.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="src\features\spotify\glue\render_spotify.cpp" />
-    <ClCompile Include="src\features\spotify\spotify.cpp" />
     <ClCompile Include="src\features\triggerbot\triggerbot.cpp" />
     <ClCompile Include="src\game\game.cpp" />
     <ClCompile Include="src\game\rescan\rescan.cpp" />
