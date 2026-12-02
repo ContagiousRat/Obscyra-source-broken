@@ -250,7 +250,8 @@ int main()
         if (game::players.address) {
             try { auto cs = memory->read<std::uint64_t>(game::players.address + Offsets::Instance::ChildrenStart); auto s = memory->read<std::uint64_t>(cs); auto e = memory->read<std::uint64_t>(cs + Offsets::Instance::ChildrenEnd); total++; if (s && e && e > s) valid++; else VFAIL("Instance::Children"); }
             catch (...) { total++; VFAIL("Instance::Children"); }
-            try { auto np = memory->read<std::uint64_t>(game::players.address + Offsets::Instance::Name); auto n = memory->read_string(np); total++; if (n == "Players") valid++; else VFAIL("Instance::Name"); }
+            // Validate the name using the SDK's actual NameContainer -> Name path.
+            try { auto n = game::players.get_name(); total++; if (n == "Players") valid++; else VFAIL("Instance::Name"); }
             catch (...) { total++; VFAIL("Instance::Name"); }
             try { auto cd = memory->read<std::uint64_t>(game::players.address + Offsets::Instance::ClassDescriptor); auto cn = memory->read<std::uint64_t>(cd + Offsets::Instance::ClassName); auto c = memory->read_string(cn); total++; if (c == "Players") valid++; else VFAIL("Instance::ClassName"); }
             catch (...) { total++; VFAIL("Instance::ClassName"); }
@@ -274,16 +275,21 @@ int main()
         printf("%s", settings::globals::offset_validation_result.c_str());
     }
 
-    std::thread(cache::run).detach();
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
-
+    printf("Initializing game state...\n");
     if (!InitializeStorage())
     {
-        printf("failed to initialize storage\n");
+        printf("failed to initialize storage (initial rescan did not complete)\n");
         printf("\nPress ENTER to exit...\n");
         std::cin.get();
         return 1;
     }
+    printf("Game state initialized.\n");
+
+    // Start cache only after the initial state scan has completed successfully.
+    printf("Starting cache thread...\n");
+    std::thread(cache::run).detach();
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    printf("Cache thread started.\n");
 
     std::thread(AutoRescanHandler).detach();
     std::thread(aimbot::run).detach();
