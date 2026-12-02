@@ -8,6 +8,35 @@
 #include <Offsets/Offsets.hpp>
 #include <gamesupport/gamesupport.h>
 #include <settings.h>
+#include <cstdio>
+
+
+namespace
+{
+	static void cache_diag(const char* event, const char* stage,
+		std::uint64_t module, std::uint64_t fake_dm, std::uint64_t real_dm,
+		std::uint64_t workspace, std::uint64_t players,
+		std::uint64_t local_player, std::uint64_t character, size_t count)
+	{
+		static std::mutex log_mutex;
+		std::lock_guard<std::mutex> lock(log_mutex);
+		FILE* file = nullptr;
+		if (fopen_s(&file, "cache-diagnostic.log", "a") != 0 || !file)
+			return;
+		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
+		fprintf(file, "%lld event=%s stage=%s module=0x%llX fakeDM=0x%llX DM=0x%llX workspace=0x%llX players=0x%llX localPlayer=0x%llX character=0x%llX entities=%zu\\n",
+			static_cast<long long>(ms), event, stage,
+			static_cast<unsigned long long>(module),
+			static_cast<unsigned long long>(fake_dm),
+			static_cast<unsigned long long>(real_dm),
+			static_cast<unsigned long long>(workspace),
+			static_cast<unsigned long long>(players),
+			static_cast<unsigned long long>(local_player),
+			static_cast<unsigned long long>(character), count);
+		fclose(file);
+	}
+}
 
 // Roblox BrickColor ID -> RGB (0-1 float). Covers the most common team colors.
 static bool brickcolor_to_rgb(int id, float out[3])
@@ -88,27 +117,37 @@ void cache::run()
 	static std::uint64_t last_players_service = 0;
 	static std::uint64_t last_local_player = 0;
 	static std::uint64_t last_local_character = 0;
+	static std::uint64_t diag_module = 0, diag_fake_dm = 0, diag_real_dm = 0;
+	static const char* diag_stage = "starting";
+	static size_t diag_count = 0;
+	static auto last_diag = std::chrono::steady_clock::now() - std::chrono::seconds(2);
 
 	while (true)
 	{
 		try
 		{
+			diag_stage = "cycle-start";
 			std::vector<cache::entity_t> temp_cache;
 
 			// A server teleport can replace services/characters without restarting the
 			// Roblox process. Reacquire the live DataModel and services every cache cycle.
+			diag_stage = "get-module";
 			const std::uint64_t module = memory->get_module_address();
+			diag_module = module;
 			if (!module)
 			{
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				continue;
 			}
 
+			diag_stage = "read-datamodel";
 			const std::uint64_t fake_data_model =
 				memory->read<std::uint64_t>(module + Offsets::FakeDataModel::Pointer);
+			diag_fake_dm = fake_data_model;
 			const std::uint64_t real_data_model = fake_data_model
 				? memory->read<std::uint64_t>(fake_data_model + Offsets::FakeDataModel::RealDataModel)
 				: 0;
+			diag_real_dm = real_data_model;
 
 			if (!real_data_model)
 			{
@@ -122,10 +161,16 @@ void cache::run()
 					cached_players.clear();
 					cached_local_player = {};
 				}
+				if (std::chrono::steady_clock::now() - last_diag >= std::chrono::seconds(1))
+				{
+					cache_diag("no-datamodel", diag_stage, diag_module, diag_fake_dm, diag_real_dm, 0, 0, 0, 0, 0);
+					last_diag = std::chrono::steady_clock::now();
+				}
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				continue;
 			}
 
+			diag_stage = "resolve-services";
 			game::datamodel = { real_data_model };
 			rbx::instance_t workspace = game::datamodel.find_first_child_by_class("Workspace");
 			rbx::instance_t players_service = game::datamodel.find_first_child_by_class("Players");
@@ -177,6 +222,7 @@ void cache::run()
 				continue;
 			}
 
+		diag_stage = "build-player-cache";
 		cache::entity_t local_entity{};
 
 		const std::uint64_t game_id = game::datamodel.address ? memory->read<std::uint64_t>(game::datamodel.address + Offsets::DataModel::GameId) : 0ULL;
@@ -535,6 +581,7 @@ void cache::run()
 			}
 		}
 
+		diag_stage = "publish-cache";
 		{
 			std::lock_guard<std::mutex> lock(mtx);
 			cached_players = std::move(temp_cache);
@@ -546,10 +593,27 @@ void cache::run()
 				cached_local_player = local_entity;
 		}
 
+		{
+			std::lock_guard<std::mutex> lock(mtx);
+			diag_count = cached_players.size();
+		}
+		diag_stage = "cycle-complete";
+		if (std::chrono::steady_clock::now() - last_diag >= std::chrono::seconds(1))
+		{
+			cache_diag("ok", diag_stage, diag_module, diag_fake_dm, diag_real_dm,
+				game::workspace.address, game::players.address, game::local_player.address,
+				game::local_character.address, diag_count);
+			last_diag = std::chrono::steady_clock::now();
+		}
+
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
 		catch (...)
 		{
+			cache_diag("exception", diag_stage, diag_module, diag_fake_dm, diag_real_dm,
+				game::workspace.address, game::players.address, game::local_player.address,
+				game::local_character.address, diag_count);
+			diag_stage = "recovering";
 			// A transient invalid pointer during teleport must not permanently kill
 			// the cache worker; clear stale snapshots and retry on the next cycle.
 			{
