@@ -62,6 +62,7 @@ struct GameState {
     uintptr_t players = 0;
     uintptr_t datamodel = 0;
     uintptr_t localplayer = 0;
+    uintptr_t localcharacter = 0;
     DWORD processId = 0;
 
     enum class StateType {
@@ -100,6 +101,7 @@ struct GameState {
             players != other.players ||
             datamodel != other.datamodel ||
             localplayer != other.localplayer ||
+            localcharacter != other.localcharacter ||
             processId != other.processId);
     }
 
@@ -107,11 +109,13 @@ struct GameState {
         return (gameId != other.gameId ||
             placeId != other.placeId ||
             processId != other.processId ||
-            datamodel != other.datamodel);
+            datamodel != other.datamodel ||
+            localcharacter != other.localcharacter);
     }
 
     bool RequiresImmediateRescan(const GameState& other) const {
         return (processId != other.processId ||
+            localcharacter != other.localcharacter ||
             (datamodel == 0 && other.datamodel != 0) ||
             (datamodel != 0 && other.datamodel == 0) ||
             (gameId == 0 && other.gameId != 0) ||
@@ -138,7 +142,7 @@ struct SmartCache {
         case GameState::StateType::LOADING:
             return std::chrono::milliseconds(300);
         case GameState::StateType::IN_GAME:
-            return std::chrono::milliseconds(1200);
+            return std::chrono::milliseconds(200);
         case GameState::StateType::DISCONNECTING:
             return std::chrono::milliseconds(200);
         default:
@@ -224,7 +228,7 @@ GameState CaptureCurrentState() {
 
         if (fullScan || state.gameId != 0 || state.placeId != 0) {
             rbx::instance_t workspace = datamodel.find_first_child_by_class("Workspace");
-            rbx::instance_t players = datamodel.find_first_child_by_class("Players");
+            rbx::instance_t players = find_players_service(datamodel);
 
             state.workspace = workspace.address;
             state.players = players.address;
@@ -232,6 +236,9 @@ GameState CaptureCurrentState() {
             if (players.address) {
                 rbx::instance_t localPlayer = memory->read<rbx::instance_t>(players.address + Offsets::Player::LocalPlayer);
                 state.localplayer = localPlayer.address;
+                if (localPlayer.address) {
+                    state.localcharacter = memory->read<std::uint64_t>(localPlayer.address + Offsets::Player::ModelInstance);
+                }
             }
 
             std::lock_guard<std::mutex> lock(g_smartCache.cacheMutex);
@@ -243,6 +250,7 @@ GameState CaptureCurrentState() {
                 state.workspace = g_smartCache.cachedState.workspace;
                 state.players = g_smartCache.cachedState.players;
                 state.localplayer = g_smartCache.cachedState.localplayer;
+                state.localcharacter = g_smartCache.cachedState.localcharacter;
             }
         }
 
