@@ -68,7 +68,7 @@
       <UACExecutionLevel>requireAdministrator</UACExecutionLevel>
     </Link>
     <PreBuildEvent>
-      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\generate_icon.ps1" -OutputPath "$(ProjectDir)res\\noir.ico"</Command>
+      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\generate_icon.ps1" -OutputPath "$(ProjectDir)res\noir.ico"</Command>
       <Message>Generating Obscyra application icon...</Message>
     </PreBuildEvent>
     <PostBuildEvent>
@@ -97,7 +97,7 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
       <UACExecutionLevel>requireAdministrator</UACExecutionLevel>
     </Link>
     <PreBuildEvent>
-      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\\generate_icon.ps1" -OutputPath "$(ProjectDir)res\\noir.ico"</Command>
+      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\generate_icon.ps1" -OutputPath "$(ProjectDir)res\noir.ico"</Command>
       <Message>Generating Obscyra application icon...</Message>
     </PreBuildEvent>
     <PostBuildEvent>
