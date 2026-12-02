@@ -1,7 +1,6 @@
 ﻿#include "config.h"
 #include "../../settings.h"
 #include "../keybind/keybind.h"
-#include "../spotify/spotify.h"
 
 namespace render_config_state { bool get_dex_enabled(); void set_dex_enabled(bool enabled); }
 #include "../../ext/json/json.hpp"
@@ -2786,7 +2785,6 @@ namespace config
 			j["watermark_rainbow"] = settings::watermark::rainbow;
 			j["watermark_rainbow_speed"] = settings::watermark::rainbow_speed;
 			j["fps_cap_enabled"] = settings::cilent::fpscaps::enabled;
-			j["music_player_enabled"] = spotify::enabled;
 
 			std::ofstream file(path, std::ios::trunc);
 			if (!file.is_open())
@@ -2840,7 +2838,6 @@ namespace config
 			apply_snapshot_value(j, "watermark_rainbow", settings::watermark::rainbow);
 			apply_snapshot_value(j, "watermark_rainbow_speed", settings::watermark::rainbow_speed);
 			apply_snapshot_value(j, "fps_cap_enabled", settings::cilent::fpscaps::enabled);
-			apply_snapshot_value(j, "music_player_enabled", spotify::enabled);
 
 			external_config::hide_console = settings::menu::hide_console;
 			return true;
