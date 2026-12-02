@@ -269,6 +269,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         static uint64_t last_workspace = 0;
         static uint64_t last_players = 0;
         static uint64_t last_gameid = 0;
+        static uint64_t last_placeid = 0;
 
         static auto lastProcessCheck = std::chrono::steady_clock::now();
         auto now = std::chrono::steady_clock::now();
@@ -297,29 +298,35 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         std::uint64_t fake_datamodel = memory->read<std::uint64_t>(memory->get_module_address() + Offsets::FakeDataModel::Pointer);
         rbx::instance_t datamodel = rbx::instance_t(memory->read<std::uint64_t>(fake_datamodel + Offsets::FakeDataModel::RealDataModel));
 
+        const bool dataModelChanged = (game::datamodel.address != datamodel.address);
         game::datamodel = datamodel;
 
         if (!datamodel.address) {
+            // Do not leave feature threads pointing at objects from the previous server.
+            game::workspace = {};
+            game::players = {};
+            game::local_player = {};
+            game::local_character = {};
+            game::camera = 0;
             return false;
         }
 
         uint64_t gameid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::GameId);
         uint64_t placeid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::PlaceId);
 
-        bool needWorkspaceAndPlayers = (expectedState == GameState::StateType::IN_GAME ||
-            expectedState == GameState::StateType::LOADING ||
-            gameid != 0 || placeid != 0);
+        // Refresh every server-owned pointer on every rescan. A teleport can keep the
+        // process and DataModel alive while replacing Players, Workspace, or the character.
+        game::workspace = datamodel.find_first_child_by_class("Workspace");
+        game::players = find_players_service(datamodel);
+        game::local_player = {};
+        game::local_character = {};
+        game::camera = 0;
 
-        if (needWorkspaceAndPlayers) {
-            game::workspace = datamodel.find_first_child_by_class("Workspace");
-            game::players = find_players_service(datamodel);
-
-            if (game::players.address) {
-                game::local_player = memory->read<rbx::instance_t>(game::players.address + Offsets::Player::LocalPlayer);
-                if (game::local_player.address) {
-                    rbx::player_t local_player_obj = { game::local_player.address };
-                    game::local_character = { local_player_obj.get_model_instance().address };
-                }
+        if (game::players.address) {
+            game::local_player = memory->read<rbx::instance_t>(game::players.address + Offsets::Player::LocalPlayer);
+            if (game::local_player.address) {
+                rbx::player_t local_player_obj = { game::local_player.address };
+                game::local_character = { local_player_obj.get_model_instance().address };
             }
         }
 
@@ -338,7 +345,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         if (last_players != game::players.address) {
             hasChanges = true;
         }
-        if (last_gameid != gameid) {
+        if (last_gameid != gameid || last_placeid != placeid || dataModelChanged) {
             hasChanges = true;
         }
 
@@ -351,7 +358,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
             printf("players: 0x%llx\n", game::players.address);
             printf("gameid: %llu\n", gameid);
 
-            if (last_gameid != gameid) {
+            if (last_gameid != gameid || last_placeid != placeid) {
                 gamesupport::log_support_status(gamesupport::detect(gameid, placeid));
             }
 
@@ -365,6 +372,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         last_workspace = game::workspace.address;
         last_players = game::players.address;
         last_gameid = gameid;
+        last_placeid = placeid;
 
         AutoRescan::consecutiveSuccesses++;
         AutoRescan::consecutiveFailures = 0;
@@ -478,12 +486,16 @@ void SmartChangeDetectionLoop() {
                     }
 
                     if (rescanSuccess) {
-                        std::lock_guard<std::mutex> cacheLock(g_smartCache.cacheMutex);
-                        g_smartCache.isValid = false;
+                        // Invalidate the cache while holding its mutex, then release it
+                        // before CaptureCurrentState(), which takes the same mutex itself.
+                        {
+                            std::lock_guard<std::mutex> cacheLock(g_smartCache.cacheMutex);
+                            g_smartCache.isValid = false;
+                        }
+
                         previousState = CaptureCurrentState();
                         previousStateType = previousState.GetStateType();
                         lastRescanTime = now;
-
                     }
                 }
             }
