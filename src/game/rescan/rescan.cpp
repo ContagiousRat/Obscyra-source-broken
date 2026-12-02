@@ -123,7 +123,6 @@ struct GameState {
     }
 };
 static rbx::instance_t g_staticInstance;
-static std::mutex g_instanceMutex;
 struct SmartCache {
     GameState cachedState;
     std::chrono::steady_clock::time_point lastUpdate;
@@ -206,7 +205,7 @@ GameState CaptureCurrentState() {
 
         state.processId = memory->get_process_id();
 
-        std::lock_guard<std::mutex> instanceLock(g_instanceMutex);
+        std::lock_guard<std::mutex> instanceLock(game::state_mutex);
 
         bool fullScan = false;
         {
@@ -301,7 +300,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
             return false;
         }
 
-        std::lock_guard<std::mutex> instanceLock(g_instanceMutex);
+        std::lock_guard<std::mutex> instanceLock(game::state_mutex);
 
         std::uint64_t fake_datamodel = memory->read<std::uint64_t>(memory->get_module_address() + Offsets::FakeDataModel::Pointer);
         rbx::instance_t datamodel = rbx::instance_t(memory->read<std::uint64_t>(fake_datamodel + Offsets::FakeDataModel::RealDataModel));
