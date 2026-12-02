@@ -29,6 +29,18 @@ namespace
         HttpHandle& operator=(const HttpHandle&) = delete;
     };
 
+    std::wstring Utf8ToWide(const std::string& value)
+    {
+        if (value.empty()) return {};
+        const int size = MultiByteToWideChar(CP_UTF8, 0, value.data(),
+            static_cast<int>(value.size()), nullptr, 0);
+        if (size <= 0) return {};
+        std::wstring result(static_cast<size_t>(size), L'\\0');
+        MultiByteToWideChar(CP_UTF8, 0, value.data(),
+            static_cast<int>(value.size()), result.data(), size);
+        return result;
+    }
+
     std::string WideToUtf8(const std::wstring& value)
     {
         if (value.empty()) return {};
@@ -263,7 +275,7 @@ namespace
             SetBkMode(dc, TRANSPARENT);
             HWND control = reinterpret_cast<HWND>(lParam);
             if (control == GetDlgItem(hwnd, IDC_STATUS))
-                SetTextColor(dc, RGB(239, 105, 145));
+                SetTextColor(dc, RGB(105, 165, 245));
             else
                 SetTextColor(dc, RGB(220, 229, 242));
             return reinterpret_cast<LRESULT>(state->background);
@@ -302,6 +314,11 @@ namespace
 
 namespace auth
 {
+    bool login(const std::string& username, const std::string& password)
+    {
+        return ServerLogin(Utf8ToWide(username), Utf8ToWide(password));
+    }
+
     bool check()
     {
         LoginState state{};
