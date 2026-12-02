@@ -158,6 +158,8 @@ void cache::run()
 
 			if (!real_data_model)
 			{
+				game::datamodel = {};
+				game::visengine = {};
 				game::workspace = {};
 				game::players = {};
 				game::local_player = {};
