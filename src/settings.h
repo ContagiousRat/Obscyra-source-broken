@@ -82,7 +82,7 @@ namespace settings
 		inline float crosshair_line_length{ 10.f };
 		inline float crosshair_color[4]{ 1.f, 1.f, 1.f, 1.f };
 		inline bool  crosshair_label{ true };
-		inline char  crosshair_label_text[64]{ "noir.wtf" };
+		inline char  crosshair_label_text[64]{ "Obscyra" };
 
 	}
 
