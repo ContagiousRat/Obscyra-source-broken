@@ -10,7 +10,6 @@
 #include <imgui_internal.h>
 #include <settings.h>
 #include <features/keybind/keybind.h>
-#include <features/spotify/spotify.h>
 #include <cache/cache.h>
 #include <memory/memory.h>
 #include <Offsets/Offsets.hpp>
@@ -1661,9 +1660,6 @@ static const int   kFireModeCount = 2;
         Checkbox("pc.fps", "FPS Cap", settings::cilent::fpscaps::enabled);
         GEnd();
 
-        GBegin("Music Player");
-        Checkbox("sp.en", "Show Music Player", spotify::enabled);
-        GEnd();
     }
 
     // ─── Rage Bot tab: player list, one-click tp-behind + shoot ─────────────────
@@ -2240,8 +2236,6 @@ static const int   kFireModeCount = 2;
                 {
                     cbf[0] = 1.0f; cbf[1] = 0.55f; cbf[2] = 0.80f;
                 }
-                // music player OFF by default
-                spotify::enabled = false;
             }
             LoadUiTheme();
             T::ACCENT = ImVec4(settings::ui::accent_color[0], settings::ui::accent_color[1],
@@ -2560,11 +2554,6 @@ static const int   kFireModeCount = 2;
             ImGui::EndChild(); // ##main_content
         }
 
-        // Spotify album-art island — floats to the right of the main menu window.
-        // Gated by the "Show Music Player" toggle so OFF hides it completely.
-        void DrawSpotifyIsland();
-        if (spotify::enabled)
-            DrawSpotifyIsland();
 
         // ── custom cursor (loverboy-style filled arrow) ───────────────────────
         {
