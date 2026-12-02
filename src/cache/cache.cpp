@@ -126,6 +126,8 @@ void cache::run()
 	{
 		try
 		{
+			// Prevent cache and rescan workers from publishing mixed pointers across teleports.
+			std::lock_guard<std::mutex> state_lock(game::state_mutex);
 			diag_stage = "cycle-start";
 			std::vector<cache::entity_t> temp_cache;
 
@@ -161,6 +163,7 @@ void cache::run()
 				game::local_player = {};
 				game::local_character = {};
 				game::camera = 0;
+				game::visengine = {};
 				{
 					std::lock_guard<std::mutex> lock(mtx);
 					cached_players.clear();
@@ -177,6 +180,7 @@ void cache::run()
 
 			diag_stage = "resolve-services";
 			game::datamodel = { real_data_model };
+			game::visengine = { memory->read<std::uint64_t>(module + Offsets::VisualEngine::Pointer) };
 			rbx::instance_t workspace = game::datamodel.find_first_child_by_class("Workspace");
 			rbx::instance_t players_service = game::datamodel.find_first_child_by_class("Players");
 			if (players_service.address == 0)
