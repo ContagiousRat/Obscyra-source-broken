@@ -135,7 +135,7 @@ namespace AutoUpdater {
         const std::string version = Trim(liveVersion);
         if (version.empty() || version.rfind("version-", 0) != 0) {
             g_status = "could not read Roblox client version; using cached offsets";
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return false;
         }
 
@@ -148,12 +148,12 @@ namespace AutoUpdater {
 
         if (cachedVersion == version && IsCachedPackValid(offsetsPath, version)) {
             g_status = "offsets current: " + version;
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return true;
         }
 
         g_status = "downloading offsets for " + version;
-        std::printf("AutoUpdater: %s...\\n", g_status.c_str());
+        std::printf("AutoUpdater: %s...\n", g_status.c_str());
 
         std::wstring requestPath = L"/";
         for (char ch : version)
@@ -163,7 +163,7 @@ namespace AutoUpdater {
         std::string jsonBody;
         if (!HttpGet(requestPath.c_str(), jsonBody)) {
             g_status = "offset download failed; keeping last good cache";
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return false;
         }
 
@@ -176,31 +176,31 @@ namespace AutoUpdater {
                 !document.contains("Offsets") ||
                 !document["Offsets"].is_object()) {
                 g_status = "download validation failed; keeping last good cache";
-                std::printf("AutoUpdater: %s\\n", g_status.c_str());
+                std::printf("AutoUpdater: %s\n", g_status.c_str());
                 return false;
             }
         }
         catch (...) {
             g_status = "downloaded JSON invalid; keeping last good cache";
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return false;
         }
 
         if (!WriteFileAtomically(offsetsPath, jsonBody)) {
             g_status = "could not save offsets; keeping last good cache";
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return false;
         }
 
-        if (!WriteFileAtomically(versionPath, version + "\\n")) {
+        if (!WriteFileAtomically(versionPath, version + "\n")) {
             // The offsets file is valid; a failed version marker only causes a safe re-fetch next launch.
             g_status = "offsets saved; version marker could not be saved";
-            std::printf("AutoUpdater: %s\\n", g_status.c_str());
+            std::printf("AutoUpdater: %s\n", g_status.c_str());
             return true;
         }
 
         g_status = "updated offsets: " + version;
-        std::printf("AutoUpdater: %s\\n", g_status.c_str());
+        std::printf("AutoUpdater: %s\n", g_status.c_str());
         return true;
     }
 
