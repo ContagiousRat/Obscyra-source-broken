@@ -349,6 +349,8 @@ namespace auth
         wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = LoginWndProc;
         wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(101));
+        wc.hIconSm = wc.hIcon;
         wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         wc.hbrBackground = nullptr;
         wc.lpszClassName = L"ObscyraAuthWindow";
