@@ -132,7 +132,8 @@ std::uint32_t memory_t::find_process_id(const std::string& process_name)
             if (_wcsicmp(img.c_str(), w_name.c_str()) == 0) {
                 ULONG pid = static_cast<ULONG>(
                     reinterpret_cast<uintptr_t>(info->UniqueProcessId));
-                process_id = pid;
+                // Process discovery must be side-effect free. Callers compare this
+                // PID with the PID belonging to the currently attached handle.
                 return pid;
             }
         }
@@ -145,6 +146,8 @@ std::uint32_t memory_t::find_process_id(const std::string& process_name)
 // ── find_module_address — remote PEB walk ────────────────────────────────────
 std::uint64_t memory_t::find_module_address(const std::string& module_name)
 {
+    // Never leave a previous process's module base available after a failed lookup.
+    base_address = 0;
     if (!process_handle || !gate::g_read_vm) return 0;
 
     // hash computed at compile time — "NtQueryInformationProcess" never in binary
@@ -224,7 +227,14 @@ bool memory_t::attach_to_process(const std::string& process_name)
     NTSTATUS st = SysOpen(&h, kAccess, &oa, &cid);
     if (st != 0 || !h || h == INVALID_HANDLE_VALUE) return false;
 
+    // Swap handles only after the new handle has been opened successfully.
+    // The old handle may refer to an exited Roblox process.
+    if (process_handle && process_handle != INVALID_HANDLE_VALUE && process_handle != h)
+        CloseHandle(process_handle);
+
     process_handle = h;
+    process_id = pid;
+    base_address = 0;
     return true;
 }
 
