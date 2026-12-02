@@ -20,7 +20,7 @@ namespace {
         if (datamodel.address == 0)
             return {};
 
-        rbx::instance_t players = find_players_service(datamodel);
+        rbx::instance_t players = datamodel.find_first_child_by_class("Players");
         if (players.address == 0)
             players = datamodel.find_first_child("Players");
         return players;
