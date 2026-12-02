@@ -207,6 +207,8 @@ bool render_t::create_window()
 	detail->window_class.style = CS_CLASSDC;
 	detail->window_class.lpszClassName = "T4";
 	detail->window_class.hInstance = GetModuleHandleA(0);
+	detail->window_class.hIcon = LoadIconA(detail->window_class.hInstance, MAKEINTRESOURCEA(101));
+	detail->window_class.hIconSm = detail->window_class.hIcon;
 	detail->window_class.lpfnWndProc = wnd_proc;
 
 	RegisterClassExA(&detail->window_class);
