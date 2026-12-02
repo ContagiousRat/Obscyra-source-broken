@@ -59,6 +59,7 @@ static void reset_stall_log()
 
 int main()
 {
+    SetConsoleTitleA("Obscyra Console");
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     // Load external config (rebranding) first
