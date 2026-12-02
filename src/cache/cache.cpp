@@ -25,7 +25,7 @@ namespace
 			return;
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::steady_clock::now().time_since_epoch()).count();
-		fprintf(file, "%lld event=%s stage=%s module=0x%llX fakeDM=0x%llX DM=0x%llX workspace=0x%llX players=0x%llX localPlayer=0x%llX character=0x%llX entities=%zu\\n",
+		fprintf(file, "%lld event=%s stage=%s module=0x%llX fakeDM=0x%llX DM=0x%llX workspace=0x%llX players=0x%llX localPlayer=0x%llX character=0x%llX entities=%zu\n",
 			static_cast<long long>(ms), event, stage,
 			static_cast<unsigned long long>(module),
 			static_cast<unsigned long long>(fake_dm),
@@ -136,6 +136,11 @@ void cache::run()
 			diag_module = module;
 			if (!module)
 			{
+				if (std::chrono::steady_clock::now() - last_diag >= std::chrono::seconds(1))
+				{
+					cache_diag("no-module", diag_stage, diag_module, diag_fake_dm, diag_real_dm, 0, 0, 0, 0, 0);
+					last_diag = std::chrono::steady_clock::now();
+				}
 				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				continue;
 			}
