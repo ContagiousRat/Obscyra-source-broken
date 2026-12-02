@@ -35,7 +35,7 @@ namespace
         const int size = MultiByteToWideChar(CP_UTF8, 0, value.data(),
             static_cast<int>(value.size()), nullptr, 0);
         if (size <= 0) return {};
-        std::wstring result(static_cast<size_t>(size), L'\\0');
+        std::wstring result(static_cast<size_t>(size), L'\0');
         MultiByteToWideChar(CP_UTF8, 0, value.data(),
             static_cast<int>(value.size()), result.data(), size);
         return result;
