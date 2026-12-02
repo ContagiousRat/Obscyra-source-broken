@@ -13,7 +13,7 @@
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
     <ProjectGuid>{4B6AF5B5-9451-4B9A-BF99-CFB7CDDADEE4}</ProjectGuid>
-    <RootNamespace>noir</RootNamespace>
+    <RootNamespace>Obscyra</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <ProjectName>Obscyra</ProjectName>
   </PropertyGroup>
@@ -64,9 +64,13 @@
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(ProjectDir)ext/ft/freetype/lib/x64;$(ProjectDir)ext/libs;$(ProjectDir)ext/imgui/include;$(ProjectDir)ext;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>d3d11.lib;d3dx11.lib;d3dcompiler.lib;dxgi.lib;freetype.lib;blake3.lib;zstd_static.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <TargetName>noir.wtf</TargetName>
+      <TargetName>Obscyra</TargetName>
       <UACExecutionLevel>requireAdministrator</UACExecutionLevel>
     </Link>
+    <PreBuildEvent>
+      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\\generate_icon.ps1" -OutputPath "$(ProjectDir)res\\noir.ico"</Command>
+      <Message>Generating Obscyra application icon...</Message>
+    </PreBuildEvent>
     <PostBuildEvent>
       <Command>if not exist "$(OutDir)anti\" mkdir "$(OutDir)anti"
 if not exist "$(OutDir)configs\" mkdir "$(OutDir)configs"
@@ -89,9 +93,13 @@ if not exist "$(OutDir)offsets.json" echo {} &gt; "$(OutDir)offsets.json"</Comma
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(ProjectDir)ext/ft/freetype/lib/x64;$(ProjectDir)ext/libs;$(ProjectDir)ext/imgui/include;$(ProjectDir)ext;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>d3d11.lib;d3dx11.lib;d3dcompiler.lib;dxgi.lib;freetype.lib;blake3.lib;zstd_static.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <TargetName>noir.wtf_d</TargetName>
+      <TargetName>Obscyra_d</TargetName>
       <UACExecutionLevel>requireAdministrator</UACExecutionLevel>
     </Link>
+    <PreBuildEvent>
+      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)res\\generate_icon.ps1" -OutputPath "$(ProjectDir)res\\noir.ico"</Command>
+      <Message>Generating Obscyra application icon...</Message>
+    </PreBuildEvent>
     <PostBuildEvent>
       <Command>if not exist "$(OutDir)anti\" mkdir "$(OutDir)anti"
 if not exist "$(OutDir)configs\" mkdir "$(OutDir)configs"
