@@ -12,6 +12,21 @@
 #include <Offsets/Offsets.hpp>
 #include <game/game.h>
 
+namespace {
+    // During place transitions Roblox can briefly expose the Players service
+    // before its class descriptor is readable. Try the service name as fallback.
+    rbx::instance_t find_players_service(const rbx::instance_t& datamodel)
+    {
+        if (datamodel.address == 0)
+            return {};
+
+        rbx::instance_t players = find_players_service(datamodel);
+        if (players.address == 0)
+            players = datamodel.find_first_child("Players");
+        return players;
+    }
+}
+
 namespace AutoRescan {
     std::atomic<bool> active{ true };
     std::mutex updateMutex;
@@ -297,7 +312,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
 
         if (needWorkspaceAndPlayers) {
             game::workspace = datamodel.find_first_child_by_class("Workspace");
-            game::players = datamodel.find_first_child_by_class("Players");
+            game::players = find_players_service(datamodel);
 
             if (game::players.address) {
                 game::local_player = memory->read<rbx::instance_t>(game::players.address + Offsets::Player::LocalPlayer);
