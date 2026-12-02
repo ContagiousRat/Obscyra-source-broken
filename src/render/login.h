@@ -37,6 +37,7 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include <auth/auth.hpp>
 
 namespace login {
 
@@ -687,9 +688,6 @@ namespace login {
         bool dummy_eye = true;
         input_field("pass", "Password", s_pass, sizeof(s_pass), true, &dummy_eye);
 
-        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 222.f));
-        accent_checkbox("Remember me", &s_remember_me);
-
         if (s_error[0]) {
             const ImVec2 errorSize = ImGui::CalcTextSize(s_error);
             const float errorX = cx + (CARD_W - errorSize.x) * 0.5f;
@@ -712,11 +710,9 @@ namespace login {
             else if (pass.empty()) {
                 set_error("Password cannot be empty");
             }
-            else if (validate(user, pass)) {
+            else if (auth::login(user, pass)) {
                 s_authed = true;
                 s_logged_user = user;
-                if (s_remember_me)
-                    save_session(user, sha256(pass));
                 memset(s_pass, 0, sizeof(s_pass));
                 memset(s_pass2, 0, sizeof(s_pass2));
             }
