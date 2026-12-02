@@ -216,7 +216,7 @@ bool render_t::create_window()
 	detail->window = CreateWindowExA(
 		WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
 		detail->window_class.lpszClassName,
-		"T4",
+		"Obscyra",
 		WS_POPUP,
 		0,
 		0,
