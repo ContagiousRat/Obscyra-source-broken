@@ -170,6 +170,8 @@ int main()
                 {
                     game::datamodel = rbx::instance_t(real_datamodel);
                     game::players = game::datamodel.find_first_child_by_class("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_first_child("Players");
 
                     // Do not start feature threads until Players is valid.
                     if (game::players.address != 0)
