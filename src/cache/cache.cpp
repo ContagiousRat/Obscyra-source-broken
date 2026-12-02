@@ -86,6 +86,8 @@ void cache::run()
 {
 	static std::uint64_t last_data_model = 0;
 	static std::uint64_t last_players_service = 0;
+	static std::uint64_t last_local_player = 0;
+	static std::uint64_t last_local_character = 0;
 
 	while (true)
 	{
@@ -130,10 +132,6 @@ void cache::run()
 			if (players_service.address == 0)
 				players_service = game::datamodel.find_first_child("Players");
 
-			const bool server_objects_changed =
-				(last_data_model != real_data_model) ||
-				(last_players_service != players_service.address);
-
 			game::workspace = workspace;
 			game::players = players_service;
 			game::local_player = {};
@@ -153,6 +151,14 @@ void cache::run()
 				}
 			}
 
+			// A teleport can preserve DataModel/Players while replacing only the
+			// LocalPlayer's character. Treat that as a full entity-cache boundary.
+			const bool server_objects_changed =
+				(last_data_model != real_data_model) ||
+				(last_players_service != players_service.address) ||
+				(last_local_player != game::local_player.address) ||
+				(last_local_character != game::local_character.address);
+
 			if (server_objects_changed)
 			{
 				std::lock_guard<std::mutex> lock(mtx);
@@ -162,6 +168,8 @@ void cache::run()
 
 			last_data_model = real_data_model;
 			last_players_service = players_service.address;
+			last_local_player = game::local_player.address;
+			last_local_character = game::local_character.address;
 
 			if (!workspace.address || !players_service.address)
 			{
