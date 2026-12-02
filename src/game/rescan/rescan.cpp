@@ -283,14 +283,36 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         auto timeSinceProcessCheck = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastProcessCheck);
 
         if (timeSinceProcessCheck > std::chrono::milliseconds(AutoRescan::PROCESS_CHECK_MS)) {
+            // find_process_id is deliberately read-only: compare against the PID
+            // stored by the currently attached process handle.
             DWORD currentPID = memory->find_process_id("RobloxPlayerBeta.exe");
-            if (currentPID != memory->get_process_id() || currentPID == 0) {
-                if (currentPID == 0) {
-                    return false;
-                }
+            if (currentPID == 0)
+                return false;
 
-                if (!memory->attach_to_process("RobloxPlayerBeta.exe")) {
+            if (currentPID != memory->get_process_id()) {
+                if (!memory->attach_to_process("RobloxPlayerBeta.exe"))
                     return false;
+
+                // A new process has a different module map. Do not reuse the old base.
+                if (!memory->find_module_address("RobloxPlayerBeta.exe"))
+                    return false;
+
+                AutoRescan::memoryHealthy = false;
+                AutoRescan::lastMemoryCheck = std::chrono::steady_clock::time_point{};
+
+                {
+                    std::lock_guard<std::mutex> cacheLock(g_smartCache.cacheMutex);
+                    g_smartCache.isValid = false;
+                }
+                {
+                    std::lock_guard<std::mutex> stateLock(game::state_mutex);
+                    game::datamodel = {};
+                    game::visengine = {};
+                    game::workspace = {};
+                    game::players = {};
+                    game::local_player = {};
+                    game::local_character = {};
+                    game::camera = 0;
                 }
             }
             lastProcessCheck = now;
