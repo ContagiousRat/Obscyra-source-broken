@@ -84,16 +84,90 @@ static bool brickcolor_to_rgb(int id, float out[3])
 
 void cache::run()
 {
+	static std::uint64_t last_data_model = 0;
+	static std::uint64_t last_players_service = 0;
+
 	while (true)
 	{
-		std::vector<cache::entity_t> temp_cache;
-
-		rbx::instance_t workspace = game::datamodel.find_first_child_by_class("Workspace");
-		if (workspace.address != 0)
+		try
 		{
+			std::vector<cache::entity_t> temp_cache;
+
+			// A server teleport can replace services/characters without restarting the
+			// Roblox process. Reacquire the live DataModel and services every cache cycle.
+			const std::uint64_t module = memory->get_module_address();
+			if (!module)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				continue;
+			}
+
+			const std::uint64_t fake_data_model =
+				memory->read<std::uint64_t>(module + Offsets::FakeDataModel::Pointer);
+			const std::uint64_t real_data_model = fake_data_model
+				? memory->read<std::uint64_t>(fake_data_model + Offsets::FakeDataModel::RealDataModel)
+				: 0;
+
+			if (!real_data_model)
+			{
+				game::workspace = {};
+				game::players = {};
+				game::local_player = {};
+				game::local_character = {};
+				game::camera = 0;
+				{
+					std::lock_guard<std::mutex> lock(mtx);
+					cached_players.clear();
+					cached_local_player = {};
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				continue;
+			}
+
+			game::datamodel = { real_data_model };
+			rbx::instance_t workspace = game::datamodel.find_first_child_by_class("Workspace");
+			rbx::instance_t players_service = game::datamodel.find_first_child_by_class("Players");
+			if (players_service.address == 0)
+				players_service = game::datamodel.find_first_child("Players");
+
+			const bool server_objects_changed =
+				(last_data_model != real_data_model) ||
+				(last_players_service != players_service.address);
+
 			game::workspace = workspace;
-			game::camera = memory->read<std::uint64_t>(workspace.address + Offsets::Workspace::CurrentCamera);
-		}
+			game::players = players_service;
+			game::local_player = {};
+			game::local_character = {};
+			game::camera = workspace.address
+				? memory->read<std::uint64_t>(workspace.address + Offsets::Workspace::CurrentCamera)
+				: 0;
+
+			if (players_service.address)
+			{
+				game::local_player = memory->read<rbx::instance_t>(
+					players_service.address + Offsets::Player::LocalPlayer);
+				if (game::local_player.address)
+				{
+					rbx::player_t local_player_obj{ game::local_player.address };
+					game::local_character = { local_player_obj.get_model_instance().address };
+				}
+			}
+
+			if (server_objects_changed)
+			{
+				std::lock_guard<std::mutex> lock(mtx);
+				cached_players.clear();
+				cached_local_player = {};
+			}
+
+			last_data_model = real_data_model;
+			last_players_service = players_service.address;
+
+			if (!workspace.address || !players_service.address)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				continue;
+			}
 
 		cache::entity_t local_entity{};
 
@@ -464,6 +538,18 @@ void cache::run()
 				cached_local_player = local_entity;
 		}
 
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		}
+		catch (...)
+		{
+			// A transient invalid pointer during teleport must not permanently kill
+			// the cache worker; clear stale snapshots and retry on the next cycle.
+			{
+				std::lock_guard<std::mutex> lock(mtx);
+				cached_players.clear();
+				cached_local_player = {};
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		}
 	}
 }
