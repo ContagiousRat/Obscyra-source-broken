@@ -87,9 +87,10 @@ int main()
     }
     printf("Module found!\n");
 
-    // Load offsets from JSON (creates offsets.json if missing)
+    // Check the live offset pack before loading offsets.json. If the network is unavailable,
+    // AutoUpdater leaves the last valid cache untouched and the loader uses that cache.
+    AutoUpdater::Init();
     int offsetResult = OffsetLoader::LoadOffsets();
-    AutoUpdater::Init();  // background thread: checks version, auto-fetches new offsets
     if (offsetResult == -1) {
         printf("WARNING: offsets.json has errors, using built-in defaults\n");
     }
