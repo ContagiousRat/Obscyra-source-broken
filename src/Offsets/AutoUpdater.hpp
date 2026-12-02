@@ -109,6 +109,23 @@ namespace AutoUpdater {
         return true;
     }
 
+    inline bool IsCachedPackValid(const std::string& path, const std::string& expectedVersion) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file.is_open()) return false;
+        try {
+            const nlohmann::json document = nlohmann::json::parse(file);
+            return document.is_object() &&
+                document.contains("Roblox Version") &&
+                document["Roblox Version"].is_string() &&
+                document["Roblox Version"].get<std::string>() == expectedVersion &&
+                document.contains("Offsets") &&
+                document["Offsets"].is_object();
+        }
+        catch (...) {
+            return false;
+        }
+    }
+
     // One startup check: version first, then fetch JSON only if the cache is stale.
     inline bool Init() {
         const std::string offsetsPath = ExePath("offsets.json");
@@ -134,7 +151,7 @@ namespace AutoUpdater {
         }
         cachedVersion = Trim(cachedVersion);
 
-        if (cachedVersion == liveVersion && std::filesystem::exists(offsetsPath)) {
+        if (cachedVersion == liveVersion && IsCachedPackValid(offsetsPath, liveVersion)) {
             g_status = "offsets current: " + liveVersion;
             std::printf("AutoUpdater: %s\n", g_status.c_str());
             return true;
