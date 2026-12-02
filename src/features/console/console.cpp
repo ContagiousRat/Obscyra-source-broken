@@ -25,6 +25,17 @@ namespace console
 				continue;
 			}
 
+			static bool console_icon_set = false;
+			if (!console_icon_set)
+			{
+				HINSTANCE instance = GetModuleHandleW(nullptr);
+				HICON small_icon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(101), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
+				HICON large_icon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(101), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR));
+				if (small_icon) SendMessageW(console_window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
+				if (large_icon) SendMessageW(console_window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(large_icon));
+				console_icon_set = (small_icon != nullptr || large_icon != nullptr);
+			}
+
 			if (should_hide)
 			{
 				if (!was_hidden || IsWindowVisible(console_window))
