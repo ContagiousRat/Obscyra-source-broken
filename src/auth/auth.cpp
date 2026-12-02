@@ -82,11 +82,19 @@ namespace
         return out;
     }
 
-    bool ServerLogin(const std::wstring& username, const std::wstring& password)
+    bool ServerLogin(const std::wstring& username, const std::wstring& password,
+        std::string* errorMessage = nullptr)
     {
+        if (errorMessage) errorMessage->clear();
+        const auto fail = [&](const char* message) {
+            if (errorMessage) *errorMessage = message;
+            return false;
+        };
+
         const std::string user = WideToUtf8(username);
         const std::string pass = WideToUtf8(password);
-        if (user.empty() || pass.empty()) return false;
+        if (user.empty()) return fail("Username cannot be empty.");
+        if (pass.empty()) return fail("Password cannot be empty.");
 
         const std::string body =
             std::string("{\"username\":\"") + JsonEscape(user) +
@@ -95,41 +103,41 @@ namespace
         HttpHandle session(WinHttpOpen(L"Obscyra Desktop",
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-        if (!session.value) return false;
+        if (!session.value) return fail("Could not start a secure connection.");
 
         HttpHandle connection(WinHttpConnect(session.value, kHost,
             INTERNET_DEFAULT_HTTPS_PORT, 0));
-        if (!connection.value) return false;
+        if (!connection.value) return fail("Could not connect to the Obscyra server.");
 
         HttpHandle request(WinHttpOpenRequest(connection.value, L"POST", kPath,
             nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
             WINHTTP_FLAG_SECURE));
-        if (!request.value) return false;
+        if (!request.value) return fail("Could not create the login request.");
 
         const wchar_t headers[] = L"Content-Type: application/json\r\nAccept: application/json\r\n";
         if (!WinHttpSendRequest(request.value, headers,
             static_cast<DWORD>(-1L),
             const_cast<char*>(body.data()), static_cast<DWORD>(body.size()),
             static_cast<DWORD>(body.size()), 0))
-            return false;
+            return fail("Could not send the login request. Check your internet connection.");
 
         if (!WinHttpReceiveResponse(request.value, nullptr))
-            return false;
+            return fail("The Obscyra server did not respond.");
 
         DWORD status = 0;
         DWORD statusSize = sizeof(status);
         if (!WinHttpQueryHeaders(request.value,
             WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize,
-            WINHTTP_NO_HEADER_INDEX) || status != 200)
-            return false;
+            WINHTTP_NO_HEADER_INDEX))
+            return fail("Could not read the server response.");
 
         std::string response;
         for (;;)
         {
             DWORD available = 0;
             if (!WinHttpQueryDataAvailable(request.value, &available))
-                return false;
+                return fail("Could not read the server response.");
             if (available == 0) break;
 
             const size_t oldSize = response.size();
@@ -137,21 +145,34 @@ namespace
             DWORD received = 0;
             if (!WinHttpReadData(request.value, response.data() + oldSize,
                 available, &received))
-                return false;
+                return fail("Could not read the server response.");
             response.resize(oldSize + received);
             if (received == 0) break;
         }
 
-        // The API returns {"ok":true,...} only after validating the password.
-        const size_t key = response.find("\"ok\"");
-        if (key == std::string::npos) return false;
-        const size_t colon = response.find(':', key + 4);
-        if (colon == std::string::npos) return false;
-        size_t value = colon + 1;
-        while (value < response.size() &&
-            std::isspace(static_cast<unsigned char>(response[value])))
-            ++value;
-        return response.compare(value, 4, "true") == 0;
+        if (status == 200) {
+            const size_t key = response.find("\"ok\"");
+            if (key != std::string::npos) {
+                const size_t colon = response.find(':', key + 4);
+                if (colon != std::string::npos) {
+                    size_t value = colon + 1;
+                    while (value < response.size() &&
+                        std::isspace(static_cast<unsigned char>(response[value])))
+                        ++value;
+                    if (response.compare(value, 4, "true") == 0)
+                        return true;
+                }
+            }
+            return fail("The server returned an unexpected login response.");
+        }
+
+        if (response.find("\"ACCOUNT_NOT_FOUND\"") != std::string::npos)
+            return fail("Account does not exist.");
+        if (response.find("\"INVALID_PASSWORD\"") != std::string::npos)
+            return fail("Incorrect password.");
+        if (status == 429)
+            return fail("Too many login attempts. Please wait and try again.");
+        return fail("Login service unavailable. Please try again later.");
     }
 
     constexpr int IDC_USERNAME = 201;
@@ -243,7 +264,8 @@ namespace
                 SetWindowTextW(status, L"Connecting securely...");
                 UpdateWindow(hwnd);
 
-                if (ServerLogin(username, password))
+                std::string loginError;
+                if (ServerLogin(username, password, &loginError))
                 {
                     state->accepted = true;
                     state->closed = true;
@@ -251,8 +273,7 @@ namespace
                 }
                 else
                 {
-                    SetWindowTextW(status,
-                        L"Login failed. Check your username and password.");
+                    SetWindowTextW(status, Utf8ToWide(loginError).c_str());
                     EnableWindow(button, TRUE);
                     SetFocus(GetDlgItem(hwnd, IDC_PASSWORD));
                 }
@@ -314,9 +335,10 @@ namespace
 
 namespace auth
 {
-    bool login(const std::string& username, const std::string& password)
+    bool login(const std::string& username, const std::string& password,
+        std::string& errorMessage)
     {
-        return ServerLogin(Utf8ToWide(username), Utf8ToWide(password));
+        return ServerLogin(Utf8ToWide(username), Utf8ToWide(password), &errorMessage);
     }
 
     bool check()
