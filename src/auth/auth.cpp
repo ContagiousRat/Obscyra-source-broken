@@ -1,240 +1,356 @@
-// lang: C++, file: auth.cpp, target: Windows 11, MSVC
-// Local credential gate — two hardcoded accounts, no network.
-// username: Frosenwolf  key: frosenwolf
-// username: RealP2w     key: RealP2w
+// Obscyra account authentication.
+// Uses the Obscyra Accounts website; no local credentials or desktop signup.
 
 #include "auth.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <commctrl.h>
+#include <winhttp.h>
+
+#include <algorithm>
+#include <cctype>
 #include <string>
+#include <vector>
 
-#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "winhttp.lib")
 
-// ─── accounts ─────────────────────────────────────────────────────────────────
-struct Account { const char* user; const char* key; };
-static constexpr Account kAccounts[] = {
-    { "Frosenwolf", "frosenwolf" },
-    { "RealP2w",    "RealP2w"    },
-};
-
-// ─── dialog state ─────────────────────────────────────────────────────────────
-struct DlgState {
-    std::string user;
-    std::string key;
-    bool        accepted = false;
-};
-
-// ─── control IDs ──────────────────────────────────────────────────────────────
-enum : int {
-    IDC_USER = 101,
-    IDC_KEY = 102,
-    IDC_LOGIN = 103,
-    IDC_LABEL_USER = 104,
-    IDC_LABEL_KEY = 105,
-    IDC_LABEL_ERR = 106,
-};
-
-static LRESULT CALLBACK AuthWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+namespace
 {
-    DlgState* st = reinterpret_cast<DlgState*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    constexpr wchar_t kHost[] = L"obscyra-accounts.onrender.com";
+    constexpr wchar_t kPath[] = L"/api/login";
 
-    switch (msg)
+    struct HttpHandle
     {
-    case WM_CREATE:
+        HINTERNET value = nullptr;
+        explicit HttpHandle(HINTERNET h = nullptr) : value(h) {}
+        ~HttpHandle() { if (value) WinHttpCloseHandle(value); }
+        HttpHandle(const HttpHandle&) = delete;
+        HttpHandle& operator=(const HttpHandle&) = delete;
+    };
+
+    std::string WideToUtf8(const std::wstring& value)
     {
-        CREATESTRUCTA* cs = reinterpret_cast<CREATESTRUCTA*>(lp);
-        SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
-
-        // ── fonts ──────────────────────────────────────────────────────────────
-        HFONT hf = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-
-        // ── title bar label ────────────────────────────────────────────────────
-        HWND hLogo = CreateWindowExA(0, "STATIC", "noir.wtf",
-            WS_CHILD | WS_VISIBLE | SS_CENTER,
-            0, 18, 340, 28, hwnd, nullptr, nullptr, nullptr);
-        SendMessageA(hLogo, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        HWND hSub = CreateWindowExA(0, "STATIC", "Enter your credentials to continue.",
-            WS_CHILD | WS_VISIBLE | SS_CENTER,
-            0, 48, 340, 18, hwnd, nullptr, nullptr, nullptr);
-        SendMessageA(hSub, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        // ── username ───────────────────────────────────────────────────────────
-        HWND hLU = CreateWindowExA(0, "STATIC", "Username",
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
-            30, 82, 280, 16, hwnd, (HMENU)IDC_LABEL_USER, nullptr, nullptr);
-        SendMessageA(hLU, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        HWND hUser = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
-            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-            30, 100, 280, 26, hwnd, (HMENU)IDC_USER, nullptr, nullptr);
-        SendMessageA(hUser, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        // ── key ────────────────────────────────────────────────────────────────
-        HWND hLK = CreateWindowExA(0, "STATIC", "License key",
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
-            30, 138, 280, 16, hwnd, (HMENU)IDC_LABEL_KEY, nullptr, nullptr);
-        SendMessageA(hLK, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        HWND hKey = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
-            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_PASSWORD,
-            30, 156, 280, 26, hwnd, (HMENU)IDC_KEY, nullptr, nullptr);
-        SendMessageA(hKey, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        // ── error label (hidden) ───────────────────────────────────────────────
-        HWND hErr = CreateWindowExA(0, "STATIC", "",
-            WS_CHILD | SS_CENTER,
-            30, 190, 280, 18, hwnd, (HMENU)IDC_LABEL_ERR, nullptr, nullptr);
-        SendMessageA(hErr, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        // ── login button ───────────────────────────────────────────────────────
-        HWND hBtn = CreateWindowExA(0, "BUTTON", "Login",
-            WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-            30, 216, 280, 32, hwnd, (HMENU)IDC_LOGIN, nullptr, nullptr);
-        SendMessageA(hBtn, WM_SETFONT, (WPARAM)hf, TRUE);
-
-        SetFocus(hUser);
-        return 0;
+        if (value.empty()) return {};
+        const int size = WideCharToMultiByte(CP_UTF8, 0, value.data(),
+            static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
+        if (size <= 0) return {};
+        std::string result(static_cast<size_t>(size), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, value.data(),
+            static_cast<int>(value.size()), result.data(), size, nullptr, nullptr);
+        return result;
     }
 
-    case WM_COMMAND:
+    std::string JsonEscape(const std::string& value)
     {
-        if (!st) return 0;
-
-        bool do_login = (LOWORD(wp) == IDC_LOGIN) ||
-            (LOWORD(wp) == IDC_USER && HIWORD(wp) == EN_UPDATE) ||
-            (LOWORD(wp) == IDC_KEY && HIWORD(wp) == EN_UPDATE);
-
-        // only fire on button click or Enter inside an edit
-        if (LOWORD(wp) == IDC_LOGIN ||
-            (LOWORD(wp) == IDC_USER && HIWORD(wp) == 256) ||
-            (LOWORD(wp) == IDC_KEY && HIWORD(wp) == 256))
+        std::string out;
+        out.reserve(value.size() + 8);
+        for (unsigned char ch : value)
         {
-            // actually just always handle button click
-        }
-        if (LOWORD(wp) != IDC_LOGIN) return 0;
-
-        char ubuf[256] = {}, kbuf[256] = {};
-        GetWindowTextA(GetDlgItem(hwnd, IDC_USER), ubuf, sizeof(ubuf));
-        GetWindowTextA(GetDlgItem(hwnd, IDC_KEY), kbuf, sizeof(kbuf));
-
-        bool ok = false;
-        for (const auto& acc : kAccounts)
-        {
-            if (strcmp(ubuf, acc.user) == 0 && strcmp(kbuf, acc.key) == 0)
+            switch (ch)
             {
-                ok = true; break;
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (ch < 0x20)
+                {
+                    static const char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += hex[(ch >> 4) & 0xF];
+                    out += hex[ch & 0xF];
+                }
+                else out += static_cast<char>(ch);
             }
         }
-
-        if (ok)
-        {
-            st->user = ubuf;
-            st->key = kbuf;
-            st->accepted = true;
-            DestroyWindow(hwnd);
-        }
-        else
-        {
-            HWND hErr = GetDlgItem(hwnd, IDC_LABEL_ERR);
-            SetWindowTextA(hErr, "Account not found. Please create an account at noir.wtf");
-            ShowWindow(hErr, SW_SHOW);
-        }
-        return 0;
+        return out;
     }
 
-    case WM_KEYDOWN:
-        if (wp == VK_RETURN)
-            SendMessageA(hwnd, WM_COMMAND, IDC_LOGIN, 0);
-        if (wp == VK_ESCAPE)
-            DestroyWindow(hwnd);
-        return 0;
-
-    case WM_CLOSE:
-        DestroyWindow(hwnd);
-        return 0;
-
-    case WM_DESTROY:
-        PostQuitMessage(0);
-        return 0;
-
-    case WM_CTLCOLORSTATIC:
+    bool ServerLogin(const std::wstring& username, const std::wstring& password)
     {
-        HDC hdc = (HDC)wp;
-        // error label gets red text
-        if ((HWND)lp == GetDlgItem(hwnd, IDC_LABEL_ERR))
+        const std::string user = WideToUtf8(username);
+        const std::string pass = WideToUtf8(password);
+        if (user.empty() || pass.empty()) return false;
+
+        const std::string body =
+            std::string("{\"username\":\"") + JsonEscape(user) +
+            "\",\"password\":\"" + JsonEscape(pass) + "\"}";
+
+        HttpHandle session(WinHttpOpen(L"Obscyra Desktop",
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+        if (!session.value) return false;
+
+        HttpHandle connection(WinHttpConnect(session.value, kHost,
+            INTERNET_DEFAULT_HTTPS_PORT, 0));
+        if (!connection.value) return false;
+
+        HttpHandle request(WinHttpOpenRequest(connection.value, L"POST", kPath,
+            nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+            WINHTTP_FLAG_SECURE));
+        if (!request.value) return false;
+
+        const wchar_t headers[] = L"Content-Type: application/json\r\nAccept: application/json\r\n";
+        if (!WinHttpSendRequest(request.value, headers,
+            static_cast<DWORD>(-1L),
+            const_cast<char*>(body.data()), static_cast<DWORD>(body.size()),
+            static_cast<DWORD>(body.size()), 0))
+            return false;
+
+        if (!WinHttpReceiveResponse(request.value, nullptr))
+            return false;
+
+        DWORD status = 0;
+        DWORD statusSize = sizeof(status);
+        if (!WinHttpQueryHeaders(request.value,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize,
+            WINHTTP_NO_HEADER_INDEX) || status != 200)
+            return false;
+
+        std::string response;
+        for (;;)
         {
-            SetTextColor(hdc, RGB(220, 60, 60));
-            SetBkMode(hdc, TRANSPARENT);
-            return (LRESULT)GetStockObject(NULL_BRUSH);
+            DWORD available = 0;
+            if (!WinHttpQueryDataAvailable(request.value, &available))
+                return false;
+            if (available == 0) break;
+
+            const size_t oldSize = response.size();
+            response.resize(oldSize + available);
+            DWORD received = 0;
+            if (!WinHttpReadData(request.value, response.data() + oldSize,
+                available, &received))
+                return false;
+            response.resize(oldSize + received);
+            if (received == 0) break;
         }
-        return (LRESULT)GetStockObject(WHITE_BRUSH);
+
+        // The API returns {"ok":true,...} only after validating the password.
+        const size_t key = response.find("\"ok\"");
+        if (key == std::string::npos) return false;
+        const size_t colon = response.find(':', key + 4);
+        if (colon == std::string::npos) return false;
+        size_t value = colon + 1;
+        while (value < response.size() &&
+            std::isspace(static_cast<unsigned char>(response[value])))
+            ++value;
+        return response.compare(value, 4, "true") == 0;
     }
 
-    case WM_CTLCOLOREDIT:
-        return (LRESULT)GetStockObject(WHITE_BRUSH);
-    }
+    constexpr int IDC_USERNAME = 201;
+    constexpr int IDC_PASSWORD = 202;
+    constexpr int IDC_LOGIN = 203;
+    constexpr int IDC_STATUS = 204;
 
-    return DefWindowProcA(hwnd, msg, wp, lp);
+    struct LoginState
+    {
+        bool accepted = false;
+        bool closed = false;
+        HFONT font = nullptr;
+        HBRUSH background = nullptr;
+        HBRUSH editBackground = nullptr;
+    };
+
+    LRESULT CALLBACK LoginWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        auto* state = reinterpret_cast<LoginState*>(
+            GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+
+        if (message == WM_NCCREATE)
+        {
+            auto* create = reinterpret_cast<CREATESTRUCTW*>(lParam);
+            state = static_cast<LoginState*>(create->lpCreateParams);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                reinterpret_cast<LONG_PTR>(state));
+        }
+
+        switch (message)
+        {
+        case WM_CREATE:
+        {
+            state->font = CreateFontW(-17, 0, 0, 0, FW_NORMAL, FALSE, FALSE,
+                FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+            state->background = CreateSolidBrush(RGB(7, 13, 27));
+            state->editBackground = CreateSolidBrush(RGB(15, 25, 43));
+
+            auto add = [&](DWORD exStyle, const wchar_t* cls, const wchar_t* text,
+                DWORD style, int x, int y, int width, int height, int id)
+            {
+                HWND control = CreateWindowExW(exStyle, cls, text,
+                    WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+                    hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                    GetModuleHandleW(nullptr), nullptr);
+                if (control && state->font)
+                    SendMessageW(control, WM_SETFONT,
+                        reinterpret_cast<WPARAM>(state->font), TRUE);
+                return control;
+            };
+
+            add(0, L"STATIC", L"OBSCYRA", SS_CENTER,
+                28, 25, 344, 34, 0);
+            add(0, L"STATIC", L"Sign in with your Obscyra account",
+                SS_CENTER, 28, 61, 344, 22, 0);
+
+            add(0, L"STATIC", L"Username", SS_LEFT,
+                42, 105, 316, 20, 0);
+            add(WS_EX_CLIENTEDGE, L"EDIT", L"",
+                ES_AUTOHSCROLL | WS_TABSTOP, 42, 128, 316, 30, IDC_USERNAME);
+
+            add(0, L"STATIC", L"Password", SS_LEFT,
+                42, 174, 316, 20, 0);
+            add(WS_EX_CLIENTEDGE, L"EDIT", L"",
+                ES_AUTOHSCROLL | ES_PASSWORD | WS_TABSTOP,
+                42, 197, 316, 30, IDC_PASSWORD);
+
+            add(0, L"STATIC", L"", SS_CENTER,
+                32, 237, 336, 24, IDC_STATUS);
+            add(0, L"BUTTON", L"Sign in",
+                BS_DEFPUSHBUTTON | WS_TABSTOP, 42, 270, 316, 36, IDC_LOGIN);
+
+            SetFocus(GetDlgItem(hwnd, IDC_USERNAME));
+            return 0;
+        }
+
+        case WM_COMMAND:
+            if (LOWORD(wParam) == IDC_LOGIN && HIWORD(wParam) == BN_CLICKED)
+            {
+                wchar_t username[256]{};
+                wchar_t password[256]{};
+                GetWindowTextW(GetDlgItem(hwnd, IDC_USERNAME), username, 256);
+                GetWindowTextW(GetDlgItem(hwnd, IDC_PASSWORD), password, 256);
+
+                HWND button = GetDlgItem(hwnd, IDC_LOGIN);
+                HWND status = GetDlgItem(hwnd, IDC_STATUS);
+                EnableWindow(button, FALSE);
+                SetWindowTextW(status, L"Connecting securely...");
+                UpdateWindow(hwnd);
+
+                if (ServerLogin(username, password))
+                {
+                    state->accepted = true;
+                    state->closed = true;
+                    DestroyWindow(hwnd);
+                }
+                else
+                {
+                    SetWindowTextW(status,
+                        L"Login failed. Check your username and password.");
+                    EnableWindow(button, TRUE);
+                    SetFocus(GetDlgItem(hwnd, IDC_PASSWORD));
+                }
+                return 0;
+            }
+            break;
+
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE)
+            {
+                state->closed = true;
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            break;
+
+        case WM_CTLCOLORSTATIC:
+        {
+            HDC dc = reinterpret_cast<HDC>(wParam);
+            SetBkMode(dc, TRANSPARENT);
+            HWND control = reinterpret_cast<HWND>(lParam);
+            if (control == GetDlgItem(hwnd, IDC_STATUS))
+                SetTextColor(dc, RGB(239, 105, 145));
+            else
+                SetTextColor(dc, RGB(220, 229, 242));
+            return reinterpret_cast<LRESULT>(state->background);
+        }
+
+        case WM_CTLCOLOREDIT:
+        {
+            HDC dc = reinterpret_cast<HDC>(wParam);
+            SetTextColor(dc, RGB(240, 244, 250));
+            SetBkColor(dc, RGB(15, 25, 43));
+            return reinterpret_cast<LRESULT>(state->editBackground);
+        }
+
+        case WM_ERASEBKGND:
+        {
+            RECT rect{};
+            GetClientRect(hwnd, &rect);
+            FillRect(reinterpret_cast<HDC>(wParam), &rect, state->background);
+            return 1;
+        }
+
+        case WM_CLOSE:
+            state->closed = true;
+            DestroyWindow(hwnd);
+            return 0;
+
+        case WM_DESTROY:
+            if (state->font) { DeleteObject(state->font); state->font = nullptr; }
+            if (state->background) { DeleteObject(state->background); state->background = nullptr; }
+            if (state->editBackground) { DeleteObject(state->editBackground); state->editBackground = nullptr; }
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-namespace auth {
-
+namespace auth
+{
     bool check()
     {
-        return true;  // login bypassed — no auth window
+        LoginState state{};
 
-        DlgState state;
-
-        // ── register window class ──────────────────────────────────────────────
-        WNDCLASSEXA wc = {};
+        WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
-        wc.style = CS_HREDRAW | CS_VREDRAW;
-        wc.lpfnWndProc = AuthWndProc;
-        wc.hInstance = GetModuleHandleA(nullptr);
-        wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-        wc.lpszClassName = "NoirAuthWnd";
-        wc.hIcon = LoadIconA(nullptr, IDI_APPLICATION);
-        wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
-        RegisterClassExA(&wc);
+        wc.lpfnWndProc = LoginWndProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = nullptr;
+        wc.lpszClassName = L"ObscyraAuthWindow";
 
-        // ── center on screen ───────────────────────────────────────────────────
-        const int W = 340, H = 268;
-        int sx = GetSystemMetrics(SM_CXSCREEN);
-        int sy = GetSystemMetrics(SM_CYSCREEN);
+        if (!RegisterClassExW(&wc) &&
+            GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+            return false;
 
-        HWND hwnd = CreateWindowExA(
-            WS_EX_TOPMOST | WS_EX_DLGMODALFRAME,
-            "NoirAuthWnd",
-            "noir.wtf — Login",
+        constexpr int width = 420;
+        constexpr int height = 360;
+        const int x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
+        const int y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
+
+        HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_DLGMODALFRAME,
+            wc.lpszClassName, L"Obscyra — Sign in",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-            (sx - W) / 2, (sy - H) / 2, W, H,
-            nullptr, nullptr, GetModuleHandleA(nullptr), &state);
+            x, y, width, height, nullptr, nullptr, wc.hInstance, &state);
 
         if (!hwnd)
         {
-            MessageBoxA(nullptr, "Failed to create auth window.", "noir.wtf", MB_ICONERROR);
+            UnregisterClassW(wc.lpszClassName, wc.hInstance);
+            MessageBoxW(nullptr, L"Unable to open the Obscyra sign-in window.",
+                L"Obscyra", MB_ICONERROR | MB_OK);
             return false;
         }
 
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
 
-        // ── message loop ───────────────────────────────────────────────────────
-        MSG msg;
-        while (GetMessageA(&msg, nullptr, 0, 0))
+        MSG msg{};
+        while (IsWindow(hwnd))
         {
-            if (IsDialogMessageA(hwnd, &msg)) continue;
+            const BOOL result = GetMessageW(&msg, nullptr, 0, 0);
+            if (result <= 0) break;
+            if (IsDialogMessageW(hwnd, &msg)) continue;
             TranslateMessage(&msg);
-            DispatchMessageA(&msg);
+            DispatchMessageW(&msg);
         }
 
-        UnregisterClassA("NoirAuthWnd", GetModuleHandleA(nullptr));
+        if (IsWindow(hwnd)) DestroyWindow(hwnd);
+        UnregisterClassW(wc.lpszClassName, wc.hInstance);
         return state.accepted;
     }
-
-} // namespace auth
+}
