@@ -1,9 +1,12 @@
 ﻿#pragma once
 #include <windows.h>
 #include <sdk/sdk.h>
+#include <mutex>
 
 namespace game
 {
+	// Serializes updates to shared Roblox instance pointers across worker threads.
+	inline std::mutex state_mutex;
 	inline rbx::instance_t datamodel{};
 	inline rbx::visualengine_t visengine{};
 	inline rbx::instance_t workspace{};
