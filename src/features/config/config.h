@@ -27,7 +27,7 @@ namespace config
 
 namespace external_config
 {
-	inline std::string cheat_name = "noir.wtf";
+	inline std::string cheat_name = "Obscyra";
 	inline std::string autoload_config = "";
 	inline bool hide_console = true;
 
