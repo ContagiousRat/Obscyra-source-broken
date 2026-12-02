@@ -148,26 +148,51 @@ int main()
         }
     }
 
-    // Wait for game to fully load (DataModel + Players must be valid)
+    // Wait for Roblox's DataModel, but do not block startup on the Players
+    // service. Roblox can expose the DataModel before all services are ready.
     printf("Waiting for game to load...\n");
     std::uint64_t fake_datamodel = 0;
+    auto last_game_wait_log = std::chrono::steady_clock::now();
     while (true)
     {
-        fake_datamodel = memory->read<std::uint64_t>(memory->get_module_address() + Offsets::FakeDataModel::Pointer);
-        if (fake_datamodel != 0)
+        const std::uint64_t module = memory->get_module_address();
+        if (module != 0)
         {
-            game::datamodel = rbx::instance_t(memory->read<std::uint64_t>(fake_datamodel + Offsets::FakeDataModel::RealDataModel));
-            if (game::datamodel.address != 0)
+            fake_datamodel = memory->read<std::uint64_t>(
+                module + Offsets::FakeDataModel::Pointer);
+
+            if (fake_datamodel != 0)
             {
-                game::players = game::datamodel.find_first_child_by_class("Players");
-                if (game::players.address != 0)
+                const std::uint64_t real_datamodel = memory->read<std::uint64_t>(
+                    fake_datamodel + Offsets::FakeDataModel::RealDataModel);
+
+                if (real_datamodel != 0)
+                {
+                    game::datamodel = rbx::instance_t(real_datamodel);
+
+                    // This service may appear a little later. Its absence should
+                    // not keep the app from finishing startup and showing login.
+                    game::players = game::datamodel.find_first_child_by_class("Players");
                     break;
+                }
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+        if (std::chrono::steady_clock::now() - last_game_wait_log >= std::chrono::seconds(10))
+        {
+            printf("Still waiting for Roblox DataModel (module: %s, FakeDataModel: %s)...\n",
+                module != 0 ? "found" : "missing",
+                fake_datamodel != 0 ? "found" : "missing");
+            last_game_wait_log = std::chrono::steady_clock::now();
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
-    game::visengine = { memory->read<std::uint64_t>(memory->get_module_address() + Offsets::VisualEngine::Pointer) };
-    printf("Game loaded!\n");
+
+    game::visengine = { memory->read<std::uint64_t>(
+        memory->get_module_address() + Offsets::VisualEngine::Pointer) };
+    printf("Game loaded! Players service: %s\n",
+        game::players.address != 0 ? "ready" : "not ready yet");
 
     // Validate all offsets by reading through them
     {
