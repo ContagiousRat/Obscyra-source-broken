@@ -60,9 +60,9 @@ namespace login {
     static std::string s_logged_user;
 
     // ── accent (rose red from obscyra) ───────────────────────────────────────────
-    static constexpr float AC_R = 232.f / 255.f;
-    static constexpr float AC_G = 64.f / 255.f;
-    static constexpr float AC_B = 122.f / 255.f;
+    static constexpr float AC_R = 88.f / 255.f;
+    static constexpr float AC_G = 154.f / 255.f;
+    static constexpr float AC_B = 238.f / 255.f;
     static ImVec4 accent() { return ImVec4(AC_R, AC_G, AC_B, 1.f); }
     static ImU32  accentU32(int alpha = 255) { return IM_COL32((int)(AC_R * 255), (int)(AC_G * 255), (int)(AC_B * 255), alpha); }
     static ImU32  accentLightU32(int alpha = 255) {
@@ -616,7 +616,7 @@ namespace login {
     // ── main render (call every frame) ───────────────────────────────────────────
     static void render()
     {
-        // auto-login on first frame
+        // Login-only screen. Registration and the decorative logo have been removed.
         if (!s_init_done) {
             s_init_done = true;
             try_auto_login();
@@ -627,236 +627,106 @@ namespace login {
         float dt = io.DeltaTime;
         if (dt > 0.05f) dt = 0.05f;
 
-        // animate page switch (login <-> register)
-        float pageTarget = s_register ? 1.f : 0.f;
-        s_page_anim += (pageTarget - s_page_anim) * clampf(dt * 10.f, 0.f, 1.f);
-        if (fabsf(s_page_anim - pageTarget) < 0.005f) s_page_anim = pageTarget;
+        if (s_error_timer > 0.f) {
+            s_error_timer -= dt;
+            if (s_error_timer <= 0.f) s_error[0] = 0;
+        }
 
-        // star/logo pulse
-        s_star_pulse += dt * 1.2f;
-        if (s_star_pulse > 6.283185f) s_star_pulse -= 6.283185f;
-
-        // tick message timers
-        if (s_error_timer > 0) { s_error_timer -= dt; if (s_error_timer <= 0) s_error[0] = 0; }
-        if (s_success_timer > 0) { s_success_timer -= dt; if (s_success_timer <= 0) s_success[0] = 0; }
-
-        // NO fullscreen dark bg — floating panel, transparent behind
-
-        // card dimensions
-        const float CARD_W = 380.f;
-        float CARD_H = s_register ? 430.f : 400.f;
-        static float s_card_h = 400.f;
-        s_card_h += (CARD_H - s_card_h) * clampf(dt * 12.f, 0.f, 1.f);
-
-        // ── floating, draggable window ───────────────────────────────────────
-        // center only on first appear — user can drag after that
+        constexpr float CARD_W = 380.f;
+        constexpr float CARD_H = 350.f;
         ImGui::SetNextWindowPos(
-            ImVec2((io.DisplaySize.x - CARD_W) / 2.f, (io.DisplaySize.y - s_card_h) / 2.f),
+            ImVec2((io.DisplaySize.x - CARD_W) * 0.5f,
+                   (io.DisplaySize.y - CARD_H) * 0.5f),
             ImGuiCond_Appearing);
-        ImGui::SetNextWindowSize(ImVec2(CARD_W, s_card_h));
+        ImGui::SetNextWindowSize(ImVec2(CARD_W, CARD_H));
 
-        // card-style bg on the window itself (not transparent)
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(16.f / 255, 18.f / 255, 30.f / 255, 0.96f));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(40.f / 255, 42.f / 255, 60.f / 255, 0.7f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36, 0));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(16.f / 255, 18.f / 255, 30.f / 255, 0.98f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(48.f / 255, 58.f / 255, 76.f / 255, 0.85f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36.f, 0.f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
 
-        // NoMove REMOVED — window is draggable
         ImGui::Begin("##login", nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoSavedSettings);
 
-        // get actual window pos (changes when dragged)
-        ImVec2 wpos = ImGui::GetWindowPos();
-        float cx = wpos.x;
-        float cy = wpos.y;
-
+        const ImVec2 wpos = ImGui::GetWindowPos();
+        const float cx = wpos.x;
+        const float cy = wpos.y;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImDrawList* bgdl = ImGui::GetBackgroundDrawList();
-        float padX = 36.f;
-        float contentW = CARD_W - padX * 2;
+        constexpr float padX = 36.f;
+        constexpr float contentW = CARD_W - padX * 2.f;
 
-        // card shadow (behind window, on bg drawlist)
-        for (int i = 3; i >= 0; i--) {
-            float spread = (float)(i + 1) * 4.f;
-            int alpha = 30 - i * 6;
+        for (int i = 3; i >= 0; --i) {
+            const float spread = static_cast<float>(i + 1) * 4.f;
+            const int alpha = 30 - i * 6;
             bgdl->AddRectFilled(
                 ImVec2(cx - spread, cy - spread),
-                ImVec2(cx + CARD_W + spread, cy + s_card_h + spread),
+                ImVec2(cx + CARD_W + spread, cy + CARD_H + spread),
                 IM_COL32(0, 0, 0, alpha), 16.f + spread);
         }
 
-        // subtle accent glow on top edge
-        dl->AddRectFilled(ImVec2(cx + 40, cy), ImVec2(cx + CARD_W - 40, cy + 2), accentU32(60), 1.f);
+        // Simple text-only header; no logo, image, or decorative graphic.
+        const char* title = "Welcome Back";
+        const ImVec2 titleSize = ImGui::CalcTextSize(title);
+        const float titleFontSize = ImGui::GetFontSize() * 1.45f;
+        dl->AddText(ImGui::GetFont(), titleFontSize,
+            ImVec2(cx + (CARD_W - titleSize.x * 1.45f) * 0.5f, cy + 34.f),
+            COL_TEXT, title);
 
-        // ── logo icon (or star fallback) ─────────────────────────────────────
-        if (s_logo_srv) {
-            float scale = 1.5f;
-            float pulse = 1.f + sinf(s_star_pulse) * 0.05f;
-            float logoDrawW = LOGO_W * scale * pulse;
-            float logoDrawH = LOGO_H * scale * pulse;
-            float logoX = cx + (CARD_W - logoDrawW) / 2.f;
-            float logoY = cy + 18.f;
-            dl->AddImage((ImTextureID)s_logo_srv,
-                ImVec2(logoX, logoY),
-                ImVec2(logoX + logoDrawW, logoY + logoDrawH));
-        }
-        else {
-            // fallback: procedural star
-            float starSize = 18.f + sinf(s_star_pulse) * 2.f;
-            ImVec2 starC(cx + CARD_W / 2, cy + 42);
-            draw_star(dl, starC, starSize, COL_TEXT);
-            float s2 = 6.f + sinf(s_star_pulse + 1.5f) * 1.5f;
-            draw_star(dl, ImVec2(starC.x - 18, starC.y - 12), s2, IM_COL32(235, 238, 248, 120));
-            draw_star(dl, ImVec2(starC.x + 20, starC.y - 8), s2 * 0.7f, IM_COL32(235, 238, 248, 80));
-        }
+        const char* subtitle = "Sign in to your Obscyra account";
+        const ImVec2 subtitleSize = ImGui::CalcTextSize(subtitle);
+        dl->AddText(ImVec2(cx + (CARD_W - subtitleSize.x) * 0.5f, cy + 70.f),
+            COL_DIM, subtitle);
 
-        // ── title ────────────────────────────────────────────────────────────
-        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 72));
-        {
-            const char* title = s_register ? "Create Account" : "Welcome Back";
-            ImVec2 ts = ImGui::CalcTextSize(title);
-            float titleX = cx + (CARD_W - ts.x) / 2;
-            ImFont* font = ImGui::GetFont();
-            float fontSize = ImGui::GetFontSize() * 1.45f;
-            dl->AddText(font, fontSize, ImVec2(titleX, cy + 70), COL_TEXT, title);
-        }
-
-        // ── subtitle + switch link ───────────────────────────────────────────
-        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 102));
-        {
-            const char* pre = s_register ? "Already have an account? " : "Don't have an account yet? ";
-            const char* link = s_register ? "Log in" : "Sign up";
-            ImVec2 preSize = ImGui::CalcTextSize(pre);
-            ImVec2 linkSize = ImGui::CalcTextSize(link);
-            float totalW = preSize.x + linkSize.x;
-            float startX = cx + (CARD_W - totalW) / 2;
-
-            dl->AddText(ImVec2(startX, cy + 102), COL_DIM, pre);
-            ImGui::SetCursorScreenPos(ImVec2(startX + preSize.x, cy + 100));
-            if (link_text(link, accentU32())) {
-                s_register = !s_register;
-                s_error[0] = 0; s_success[0] = 0;
-                s_pass[0] = 0; s_pass2[0] = 0;
-            }
-        }
-
-        // ── input fields ─────────────────────────────────────────────────────
-        float fieldY = cy + 135;
-        ImGui::SetCursorScreenPos(ImVec2(cx + padX, fieldY));
+        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 105.f));
         input_field("user", "Username", s_user, sizeof(s_user));
 
         bool dummy_eye = true;
         input_field("pass", "Password", s_pass, sizeof(s_pass), true, &dummy_eye);
 
-        // confirm password (register only, fades in)
-        if (s_page_anim > 0.01f) {
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, s_page_anim);
-            input_field("pass2", "Confirm Password", s_pass2, sizeof(s_pass2), true, nullptr);
-            ImGui::PopStyleVar();
-        }
+        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 222.f));
+        accent_checkbox("Remember me", &s_remember_me);
 
-        // ── remember me checkbox (login only) ────────────────────────────────
-        if (!s_register) {
-            accent_checkbox("Remember me", &s_remember_me);
-        }
-
-        // ── error / success message ──────────────────────────────────────────
         if (s_error[0]) {
-            float alpha = clampf(s_error_timer, 0.f, 1.f);
-            ImVec2 es = ImGui::CalcTextSize(s_error);
-            float ex = cx + (CARD_W - es.x) / 2;
-            ImVec2 ep = ImGui::GetCursorScreenPos();
-            int ea = (int)(alpha * 255);
-            dl->AddText(ImVec2(ex, ep.y), IM_COL32(255, 82, 82, ea), s_error);
-            ImGui::Dummy(ImVec2(0, es.y + 6));
-        }
-        if (s_success[0]) {
-            float alpha = clampf(s_success_timer, 0.f, 1.f);
-            ImVec2 ss = ImGui::CalcTextSize(s_success);
-            float sx = cx + (CARD_W - ss.x) / 2;
-            ImVec2 sp = ImGui::GetCursorScreenPos();
-            int sa = (int)(alpha * 255);
-            dl->AddText(ImVec2(sx, sp.y), IM_COL32(46, 224, 138, sa), s_success);
-            ImGui::Dummy(ImVec2(0, ss.y + 6));
+            const ImVec2 errorSize = ImGui::CalcTextSize(s_error);
+            const float errorX = cx + (CARD_W - errorSize.x) * 0.5f;
+            const float alpha = clampf(s_error_timer, 0.f, 1.f);
+            dl->AddText(ImVec2(errorX, cy + 250.f),
+                IM_COL32(255, 100, 100, static_cast<int>(alpha * 255.f)), s_error);
         }
 
-        // ── spacing before button ────────────────────────────────────────────
-        if (!s_error[0] && !s_success[0])
-            ImGui::Dummy(ImVec2(0, 8));
+        ImGui::SetCursorScreenPos(ImVec2(cx + padX, cy + 270.f));
+        if (accent_button("Log in", contentW)) {
+            std::string user(s_user);
+            std::string pass(s_pass);
 
-        // ── action button ────────────────────────────────────────────────────
-        {
-            const char* btnLabel = s_register ? "Create Account" : "Log in";
-            if (accent_button(btnLabel, contentW)) {
-                std::string user(s_user);
-                std::string pass(s_pass);
+            while (!user.empty() && user.back() == ' ') user.pop_back();
+            while (!user.empty() && user.front() == ' ') user.erase(user.begin());
 
-                while (!user.empty() && user.back() == ' ') user.pop_back();
-                while (!user.empty() && user.front() == ' ') user.erase(user.begin());
-
-                if (user.empty()) {
-                    set_error("Username cannot be empty");
-                }
-                else if (pass.empty()) {
-                    set_error("Password cannot be empty");
-                }
-                else if (s_register) {
-                    std::string pass2(s_pass2);
-                    if (pass.size() < 4) {
-                        set_error("Password must be at least 4 characters");
-                    }
-                    else if (pass != pass2) {
-                        set_error("Passwords do not match");
-                    }
-                    else if (account_exists(user)) {
-                        set_error("Username already taken");
-                    }
-                    else if (create_account(user, pass)) {
-                        // auto-login after register — straight to UI
-                        s_authed = true;
-                        s_logged_user = user;
-                        if (s_remember_me) {
-                            save_session(user, sha256(pass));
-                        }
-                        memset(s_pass, 0, sizeof(s_pass));
-                        memset(s_pass2, 0, sizeof(s_pass2));
-                    }
-                    else {
-                        set_error("Failed to create account");
-                    }
-                }
-                else {
-                    if (validate(user, pass)) {
-                        s_authed = true;
-                        s_logged_user = user;
-                        if (s_remember_me) {
-                            save_session(user, sha256(pass));
-                        }
-                        memset(s_pass, 0, sizeof(s_pass));
-                        memset(s_pass2, 0, sizeof(s_pass2));
-                    }
-                    else {
-                        set_error("Invalid username or password");
-                    }
-                }
+            if (user.empty()) {
+                set_error("Username cannot be empty");
+            }
+            else if (pass.empty()) {
+                set_error("Password cannot be empty");
+            }
+            else if (validate(user, pass)) {
+                s_authed = true;
+                s_logged_user = user;
+                if (s_remember_me)
+                    save_session(user, sha256(pass));
+                memset(s_pass, 0, sizeof(s_pass));
+                memset(s_pass2, 0, sizeof(s_pass2));
+            }
+            else {
+                set_error("Invalid username or password");
             }
         }
 
-        // ── bottom text ──────────────────────────────────────────────────────
-        {
-            const char* footer = "obscyra";
-            ImVec2 fs = ImGui::CalcTextSize(footer);
-            float fx = cx + (CARD_W - fs.x) / 2;
-            dl->AddText(ImVec2(fx, cy + s_card_h - 28), IM_COL32(60, 64, 85, 255), footer);
-        }
-
-        // FIX: clicking empty card space releases text input focus
-        if (ImGui::IsMouseClicked(0) && !ImGui::IsAnyItemHovered()) {
+        if (ImGui::IsMouseClicked(0) && !ImGui::IsAnyItemHovered())
             ImGui::ClearActiveID();
-        }
 
         ImGui::End();
         ImGui::PopStyleVar(3);
