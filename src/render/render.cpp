@@ -13,7 +13,6 @@
 #include <cfloat>
 
 #include <settings.h>
-#include <features/spotify/spotify.h>
 #include <features/lighting/lightning/lightning.h>
 #include <features/esp/esp.h>
 #include <features/rage/desync/desync.h>
@@ -116,11 +115,6 @@ namespace
 	}
 }
 
-// ── Spotify pill click-through hit-test state ────────────────────────────────
-// Updated every frame by spotify_glue_update_hittest(); read by wnd_proc.
-static RECT s_spotify_rect = {};
-static bool s_spotify_visible = false;
-
 // ── Topbar hit-test — updated every frame by draw_topbar(), read by wnd_proc ─
 static RECT s_topbar_rect = {};
 static bool s_topbar_visible = true; // topbar always draws
@@ -188,12 +182,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			g_topbar_settings_open || g_topbar_config_open)
 			return HTCLIENT;
 
-		if (s_spotify_visible)
-		{
-			POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-			if (PtInRect(&s_spotify_rect, pt))
-				return HTCLIENT;
-		}
 		return HTTRANSPARENT;
 	}
 	}
@@ -472,7 +460,6 @@ bool render_t::create_imgui()
 	if (detail->device && detail->device_context)
 	{
 		g_avatar_manager = std::make_unique<AvatarManager>(detail->device, detail->device_context);
-		spotify::init(detail->device, detail->device_context);
 	}
 
 	return true;
@@ -495,7 +482,6 @@ void render_t::destroy_window()
 void render_t::destroy_imgui()
 {
 	if (!imgui_initialized) return;
-	spotify::shutdown();
 	ImGui_ImplDX11_Shutdown();
 	ImGui_ImplWin32_Shutdown();
 	ImGui::DestroyContext();
@@ -524,8 +510,6 @@ void render_t::start_render()
 	ImGui_ImplWin32_NewFrame();
 	ImGui::NewFrame();
 
-	// Spotify: update WinRT state every frame (always runs, even when menu is open)
-	spotify::tick();
 	features::skinchanger::tick();
 
 	esp_font = (settings::visuals::esp_font == 0) ? esp_font_tahoma : esp_font_sp7;
@@ -555,24 +539,6 @@ void render_t::end_render()
 	detail->device_context->ClearRenderTargetView(detail->render_target_view, clear_color);
 
 	ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-
-	// Update click-through hittest rect so the pill captures mouse when visible
-	if (!running && spotify::enabled)
-	{
-		ImGuiWindow* pill = ImGui::FindWindowByName("##spotify_widget");
-		if (pill)
-		{
-			s_spotify_rect = {
-				static_cast<LONG>(pill->Pos.x),
-				static_cast<LONG>(pill->Pos.y),
-				static_cast<LONG>(pill->Pos.x + pill->Size.x),
-				static_cast<LONG>(pill->Pos.y + pill->Size.y)
-			};
-			s_spotify_visible = true;
-		}
-		else { s_spotify_visible = false; }
-	}
-	else { s_spotify_visible = false; }
 
 	detail->swap_chain->Present(settings::menu::vsync ? 1 : 0, 0);
 }
@@ -1270,9 +1236,6 @@ static void draw_panel_settings()
 	ImGui::Checkbox("Streamproof", &settings::menu::streamproof);
 	ImGui::Checkbox("VSync", &settings::menu::vsync);
 	ImGui::Checkbox("Performance Mode", &settings::menu::performance_mode);
-	ImGui::Separator();
-	ImGui::Checkbox("Music Player", &spotify::enabled);
-	ImGui::Separator();
 
 	ImGui::End();
 	ImGui::PopStyleVar(2);
@@ -1992,7 +1955,4 @@ void render_t::render_visuals()
 	// Lightning bolt overlay — drawn every frame when enabled
 	lighting::lightning::render();
 
-	// Spotify pill: only visible when menu is closed (overlay passthrough mode)
-	if (!running && spotify::enabled)
-		spotify::render();
 }
