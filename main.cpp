@@ -148,9 +148,9 @@ int main()
         }
     }
 
-    // Wait for Roblox's DataModel, but do not block startup on the Players
-    // service. Roblox can expose the DataModel before all services are ready.
-    printf("Waiting for game to load...\n");
+    // Wait until the core Roblox services required by the feature threads exist.
+    // Keep refreshing the DataModel/Players pointers while Roblox finishes loading.
+    printf("Waiting for game to load (DataModel + Players)...\n");
     std::uint64_t fake_datamodel = 0;
     auto last_game_wait_log = std::chrono::steady_clock::now();
     while (true)
@@ -169,20 +169,22 @@ int main()
                 if (real_datamodel != 0)
                 {
                     game::datamodel = rbx::instance_t(real_datamodel);
-
-                    // This service may appear a little later. Its absence should
-                    // not keep the app from finishing startup and showing login.
                     game::players = game::datamodel.find_first_child_by_class("Players");
-                    break;
+
+                    // Do not start feature threads until Players is valid.
+                    if (game::players.address != 0)
+                        break;
                 }
             }
         }
 
         if (std::chrono::steady_clock::now() - last_game_wait_log >= std::chrono::seconds(10))
         {
-            printf("Still waiting for Roblox DataModel (module: %s, FakeDataModel: %s)...\n",
+            printf("Still waiting for game services (module: %s, FakeDataModel: %s, DataModel: %s, Players: %s)...\n",
                 module != 0 ? "found" : "missing",
-                fake_datamodel != 0 ? "found" : "missing");
+                fake_datamodel != 0 ? "found" : "missing",
+                game::datamodel.address != 0 ? "found" : "missing",
+                game::players.address != 0 ? "found" : "missing");
             last_game_wait_log = std::chrono::steady_clock::now();
         }
 
@@ -191,8 +193,7 @@ int main()
 
     game::visengine = { memory->read<std::uint64_t>(
         memory->get_module_address() + Offsets::VisualEngine::Pointer) };
-    printf("Game loaded! Players service: %s\n",
-        game::players.address != 0 ? "ready" : "not ready yet");
+    printf("Game loaded!\n");
 
     // Validate all offsets by reading through them
     {
