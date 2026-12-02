@@ -205,7 +205,7 @@ bool render_t::create_window()
 {
 	detail->window_class.cbSize = sizeof(detail->window_class);
 	detail->window_class.style = CS_CLASSDC;
-	detail->window_class.lpszClassName = "T4";
+	detail->window_class.lpszClassName = "ObscyraOverlay";
 	detail->window_class.hInstance = GetModuleHandleA(0);
 	detail->window_class.hIcon = LoadIconA(detail->window_class.hInstance, MAKEINTRESOURCEA(101));
 	detail->window_class.hIconSm = detail->window_class.hIcon;
