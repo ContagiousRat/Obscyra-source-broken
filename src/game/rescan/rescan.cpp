@@ -11,6 +11,7 @@
 #include <sdk/sdk.h>
 #include <Offsets/Offsets.hpp>
 #include <game/game.h>
+#include <cache/cache.h>
 
 namespace {
     // During place transitions Roblox can briefly expose the Players service
@@ -304,43 +305,75 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
             return false;
         }
 
-        uint64_t gameid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::GameId);
-        uint64_t placeid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::PlaceId);
+        const uint64_t gameid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::GameId);
+        const uint64_t placeid = memory->read<uint64_t>(datamodel.address + Offsets::DataModel::PlaceId);
 
-        // Refresh every server-owned pointer on every rescan. A teleport can keep the
-        // process and DataModel alive while replacing Players, Workspace, or the character.
+        rbx::instance_t nextWorkspace = datamodel.find_first_child_by_class("Workspace");
+        rbx::instance_t nextPlayers = find_players_service(datamodel);
+        rbx::instance_t nextLocalPlayer{};
+        rbx::instance_t nextCharacter{};
+        if (nextPlayers.address) {
+            nextLocalPlayer = memory->read<rbx::instance_t>(nextPlayers.address + Offsets::Player::LocalPlayer);
+            if (nextLocalPlayer.address) {
+                rbx::player_t player{ nextLocalPlayer.address };
+                nextCharacter = { player.get_model_instance().address };
+            }
+        }
+
+        const bool gameBoundary = dataModelChanged ||
+            last_datamodel != datamodel.address ||
+            last_gameid != gameid ||
+            last_placeid != placeid ||
+            last_workspace != nextWorkspace.address ||
+            last_players != nextPlayers.address ||
+            lastLocalPlayer != nextLocalPlayer.address ||
+            game::local_character.address != nextCharacter.address;
+
+        if (gameBoundary) {
+            game::datamodel = {};
+            game::visengine = {};
+            game::workspace = {};
+            game::players = {};
+            game::local_player = {};
+            game::local_character = {};
+            game::camera = 0;
+            game::is_phantom_forces = false;
+            game::is_murder_mystery_2 = false;
+            game::is_lumber_tycoon_2 = false;
+            {
+                std::lock_guard<std::mutex> cacheLock(cache::mtx);
+                cache::cached_players.clear();
+                cache::cached_local_player = {};
+            }
+            {
+                std::lock_guard<std::mutex> smartCacheLock(g_smartCache.cacheMutex);
+                g_smartCache.cachedState = GameState{};
+                g_smartCache.isValid = false;
+                g_smartCache.lastUpdate = {};
+                g_smartCache.lastFullScan = {};
+                g_smartCache.cacheHits = 0;
+                g_smartCache.totalQueries = 0;
+            }
+        }
+
+        // Re-resolve all live pointers only after discarding the previous place state.
+        game::datamodel = datamodel;
         game::workspace = datamodel.find_first_child_by_class("Workspace");
         game::players = find_players_service(datamodel);
         game::local_player = {};
         game::local_character = {};
-        game::camera = 0;
-
+        game::camera = game::workspace.address
+            ? memory->read<uint64_t>(game::workspace.address + Offsets::Workspace::CurrentCamera)
+            : 0;
         if (game::players.address) {
             game::local_player = memory->read<rbx::instance_t>(game::players.address + Offsets::Player::LocalPlayer);
             if (game::local_player.address) {
-                rbx::player_t local_player_obj = { game::local_player.address };
-                game::local_character = { local_player_obj.get_model_instance().address };
+                rbx::player_t player{ game::local_player.address };
+                game::local_character = { player.get_model_instance().address };
             }
         }
-
         game::visengine = { memory->read<std::uint64_t>(memory->get_module_address() + Offsets::VisualEngine::Pointer) };
-
-        bool hasChanges = false;
-        if (last_datamodel != game::datamodel.address) {
-            hasChanges = true;
-        }
-        if (last_visengine != game::visengine.address) {
-            hasChanges = true;
-        }
-        if (last_workspace != game::workspace.address) {
-            hasChanges = true;
-        }
-        if (last_players != game::players.address) {
-            hasChanges = true;
-        }
-        if (last_gameid != gameid || last_placeid != placeid || dataModelChanged) {
-            hasChanges = true;
-        }
+        const bool hasChanges = gameBoundary || last_visengine != game::visengine.address;
 
         if (hasChanges) {
             system("cls");
@@ -361,6 +394,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         }
 
         last_datamodel = game::datamodel.address;
+        lastLocalPlayer = game::local_player.address;
         last_visengine = game::visengine.address;
         last_workspace = game::workspace.address;
         last_players = game::players.address;
