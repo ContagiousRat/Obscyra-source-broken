@@ -169,9 +169,14 @@ int main()
                 if (real_datamodel != 0)
                 {
                     game::datamodel = rbx::instance_t(real_datamodel);
+                    // Try several independent lookup paths before treating Players as unavailable.
                     game::players = game::datamodel.find_first_child_by_class("Players");
                     if (game::players.address == 0)
                         game::players = game::datamodel.find_first_child("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_descendant_by_class("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_descendant_by_name("Players");
 
                     // Do not start feature threads until Players is valid.
                     if (game::players.address != 0)
