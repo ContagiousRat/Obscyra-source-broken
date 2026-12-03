@@ -277,6 +277,7 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         static uint64_t last_players = 0;
         static uint64_t last_gameid = 0;
         static uint64_t last_placeid = 0;
+        static uint64_t lastLocalPlayer = 0;
 
         // Keep the original Roblox process handle for the lifetime of this
         // attachment. Server teleports replace Roblox instance addresses, not
