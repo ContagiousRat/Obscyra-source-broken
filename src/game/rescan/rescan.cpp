@@ -24,6 +24,35 @@ namespace {
         rbx::instance_t players = datamodel.find_first_child_by_class("Players");
         if (players.address == 0)
             players = datamodel.find_first_child("Players");
+
+        // Emit throttled diagnostics only while Players is missing. This records
+        // the DataModel child-array layout and remote-read health without changing
+        // the lookup behavior.
+        if (players.address == 0) {
+            static auto lastDiagnostic = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastDiagnostic >= std::chrono::seconds(5)) {
+                lastDiagnostic = now;
+                const auto children = datamodel.get_child_array_diagnostics();
+                const auto reads = memory->get_read_diagnostics();
+                printf("\\n[Players lookup diagnostics]\\n");
+                printf("  DataModel: 0x%llx\\n", static_cast<unsigned long long>(datamodel.address));
+                printf("  ChildrenStruct: 0x%llx\\n", static_cast<unsigned long long>(children.children_struct));
+                printf("  ChildrenStart: 0x%llx\\n", static_cast<unsigned long long>(children.start));
+                printf("  ChildrenEnd: 0x%llx\\n", static_cast<unsigned long long>(children.end));
+                printf("  ChildArrayBytes: %llu\\n", static_cast<unsigned long long>(children.byte_size));
+                printf("  ChildCount: %llu\\n", static_cast<unsigned long long>(children.child_count));
+                printf("  ChildArrayValid: %s\\n", children.valid ? "yes" : "no");
+                printf("  ReadAttempts: %llu, Successes: %llu, Failures: %llu\\n",
+                    static_cast<unsigned long long>(reads.attempts),
+                    static_cast<unsigned long long>(reads.successes),
+                    static_cast<unsigned long long>(reads.failures));
+                printf("  LastReadFailure: 0x%llx, NTSTATUS: 0x%08X, Bytes: %u/%u\\n",
+                    static_cast<unsigned long long>(reads.last_failure_address),
+                    static_cast<unsigned int>(reads.last_failure_status),
+                    reads.last_failure_bytes, reads.last_failure_size);
+            }
+        }
         return players;
     }
 }
