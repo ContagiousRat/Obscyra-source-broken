@@ -37,8 +37,19 @@ namespace rbx
 		std::string get_class_name() const;
 	};
 
+	struct child_array_diagnostics_t
+	{
+		std::uint64_t children_struct = 0;
+		std::uint64_t start = 0;
+		std::uint64_t end = 0;
+		std::uint64_t byte_size = 0;
+		std::uint64_t child_count = 0;
+		bool valid = false;
+	};
+
 	struct interface_t
 	{
+		child_array_diagnostics_t get_child_array_diagnostics() const;
 		template <typename T>
 		std::vector<T> get_children() const;
 
