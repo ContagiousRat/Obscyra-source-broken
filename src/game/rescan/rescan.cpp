@@ -46,7 +46,6 @@ namespace AutoRescan {
     constexpr int TRANSITION_SCAN_MS = 200;
     constexpr int ERROR_RECOVERY_MS = 1500;
     constexpr int MEMORY_CHECK_MS = 3000;
-    constexpr int PROCESS_CHECK_MS = 2000;
 
     std::atomic<int> consecutiveSuccesses{ 0 };
     std::atomic<int> consecutiveFailures{ 0 };
@@ -278,45 +277,10 @@ bool PerformSmartRescan(GameState::StateType expectedState) {
         static uint64_t last_gameid = 0;
         static uint64_t last_placeid = 0;
 
-        static auto lastProcessCheck = std::chrono::steady_clock::now();
-        auto now = std::chrono::steady_clock::now();
-        auto timeSinceProcessCheck = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastProcessCheck);
-
-        if (timeSinceProcessCheck > std::chrono::milliseconds(AutoRescan::PROCESS_CHECK_MS)) {
-            // find_process_id is deliberately read-only: compare against the PID
-            // stored by the currently attached process handle.
-            DWORD currentPID = memory->find_process_id("RobloxPlayerBeta.exe");
-            if (currentPID == 0)
-                return false;
-
-            if (currentPID != memory->get_process_id()) {
-                if (!memory->attach_to_process("RobloxPlayerBeta.exe"))
-                    return false;
-
-                // A new process has a different module map. Do not reuse the old base.
-                if (!memory->find_module_address("RobloxPlayerBeta.exe"))
-                    return false;
-
-                AutoRescan::memoryHealthy = false;
-                AutoRescan::lastMemoryCheck = std::chrono::steady_clock::time_point{};
-
-                {
-                    std::lock_guard<std::mutex> cacheLock(g_smartCache.cacheMutex);
-                    g_smartCache.isValid = false;
-                }
-                {
-                    std::lock_guard<std::mutex> stateLock(game::state_mutex);
-                    game::datamodel = {};
-                    game::visengine = {};
-                    game::workspace = {};
-                    game::players = {};
-                    game::local_player = {};
-                    game::local_character = {};
-                    game::camera = 0;
-                }
-            }
-            lastProcessCheck = now;
-        }
+        // Keep the original Roblox process handle for the lifetime of this
+        // attachment. Server teleports replace Roblox instance addresses, not
+        // the process handle. The rescan below refreshes DataModel, Workspace,
+        // Players, LocalPlayer, character, camera, and game/place IDs in place.
 
         if (!QuickMemoryCheck()) {
             return false;
