@@ -115,6 +115,89 @@ rbx::instance_t rbx::interface_t::find_first_child_by_class(std::string_view str
 	return {};
 }
 
+namespace
+{
+	bool equals_ignore_case(std::string_view a, std::string_view b)
+	{
+		if (a.size() != b.size()) return false;
+		for (std::size_t i = 0; i < a.size(); ++i)
+			if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+		return true;
+	}
+
+	rbx::instance_t find_descendant_impl(const rbx::instance_t& root, std::string_view target,
+		std::size_t max_depth, bool match_class, bool ignore_case)
+	{
+		if (!root.address || !max_depth) return {};
+		std::vector<std::pair<rbx::instance_t, std::size_t>> pending;
+		std::unordered_set<std::uint64_t> visited;
+		pending.emplace_back(root, 0);
+		visited.insert(root.address);
+		while (!pending.empty() && visited.size() < 50000)
+		{
+			auto current = pending.back();
+			pending.pop_back();
+			if (current.second >= max_depth) continue;
+			for (const auto& child : current.first.get_children())
+			{
+				if (!child.address || !visited.insert(child.address).second) continue;
+				try
+				{
+					const std::string value = match_class ? child.get_class_name() : child.get_name();
+					if (ignore_case ? equals_ignore_case(value, target) : value == target) return child;
+				}
+				catch (...) {}
+				if (current.second + 1 < max_depth) pending.emplace_back(child, current.second + 1);
+			}
+		}
+		return {};
+	}
+}
+
+rbx::instance_t rbx::interface_t::find_descendant_by_name(std::string_view str, std::size_t max_depth) const
+{
+	const auto* root = static_cast<const rbx::instance_t*>(this);
+	return root ? find_descendant_impl(*root, str, max_depth, false, false) : rbx::instance_t{};
+}
+
+rbx::instance_t rbx::interface_t::find_descendant_by_class(std::string_view str, std::size_t max_depth) const
+{
+	const auto* root = static_cast<const rbx::instance_t*>(this);
+	return root ? find_descendant_impl(*root, str, max_depth, true, false) : rbx::instance_t{};
+}
+
+rbx::instance_t rbx::interface_t::find_first_child_case_insensitive(std::string_view str) const
+{
+	for (const auto& child : get_children())
+	{
+		try { if (equals_ignore_case(child.get_name(), str)) return child; }
+		catch (...) {}
+	}
+	return {};
+}
+
+rbx::instance_t rbx::interface_t::find_first_child_by_class_case_insensitive(std::string_view str) const
+{
+	for (const auto& child : get_children())
+	{
+		try { if (equals_ignore_case(child.get_class_name(), str)) return child; }
+		catch (...) {}
+	}
+	return {};
+}
+
+rbx::instance_t rbx::interface_t::find_descendant_by_name_case_insensitive(std::string_view str, std::size_t max_depth) const
+{
+	const auto* root = static_cast<const rbx::instance_t*>(this);
+	return root ? find_descendant_impl(*root, str, max_depth, false, true) : rbx::instance_t{};
+}
+
+rbx::instance_t rbx::interface_t::find_descendant_by_class_case_insensitive(std::string_view str, std::size_t max_depth) const
+{
+	const auto* root = static_cast<const rbx::instance_t*>(this);
+	return root ? find_descendant_impl(*root, str, max_depth, true, true) : rbx::instance_t{};
+}
+
 
 rbx::model_instance_t rbx::player_t::get_model_instance()
 {
