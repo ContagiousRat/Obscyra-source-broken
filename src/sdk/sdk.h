@@ -2,6 +2,9 @@
 #include <cstdint>
 #include <vector>
 #include <string>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
 #include <memory/memory.h>
 #include <Offsets/Offsets.hpp>
 #include "math/math.h"
@@ -170,4 +173,56 @@ std::vector<T> rbx::interface_t::get_children() const
 	}
 
 	return children;
+}
+namespace rbx
+{
+	inline instance_t find_descendant_impl_inline(const instance_t& root, std::string_view target,
+		std::size_t max_depth, bool match_class)
+	{
+		if (root.address == 0 || max_depth == 0)
+			return {};
+
+		std::vector<std::pair<instance_t, std::size_t>> pending;
+		std::unordered_set<std::uint64_t> visited;
+		pending.emplace_back(root, 0);
+		visited.insert(root.address);
+
+		while (!pending.empty() && visited.size() <= 20000)
+		{
+			auto current = pending.back();
+			pending.pop_back();
+			const instance_t& parent = current.first;
+			const std::size_t depth = current.second;
+			if (depth >= max_depth)
+				continue;
+
+			for (const auto& child : parent.get_children())
+			{
+				if (child.address == 0 || !visited.insert(child.address).second)
+					continue;
+				try
+				{
+					const std::string candidate = match_class ? child.get_class_name() : child.get_name();
+					if (candidate == target)
+						return child;
+				}
+				catch (...) {}
+				if (depth + 1 < max_depth)
+					pending.emplace_back(child, depth + 1);
+			}
+		}
+		return {};
+	}
+
+	inline instance_t interface_t::find_descendant_by_name(std::string_view str, std::size_t max_depth) const
+	{
+		const auto* root = static_cast<const instance_t*>(this);
+		return root ? find_descendant_impl_inline(*root, str, max_depth, false) : instance_t{};
+	}
+
+	inline instance_t interface_t::find_descendant_by_class(std::string_view str, std::size_t max_depth) const
+	{
+		const auto* root = static_cast<const instance_t*>(this);
+		return root ? find_descendant_impl_inline(*root, str, max_depth, true) : instance_t{};
+	}
 }
