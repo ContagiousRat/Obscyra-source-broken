@@ -131,6 +131,29 @@ namespace rbx
 	};
 }
 
+inline rbx::child_array_diagnostics_t rbx::interface_t::get_child_array_diagnostics() const
+{
+	child_array_diagnostics_t result{};
+	const auto* base = static_cast<const instance_t*>(this);
+	if (!base || !base->address)
+		return result;
+
+	result.children_struct = memory->read<std::uint64_t>(base->address + Offsets::Instance::ChildrenStart);
+	if (!result.children_struct)
+		return result;
+
+	result.start = memory->read<std::uint64_t>(result.children_struct);
+	result.end = memory->read<std::uint64_t>(result.children_struct + Offsets::Instance::ChildrenEnd);
+	if (!result.start || !result.end || result.end <= result.start)
+		return result;
+
+	result.byte_size = result.end - result.start;
+	result.valid = result.byte_size <= (10000ull * 16ull) && result.byte_size % 16ull == 0;
+	if (result.valid)
+		result.child_count = result.byte_size / 16ull;
+	return result;
+}
+
 template <typename T>
 std::vector<T> rbx::interface_t::get_children() const
 {
