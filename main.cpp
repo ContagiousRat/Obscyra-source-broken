@@ -389,9 +389,9 @@ int main()
         printf("failed to load lazyui fonts\n");
     }
 
-    // Start with the main menu closed; INSERT remains the explicit open action.
-    render->running = false;
-    ui::g_menu_visible = false;
+    // Roblox has been detected, attached, and initialized; open the UI immediately.
+    render->running = true;
+    ui::g_menu_visible = true;
 
     static auto last_pid_check = std::chrono::steady_clock::now();
 
