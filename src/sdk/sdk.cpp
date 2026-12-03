@@ -115,61 +115,6 @@ rbx::instance_t rbx::interface_t::find_first_child_by_class(std::string_view str
 	return {};
 }
 
-namespace
-{
-	rbx::instance_t find_descendant_impl(const rbx::instance_t& root, std::string_view target,
-		std::size_t max_depth, bool match_class)
-	{
-		if (root.address == 0 || max_depth == 0)
-			return {};
-
-		std::vector<std::pair<rbx::instance_t, std::size_t>> pending;
-		std::unordered_set<std::uint64_t> visited;
-		pending.emplace_back(root, 0);
-		visited.insert(root.address);
-
-		while (!pending.empty() && visited.size() <= 20000)
-		{
-			auto [parent, depth] = pending.back();
-			pending.pop_back();
-			if (depth >= max_depth)
-				continue;
-
-			for (const auto& child : parent.get_children())
-			{
-				if (child.address == 0 || !visited.insert(child.address).second)
-					continue;
-
-				try
-				{
-					const std::string candidate = match_class ? child.get_class_name() : child.get_name();
-					if (candidate == target)
-						return child;
-				}
-				catch (...)
-				{
-					// Ignore one unreadable child and continue checking its siblings.
-				}
-
-				if (depth + 1 < max_depth)
-					pending.emplace_back(child, depth + 1);
-			}
-		}
-		return {};
-	}
-}
-
-rbx::instance_t rbx::interface_t::find_descendant_by_name(std::string_view str, std::size_t max_depth) const
-{
-	const auto* root = static_cast<const rbx::instance_t*>(this);
-	return root ? find_descendant_impl(*root, str, max_depth, false) : rbx::instance_t{};
-}
-
-rbx::instance_t rbx::interface_t::find_descendant_by_class(std::string_view str, std::size_t max_depth) const
-{
-	const auto* root = static_cast<const rbx::instance_t*>(this);
-	return root ? find_descendant_impl(*root, str, max_depth, true) : rbx::instance_t{};
-}
 
 rbx::model_instance_t rbx::player_t::get_model_instance()
 {
