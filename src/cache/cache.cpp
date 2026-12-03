@@ -25,15 +25,25 @@ namespace
 			return;
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::steady_clock::now().time_since_epoch()).count();
-		fprintf(file, "%lld event=%s stage=%s module=0x%llX fakeDM=0x%llX DM=0x%llX workspace=0x%llX players=0x%llX localPlayer=0x%llX character=0x%llX entities=%zu\n",
-			static_cast<long long>(ms), event, stage,
-			static_cast<unsigned long long>(module),
-			static_cast<unsigned long long>(fake_dm),
-			static_cast<unsigned long long>(real_dm),
-			static_cast<unsigned long long>(workspace),
-			static_cast<unsigned long long>(players),
-			static_cast<unsigned long long>(local_player),
-			static_cast<unsigned long long>(character), count);
+        const memory_read_diagnostics_t reads = memory->get_read_diagnostics();
+        const double read_failure_pct = reads.attempts
+            ? (100.0 * static_cast<double>(reads.failures) / static_cast<double>(reads.attempts))
+            : 0.0;
+        fprintf(file, "%lld event=%s stage=%s module=0x%llX fakeDM=0x%llX DM=0x%llX workspace=0x%llX players=0x%llX localPlayer=0x%llX character=0x%llX entities=%zu reads=%llu readOK=%llu readFail=%llu readFailPct=%.2f lastReadFail=0x%llX status=0x%08X bytes=%u/%u\n",
+            static_cast<long long>(ms), event, stage,
+            static_cast<unsigned long long>(module),
+            static_cast<unsigned long long>(fake_dm),
+            static_cast<unsigned long long>(real_dm),
+            static_cast<unsigned long long>(workspace),
+            static_cast<unsigned long long>(players),
+            static_cast<unsigned long long>(local_player),
+            static_cast<unsigned long long>(character), count,
+            static_cast<unsigned long long>(reads.attempts),
+            static_cast<unsigned long long>(reads.successes),
+            static_cast<unsigned long long>(reads.failures), read_failure_pct,
+            static_cast<unsigned long long>(reads.last_failure_address),
+            static_cast<unsigned int>(reads.last_failure_status),
+            reads.last_failure_bytes, reads.last_failure_size);
 		fclose(file);
 	}
 }
