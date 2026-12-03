@@ -77,7 +77,6 @@ namespace helper
 #include <features/rage/hittracers/hittracers.h>
 #include <gamesupport/gamesupport.h>
 #include <gamesupport/LumberTycoon2/lt2.h>
-#include "login.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -172,9 +171,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	case WM_NCHITTEST:
 	{
 		// WS_EX_TRANSPARENT removed → this fires. Route input to overlay or game.
-		// Login panel needs full window input before auth.
-		if (!login::authenticated())
-			return HTCLIENT;
 		// Main UI or any panel open → whole window interactive.
 		if (render && render->running)
 			return HTCLIENT;
@@ -319,8 +315,6 @@ bool render_t::create_device()
 	{
 		detail->device->CreateRenderTargetView(back_buffer, nullptr, &detail->render_target_view);
 		back_buffer->Release();
-
-		login::init(detail->device);
 
 		return true;
 	}
@@ -522,14 +516,14 @@ void render_t::start_render()
 
 	if (GetAsyncKeyState(settings::menu::menu_keybind) & 1)
 	{
-		if (login::authenticated()) {
-			running = !running;
-			ui::g_menu_visible = running;
-			bool need = running || g_topbar_players_open || g_topbar_dex_open
-				|| g_topbar_settings_open || g_topbar_config_open;
-			overlay_set_interactive(detail->window, need);
-		}
+		running = !running;
+		ui::g_menu_visible = running;
 	}
+
+	// Keep overlay input synchronized with the visible UI, including the first frame.
+	const bool need_input = running || g_topbar_players_open || g_topbar_dex_open
+		|| g_topbar_settings_open || g_topbar_config_open;
+	overlay_set_interactive(detail->window, need_input);
 }
 
 void render_t::end_render()
@@ -547,7 +541,6 @@ void render_t::end_render()
 
 void render_t::render_menu()
 {
-	if (!login::authenticated()) return;
 	ui::render();
 }
 
@@ -1868,13 +1861,6 @@ static void draw_snow()
 
 void render_t::render_visuals()
 {
-	// ─── LOGIN GATE ─── must be FIRST
-	if (!login::authenticated()) {
-		overlay_set_interactive(detail->window, true);
-		login::render();
-		return;
-	}
-
 	const auto frame_start = std::chrono::steady_clock::now();
 	auto stage_start = frame_start;
 
