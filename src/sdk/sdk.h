@@ -42,6 +42,8 @@ namespace rbx
 		std::vector<rbx::instance_t> get_children() const;
 		rbx::instance_t find_first_child(std::string_view str) const;
 		rbx::instance_t find_first_child_by_class(std::string_view str) const;
+		rbx::instance_t find_descendant_by_name(std::string_view str, std::size_t max_depth = 8) const;
+		rbx::instance_t find_descendant_by_class(std::string_view str, std::size_t max_depth = 8) const;
 	};
 
 	struct instance_t : public nameable_t, public interface_t
