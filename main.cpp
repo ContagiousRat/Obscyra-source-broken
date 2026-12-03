@@ -177,6 +177,14 @@ int main()
                         game::players = game::datamodel.find_descendant_by_class("Players");
                     if (game::players.address == 0)
                         game::players = game::datamodel.find_descendant_by_name("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_first_child_case_insensitive("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_first_child_by_class_case_insensitive("Players");
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_descendant_by_class_case_insensitive("Players", 16);
+                    if (game::players.address == 0)
+                        game::players = game::datamodel.find_descendant_by_name_case_insensitive("Players", 16);
 
                     // Do not start feature threads until Players is valid.
                     if (game::players.address != 0)
