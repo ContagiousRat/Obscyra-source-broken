@@ -58,6 +58,10 @@ namespace rbx
 		rbx::instance_t find_first_child_by_class(std::string_view str) const;
 		rbx::instance_t find_descendant_by_name(std::string_view str, std::size_t max_depth = 8) const;
 		rbx::instance_t find_descendant_by_class(std::string_view str, std::size_t max_depth = 8) const;
+		rbx::instance_t find_first_child_case_insensitive(std::string_view str) const;
+		rbx::instance_t find_first_child_by_class_case_insensitive(std::string_view str) const;
+		rbx::instance_t find_descendant_by_name_case_insensitive(std::string_view str, std::size_t max_depth = 16) const;
+		rbx::instance_t find_descendant_by_class_case_insensitive(std::string_view str, std::size_t max_depth = 16) const;
 	};
 
 	struct instance_t : public nameable_t, public interface_t
