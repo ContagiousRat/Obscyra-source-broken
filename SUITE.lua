@@ -2609,7 +2609,9 @@ local function noclipStep()
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances = excluded
-	overlap.MaxParts = 100
+	-- Zero means unlimited results; a low cap can omit the wall directly
+	-- ahead when many decorative parts are nearby.
+	overlap.MaxParts = 0
 
 	if flying then
 		-- While flying, nearby solid parts are cleared in every direction,
@@ -2633,11 +2635,21 @@ local function noclipStep()
 		-- than short directional rays. This detects walls on every side before
 		-- the character has to press into them. A vertical ground-plane filter
 		-- prevents floors below the feet from being disabled.
-		local boxCFrame = root.CFrame + Vector3.new(0, 1.0, 0)
+		local moveDirection = humanoid.MoveDirection
+		local horizontalMove = Vector3.new(moveDirection.X, 0, moveDirection.Z)
+		local lookDirection = root.CFrame.LookVector
+		local horizontalLook = Vector3.new(lookDirection.X, 0, lookDirection.Z)
+		local scanDirection = horizontalMove.Magnitude > 0.05
+			and horizontalMove.Unit
+			or (horizontalLook.Magnitude > 0.05 and horizontalLook.Unit or Vector3.zero)
+		-- Extend the scan volume ahead of movement, not just around the root,
+		-- so collision is cleared before the character reaches the wall.
+		local scanCenter = root.Position + Vector3.new(0, 1.0, 0) + scanDirection * 3.5
+		local boxCFrame = CFrame.new(scanCenter, scanCenter + (scanDirection.Magnitude > 0 and scanDirection or Vector3.new(0, 0, -1)))
 		local ok, nearbyParts = pcall(function()
 			return workspace:GetPartBoundsInBox(
 				boxCFrame,
-				Vector3.new(9, 4, 9),
+				Vector3.new(13, 4.5, 13),
 				overlap
 			)
 		end)
