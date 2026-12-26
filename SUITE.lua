@@ -363,8 +363,11 @@ local function getTeamIdentifiers(player)
 		add(team.Name, "team-name:")
 		add(team.TeamColor, "team-color:")
 	end
+	local okNeutral, isNeutral = pcall(function() return player.Neutral end)
 	local okColor, teamColor = pcall(function() return player.TeamColor end)
-	if okColor then add(teamColor, "team-color:") end
+	if okColor and not (okNeutral and isNeutral) then
+		add(teamColor, "team-color:")
+	end
 
 	return identifiers
 end
