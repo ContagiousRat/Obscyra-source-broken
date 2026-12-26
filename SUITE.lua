@@ -16,6 +16,28 @@ local VIM = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
+-- Teleport queues can execute while the destination place is still replicating.
+-- Give the client time to finish loading before creating the UI and feature loops.
+do
+	local deadline = os.clock() + 25
+	local function localCharacterReady()
+		local character = LocalPlayer and LocalPlayer.Character
+		return character
+			and character:FindFirstChildOfClass("Humanoid")
+			and character:FindFirstChild("HumanoidRootPart")
+	end
+	while os.clock() < deadline do
+		Camera = workspace.CurrentCamera
+		if game:IsLoaded() and Camera and localCharacterReady() then
+			break
+		end
+		task.wait(0.1)
+	end
+	-- Let other players' characters and the destination camera finish settling.
+	task.wait(1.25)
+	Camera = workspace.CurrentCamera or Camera
+end
+
 ---------------------------------------------------------------------------
 -- Capability flags
 ---------------------------------------------------------------------------
@@ -732,6 +754,17 @@ local function visualsStep()
 	end
 end
 
+local function isWithinVisualDistance(player)
+	if not Camera or not player or not player.Character then
+		return false
+	end
+	local root = getPart(player.Character, "HumanoidRootPart")
+	if not root then
+		return false
+	end
+	return (Camera.CFrame.Position - root.Position).Magnitude <= state.visuals.maxDistance
+end
+
 local function applyChams(character, enabled)
 	if not character then
 		return
@@ -748,16 +781,21 @@ local function applyChams(character, enabled)
 		end
 		highlight.FillColor = visualColor("chamsFill")
 		highlight.OutlineColor = visualColor("chamsOutline")
+		highlight.Enabled = true
 	elseif highlight then
-		highlight:Destroy()
-		chamsHighlights[character] = nil
+		-- Keep the instance for quick re-entry into range, but never render it
+		-- while disabled, invalid, or beyond the shared ESP distance limit.
+		highlight.Enabled = false
 	end
 end
 
 local function refreshChams()
 	for _, player in ipairs(Players:GetPlayers()) do
 		if player ~= LocalPlayer and player.Character then
-			applyChams(player.Character, state.visuals.chams and isValidTarget(player, state.visuals.teamCheck))
+			local enabled = state.visuals.chams
+				and isValidTarget(player, state.visuals.teamCheck)
+				and isWithinVisualDistance(player)
+			applyChams(player.Character, enabled)
 		end
 	end
 end
@@ -2234,10 +2272,15 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep()
 	visualsStep()
 
+	-- Re-evaluate chams every frame so distance, team, death, respawn and
+	-- character replication changes are applied immediately.
+	refreshChams()
 	local menuIsOpen = window and window.Visible
-	for _, highlight in pairs(chamsHighlights) do
-		if highlight and highlight.Parent then
-			highlight.Enabled = not menuIsOpen
+	if menuIsOpen then
+		for _, highlight in pairs(chamsHighlights) do
+			if highlight and highlight.Parent then
+				highlight.Enabled = false
+			end
 		end
 	end
 
