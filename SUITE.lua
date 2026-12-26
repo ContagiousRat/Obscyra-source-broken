@@ -2537,6 +2537,7 @@ local walkSpeedHumanoid, walkSpeedRoot
 -- Keep strong references until restoration completes. A weak-key table could
 -- discard a tracked part before cleanup if it temporarily leaves the scene.
 local noclipOriginalCollision = {}
+local noclipWasFlying = false
 
 restoreNoclipParts = function()
 	local restored = 0
@@ -2554,8 +2555,6 @@ restoreNoclipParts = function()
 	noclipWasFlying = false
 	return restored
 end
-
-local noclipWasFlying = false
 
 local function noclipStep()
 	local movement = state.movement
@@ -2989,6 +2988,7 @@ end
 
 local deadline = os.clock() + 90
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 local player
 local character
 local humanoid
