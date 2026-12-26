@@ -116,6 +116,7 @@ local state = {
 		bind = newBind(Enum.KeyCode.F, "Toggle"),
 		speed = 70,
 		responsiveness = 100,
+		walkSpeedMultiplier = 1.0,
 	},
 	visuals = {
 		espEnabled = true,
@@ -1493,7 +1494,7 @@ local function addToggle(parent, text, get, set, colorKeys)
 	refresh()
 end
 
-local function addSlider(parent, text, minValue, maxValue, get, set, suffix)
+local function addSlider(parent, text, minValue, maxValue, get, set, suffix, step)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, 38)
 	row.BackgroundTransparency = 1
@@ -1527,12 +1528,20 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix)
 	local function refresh()
 		local value = get()
 		fill.Size = UDim2.new((value - minValue) / (maxValue - minValue), 0, 1, 0)
-		valueLabel.Text = tostring(math.floor(value)) .. (suffix or "")
+		valueLabel.Text = (step and string.format("%.1f", value) or tostring(math.floor(value))) .. (suffix or "")
 	end
 
 	local function setFromX(x)
 		local fraction = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-		set(math.floor(minValue + (maxValue - minValue) * fraction + 0.5))
+		local rawValue = minValue + (maxValue - minValue) * fraction
+		local snappedValue
+		if step then
+			snappedValue = minValue + math.floor((rawValue - minValue) / step + 0.5) * step
+			snappedValue = math.floor(snappedValue * 10 + 0.5) / 10
+		else
+			snappedValue = math.floor(rawValue + 0.5)
+		end
+		set(snappedValue)
 		refresh()
 	end
 
@@ -1867,12 +1876,12 @@ end
 
 makeTab("Combat")
 makeTab("Visuals")
-makeTab("Movement")
+makeTab("Player")
 makeTab("Settings")
 
 local combatPage = makePage("Combat")
 local visualsPage = makePage("Visuals")
-local movementPage = makePage("Movement")
+local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
 -- Combat: Aimbot
@@ -1940,9 +1949,10 @@ do
 
 end
 
--- Movement
-do
-	local section = makeSection(movementPage, "Fly")
+-- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
+-- Player
+ do
+	local section = makeSection(playerPage, "Fly")
 	addToggle(section, "Enabled", function() return state.movement.enabled end, function(v)
 		state.movement.enabled = v
 		resetBind(state.movement.bind)
@@ -1951,7 +1961,15 @@ do
 	addKeybind(section, "Fly key", state.movement.bind)
 	addSlider(section, "Fly speed", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end)
 	addSlider(section, "Smoothness", 1, 100, function() return 101 - state.movement.responsiveness end, function(v) state.movement.responsiveness = 101 - v end)
-	addNote(section, "Uses collision-aware movement. WASD to move, Space to rise, Left Ctrl to descend.", 34)
+	-- No grey instructional/helper text beneath Fly (see the UI rule above).
+end
+
+do
+	local section = makeSection(playerPage, "WALKSPEED")
+	addSlider(section, "Multiplier", 1, 5,
+		function() return state.movement.walkSpeedMultiplier end,
+		function(v) state.movement.walkSpeedMultiplier = v end,
+		"x", 0.1)
 end
 
 -- Settings
@@ -2359,6 +2377,35 @@ local function flightStep(dt)
 	flightVelocity.VectorVelocity = flightLastVelocity
 end
 
+local walkSpeedHumanoid, walkSpeedBase, walkSpeedLastApplied, walkSpeedLastMultiplier
+
+local function walkSpeedStep()
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		walkSpeedHumanoid, walkSpeedBase, walkSpeedLastApplied, walkSpeedLastMultiplier = nil, nil, nil, nil
+		return
+	end
+
+	if walkSpeedHumanoid ~= humanoid then
+		walkSpeedHumanoid = humanoid
+		walkSpeedBase = humanoid.WalkSpeed
+		walkSpeedLastApplied = nil
+		walkSpeedLastMultiplier = 1
+	elseif walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) > 0.05 then
+		-- If the game changes its base speed, account for that before applying the multiplier.
+		walkSpeedBase = humanoid.WalkSpeed / math.max(walkSpeedLastMultiplier, 0.1)
+	end
+
+	local multiplier = math.clamp(tonumber(state.movement.walkSpeedMultiplier) or 1, 1, 5)
+	local targetSpeed = walkSpeedBase * multiplier
+	if math.abs(humanoid.WalkSpeed - targetSpeed) > 0.01 then
+		humanoid.WalkSpeed = targetSpeed
+	end
+	walkSpeedLastApplied = targetSpeed
+	walkSpeedLastMultiplier = multiplier
+end
+
 connect(UserInputService.InputBegan, function(input)
 	if capturingMenuKey then
 		if input.KeyCode == Enum.KeyCode.Escape then
@@ -2462,6 +2509,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep()
 	visualsStep()
 	flightStep(dt)
+	walkSpeedStep()
 
 	-- Re-evaluate chams every frame so distance, team, death, respawn and
 	-- character replication changes are applied immediately.
