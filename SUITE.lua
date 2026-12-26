@@ -2416,7 +2416,7 @@ do
 					.. "local character = player and player.Character; "
 					.. "if not (game:IsLoaded() and character and character:FindFirstChildOfClass('Humanoid') and character:FindFirstChild('HumanoidRootPart')) then "
 					.. "warn('[SUITE] Teleport startup timed out waiting for your character'); return end; "
-					.. "task.wait(2); "
+					.. "task.wait(7); "
 					.. "local run = loadstring or load; "
 					.. "if type(run) == 'function' then "
 					.. "local ok, source = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua') end); "
