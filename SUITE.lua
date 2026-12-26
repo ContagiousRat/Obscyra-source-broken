@@ -1005,24 +1005,26 @@ local function mergeSection(destination, source)
 	end
 end
 
-local function saveConfig(name, createOnly)
+local function saveConfig(name)
 	if not HAS_FS then
-		return false, "This executor has no file functions."
+		return false, "This executor has no file functions (writefile/readfile/isfolder/makefolder/listfiles required)."
 	end
 	name = name:gsub("[^%w _%-]", "")
 	if name == "" then
 		return false, "Enter a config name first."
 	end
-	ensureConfigFolder()
-
-	-- Create is intentionally separate from Save: Create must never replace
-	-- an existing config, while Save on an existing row is allowed to overwrite it.
-	if createOnly then
-		for _, existingName in ipairs(listConfigs()) do
-			if existingName:lower() == name:lower() then
-				return false, "A config with that name already exists."
-			end
+	local folderOk, folderError = pcall(function()
+		if not isfolder(CONFIG_FOLDER) then
+			makefolder(CONFIG_FOLDER)
 		end
+	end)
+	if not folderOk then
+		return false, "Could not create config folder '" .. CONFIG_FOLDER .. "': " .. tostring(folderError)
+	end
+	if not pcall(function()
+		if not isfolder(CONFIG_FOLDER) then error("Folder was not created.") end
+	end) then
+		return false, "Config folder '" .. CONFIG_FOLDER .. "' is unavailable."
 	end
 
 	local payload = {
@@ -1156,10 +1158,10 @@ local function createConfig(name)
 	end
 	for _, existingName in ipairs(listConfigs()) do
 		if existingName:lower() == name:lower() then
-			return false, ""
+			return false, "A config with that name already exists. Choose a different name."
 		end
 	end
-	return saveConfig(name, true)
+	return saveConfig(name)
 end
 
 local function renameConfig(oldName, newName)
@@ -2303,8 +2305,12 @@ do
 			end
 
 			saveButton.MouseButton1Click:Connect(function()
-				local ok, message = saveConfig(configName)
-				statusLabel.Text = message
+				local callOk, ok, message = pcall(saveConfig, configName)
+				if not callOk then
+					statusLabel.Text = "Save failed: " .. tostring(ok)
+					return
+				end
+				statusLabel.Text = message or (ok and ("Saved \"" .. configName .. "\".") or "Save failed.")
 				if ok then refreshConfigList() end
 			end)
 			loadButton.MouseButton1Click:Connect(function()
@@ -2336,13 +2342,15 @@ do
 	end
 
 	addButton(configs, "Create config", false, function()
-		local ok, message = createConfig(nameBox.Text)
+		local callOk, ok, message = pcall(createConfig, nameBox.Text)
+		if not callOk then
+			statusLabel.Text = "Create failed: " .. tostring(ok)
+			return
+		end
+		statusLabel.Text = message or (ok and "Config created." or "Could not create config.")
 		if ok then
-			statusLabel.Text = message
 			nameBox.Text = ""
 			refreshConfigList()
-		else
-			statusLabel.Text = message
 		end
 	end)
 	listHolder.LayoutOrder = nextOrder(configs)
