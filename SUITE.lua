@@ -2568,6 +2568,8 @@ restoreNoclipParts = function()
 	end
 end
 
+local noclipWasFlying = false
+
 local function noclipStep()
 	local movement = state.movement
 	local active = movement.noclipEnabled
@@ -2578,37 +2580,44 @@ local function noclipStep()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not (active and character and humanoid and root and humanoid.Health > 0) then
+		noclipWasFlying = false
 		restoreNoclipParts()
 		return
 	end
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
+	local flying = movement.enabled
+		and state.windowFocused
+		and bindActive(movement.bind)
+		and not (window and window.Visible)
+
+	-- On the exact frame Fly is switched off, restore every part that was
+	-- made non-collidable for flight. The ground is then excluded from the
+	-- on-foot scan below.
+	if noclipWasFlying and not flying then
+		restoreNoclipParts()
+	end
+	noclipWasFlying = flying
+
 	local excluded = { character }
 	for _, otherPlayer in ipairs(Players:GetPlayers()) do
 		if otherPlayer ~= LocalPlayer and otherPlayer.Character then
 			table.insert(excluded, otherPlayer.Character)
 		end
 	end
-	params.FilterDescendantsInstances = excluded
-	params.IgnoreWater = true
 
 	local detected = {}
-	local flying = movement.enabled
-		and state.windowFocused
-		and bindActive(movement.bind)
-		and not (window and window.Visible)
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = excluded
+	overlap.MaxParts = 100
 
 	if flying then
-		-- While flying, clear nearby collidable parts in all directions,
-		-- including below the player, so the ground does not block flight.
-		local overlap = OverlapParams.new()
-		overlap.FilterType = Enum.RaycastFilterType.Exclude
-		overlap.FilterDescendantsInstances = excluded
+		-- While flying, nearby solid parts are cleared in every direction,
+		-- including beneath the player and through the ground.
 		local ok, nearbyParts = pcall(function()
 			return workspace:GetPartBoundsInBox(
 				root.CFrame,
-				Vector3.new(7, 7, 7),
+				Vector3.new(9, 9, 9),
 				overlap
 			)
 		end)
@@ -2620,25 +2629,34 @@ local function noclipStep()
 			end
 		end
 	else
-		-- On foot, scan all eight horizontal directions at body height.
-		-- This supports forward, backward and sideways movement while never
-		-- raycasting down into the floor or up through ceilings.
-		local rayLength = math.max(root.Size.X, root.Size.Z) * 0.5 + 2.75
-		for _, height in ipairs({ 0.25, 1.15, 2.05 }) do
-			for step = 0, 7 do
-				local angle = (math.pi * 2 * step) / 8
-				local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
-				local origin = root.Position + Vector3.new(0, height, 0)
-				local result = workspace:Raycast(origin, direction * rayLength, params)
-				local part = result and result.Instance
-				if part and part:IsA("BasePart") and part.CanCollide then
-					detected[part] = true
+		-- On foot, use a broad horizontal overlap around the character rather
+		-- than short directional rays. This detects walls on every side before
+		-- the character has to press into them. A vertical ground-plane filter
+		-- prevents floors below the feet from being disabled.
+		local boxCFrame = root.CFrame + Vector3.new(0, 1.0, 0)
+		local ok, nearbyParts = pcall(function()
+			return workspace:GetPartBoundsInBox(
+				boxCFrame,
+				Vector3.new(9, 4, 9),
+				overlap
+			)
+		end)
+		if ok and nearbyParts then
+			local feetClearance = math.max(1.5, root.Size.Y * 0.5 + 0.5)
+			local groundLimit = root.Position.Y - feetClearance
+			for _, part in ipairs(nearbyParts) do
+				if part:IsA("BasePart") and part.CanCollide then
+					local partTop = part.Position.Y + part.Size.Y * 0.5
+					if partTop > groundLimit then
+						detected[part] = true
+					end
 				end
 			end
 		end
 	end
 
-	-- Restore parts that are no longer inside the active noclip area.
+	-- Restore parts that have moved outside the scan volume, then disable
+	-- only currently detected parts. Original CanCollide values are preserved.
 	for part, originalCanCollide in pairs(noclipOriginalCollision) do
 		if not detected[part] then
 			if part and part.Parent then
