@@ -391,22 +391,44 @@ local function getTeamIdentifiers(player)
 	return identifiers
 end
 
-local function isSameTeam(firstPlayer, secondPlayer)
+local function getTeamRelation(firstPlayer, secondPlayer)
 	local first = getTeamIdentifiers(firstPlayer)
 	local second = getTeamIdentifiers(secondPlayer)
-	for identifier in pairs(first) do
-		if second[identifier] then
-			return true
+	local hasComparableIdentifier = false
+
+	-- Compare like-for-like team fields only. A confirmed matching identifier
+	-- means teammate; a confirmed differing identifier means enemy. If the
+	-- game has not replicated enough team information yet, treat the relation
+	-- as unknown instead of incorrectly targeting that player.
+	for firstIdentifier in pairs(first) do
+		local prefix = firstIdentifier:match("^([^:]+:)")
+		if prefix then
+			for secondIdentifier in pairs(second) do
+				if secondIdentifier:sub(1, #prefix) == prefix then
+					hasComparableIdentifier = true
+					if firstIdentifier == secondIdentifier then
+						return "teammate"
+					end
+				end
+			end
 		end
 	end
-	return false
+
+	if hasComparableIdentifier then
+		return "enemy"
+	end
+	return "unknown"
+end
+
+local function isEnemy(firstPlayer, secondPlayer)
+	return getTeamRelation(firstPlayer, secondPlayer) == "enemy"
 end
 
 local function isValidTarget(player, teamCheck)
 	if player == LocalPlayer then
 		return false
 	end
-	if teamCheck and isSameTeam(LocalPlayer, player) then
+	if teamCheck and not isEnemy(LocalPlayer, player) then
 		return false
 	end
 	local character = player.Character
