@@ -122,6 +122,8 @@ local state = {
 		slideMultiplier = 1.0,
 		slideEnabled = false,
 		slideBind = newBind(Enum.KeyCode.H, "Toggle"),
+		noclipEnabled = false,
+		noclipBind = newBind(Enum.KeyCode.N, "Toggle"),
 	},
 	visuals = {
 		espEnabled = true,
@@ -301,6 +303,7 @@ end
 local function unload()
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
 	if stopFlight then pcall(stopFlight) end
+	if restoreNoclipParts then pcall(restoreNoclipParts) end
 	silentTarget = nil
 	silentTargetPlayer = nil
 	combatTargetPlayer = nil
@@ -1080,9 +1083,10 @@ local function saveConfig(name)
 		movement = serializeSection(state.movement),
 		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
+		noclipEnabled = state.movement.noclipEnabled == true,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
-		configVersion = 3,
+		configVersion = 4,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -1127,6 +1131,9 @@ local function loadConfig(name)
 	end
 	if type(savedSlideMultiplier) == "number" then
 		state.movement.slideMultiplier = math.clamp(savedSlideMultiplier, 1, 5)
+	end
+	if type(data.noclipEnabled) == "boolean" then
+		state.movement.noclipEnabled = data.noclipEnabled
 	end
 	mergeSection(state.settings, data.settings)
 	if data.menuKey ~= nil then
@@ -2123,6 +2130,16 @@ do
 		"x", 0.1)
 end
 
+do
+	local section = makeSection(playerPage, "NOCLIP")
+	addToggle(section, "Enabled", function() return state.movement.noclipEnabled end, function(v)
+		state.movement.noclipEnabled = v
+		resetBind(state.movement.noclipBind)
+		if not v and restoreNoclipParts then restoreNoclipParts() end
+	end)
+	addKeybind(section, "Noclip key", state.movement.noclipBind)
+end
+
 -- Settings
 do
 	local themeNames = {}
@@ -2536,6 +2553,82 @@ end
 -- CFrame-based WalkSpeed modifier. It reads the game's base WalkSpeed but never changes it.
 local walkSpeedHumanoid, walkSpeedRoot
 
+-- Directional noclip: only temporarily disables collision on solid parts
+-- detected directly ahead of the character at torso/head height. The rays are
+-- horizontal, so floors and terrain beneath the player are never disabled.
+local noclipOriginalCollision = setmetatable({}, { __mode = "k" })
+
+restoreNoclipParts = function()
+	for part, originalCanCollide in pairs(noclipOriginalCollision) do
+		if part and part.Parent then
+			pcall(function() part.CanCollide = originalCanCollide end)
+		end
+		noclipOriginalCollision[part] = nil
+	end
+end
+
+local function noclipStep()
+	local movement = state.movement
+	local active = movement.noclipEnabled
+		and state.windowFocused
+		and bindActive(movement.noclipBind)
+		and not (window and window.Visible)
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (active and character and humanoid and root and humanoid.Health > 0) then
+		restoreNoclipParts()
+		return
+	end
+
+	local direction = humanoid.MoveDirection
+	local horizontal = Vector3.new(direction.X, 0, direction.Z)
+	if horizontal.Magnitude < 0.05 then
+		restoreNoclipParts()
+		return
+	end
+	horizontal = horizontal.Unit
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local excluded = { character }
+	for _, otherPlayer in ipairs(Players:GetPlayers()) do
+		if otherPlayer ~= LocalPlayer and otherPlayer.Character then
+			table.insert(excluded, otherPlayer.Character)
+		end
+	end
+	params.FilterDescendantsInstances = excluded
+	params.IgnoreWater = true
+
+	local detected = {}
+	local rayLength = math.max(root.Size.X, root.Size.Z) * 0.5 + 2.25
+	for _, height in ipairs({ 0.25, 1.15, 2.05 }) do
+		local origin = root.Position + Vector3.new(0, height, 0)
+		local result = workspace:Raycast(origin, horizontal * rayLength, params)
+		local part = result and result.Instance
+		if part and part:IsA("BasePart") and part.CanCollide then
+			detected[part] = true
+		end
+	end
+
+	-- Restore anything that is no longer immediately in front, then disable
+	-- only the currently detected obstacle parts for this movement frame.
+	for part, originalCanCollide in pairs(noclipOriginalCollision) do
+		if not detected[part] then
+			if part and part.Parent then
+				pcall(function() part.CanCollide = originalCanCollide end)
+			end
+			noclipOriginalCollision[part] = nil
+		end
+	end
+	for part in pairs(detected) do
+		if noclipOriginalCollision[part] == nil then
+			noclipOriginalCollision[part] = part.CanCollide
+		end
+		part.CanCollide = false
+	end
+end
+
 local function walkSpeedStep(dt)
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -2754,6 +2847,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep()
 	visualsStep()
 	flightStep(dt)
+	noclipStep()
 	walkSpeedStep(dt)
 	slideMultiplierStep(dt)
 
@@ -2872,7 +2966,9 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(4)
 
-local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua"
+-- Fetch the current master branch directly from GitHub. A changing query
+-- parameter prevents intermediary caches from serving an older teleport copy.
+local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?cache=" .. tostring(os.time())
 local httpOk, source = pcall(function()
 	return game:HttpGet(url)
 end)
