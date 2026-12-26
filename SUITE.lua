@@ -315,11 +315,76 @@ env.__SuiteUnload = unload
 -- Targeting
 ---------------------------------------------------------------------------
 
+-- RIVALS can expose team identity through attributes/value objects rather
+-- than Player.Team. Collect every replicated representation and compare the
+-- shared identifiers so the check works with either RIVALS or standard Teams.
+local function getTeamIdentifiers(player)
+	local identifiers = {}
+	local function add(value, prefix)
+		if value == nil then return end
+		if typeof(value) == "Instance" then
+			if value:IsA("ValueBase") then
+				value = value.Value
+			else
+				value = value.Name
+			end
+		end
+		local kind = typeof(value)
+		if kind == "string" or kind == "number" or kind == "boolean" then
+			identifiers[prefix .. tostring(value)] = true
+		elseif kind == "BrickColor" then
+			identifiers["team-color:" .. tostring(value)] = true
+		end
+	end
+
+	local character = player.Character
+	for _, attributeName in ipairs({ "TeamID", "TeamId", "Team", "teamID", "teamId" }) do
+		local ok, value = pcall(player.GetAttribute, player, attributeName)
+		if ok then add(value, "rivals-team:") end
+		if character then
+			local charOk, charValue = pcall(character.GetAttribute, character, attributeName)
+			if charOk then add(charValue, "rivals-team:") end
+		end
+	end
+
+	for _, container in ipairs({ player, character }) do
+		if container then
+			for _, childName in ipairs({ "TeamID", "TeamId", "Team" }) do
+				local child = container:FindFirstChild(childName)
+				if child and child:IsA("ValueBase") then
+					add(child.Value, "rivals-team:")
+				end
+			end
+		end
+	end
+
+	local okTeam, team = pcall(function() return player.Team end)
+	if okTeam and team then
+		add(team.Name, "team-name:")
+		add(team.TeamColor, "team-color:")
+	end
+	local okColor, teamColor = pcall(function() return player.TeamColor end)
+	if okColor then add(teamColor, "team-color:") end
+
+	return identifiers
+end
+
+local function isSameTeam(firstPlayer, secondPlayer)
+	local first = getTeamIdentifiers(firstPlayer)
+	local second = getTeamIdentifiers(secondPlayer)
+	for identifier in pairs(first) do
+		if second[identifier] then
+			return true
+		end
+	end
+	return false
+end
+
 local function isValidTarget(player, teamCheck)
 	if player == LocalPlayer then
 		return false
 	end
-	if teamCheck and LocalPlayer.Team ~= nil and player.Team == LocalPlayer.Team then
+	if teamCheck and isSameTeam(LocalPlayer, player) then
 		return false
 	end
 	local character = player.Character
@@ -2308,30 +2373,44 @@ if autoloadConfigName then
 	end
 end
 
+-- Re-arm teleport persistence from inside the suite itself. The queued
+-- bootstrap runs this source, which registers the same bootstrap for the
+-- next teleport before starting the UI. This supports consecutive teleports.
+do
+	local teleportEnv = (getgenv and getgenv()) or _G
+	local queueFunction =
+		(typeof(queue_on_teleport) == "function" and queue_on_teleport)
+		or (typeof(queueonteleport) == "function" and queueonteleport)
+		or (teleportEnv and typeof(teleportEnv.queue_on_teleport) == "function" and teleportEnv.queue_on_teleport)
+		or (teleportEnv and typeof(teleportEnv.queueonteleport) == "function" and teleportEnv.queueonteleport)
+		or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+
+	local source = teleportEnv and teleportEnv.__SuiteTeleportSource
+	if queueFunction and type(source) == "string" then
+		local queuedCode = "local env = (getgenv and getgenv()) or _G; "
+			.. "local source = env and env.__SuiteTeleportSource; "
+			.. "local run = loadstring or load; "
+			.. "if type(source) == 'string' and type(run) == 'function' then "
+			.. "local fn, err = run(source); "
+			.. "if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end "
+			.. "else warn('[SUITE] Teleport source or loadstring unavailable') end"
+		local ok, err = pcall(queueFunction, queuedCode)
+		if not ok then
+			warn("[SUITE] Could not arm teleport re-execution: " .. tostring(err))
+		end
+	elseif not queueFunction then
+		warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
+	end
+end
+
 showTab("Combat")
 applyTheme()
 releaseMouseForMenu()]====]
 
--- Arm the executor's teleport queue immediately, rather than waiting for
--- OnTeleport (which some executors do not deliver before the old place shuts down).
+-- Keep the source in the executor's persistent environment. The suite
+-- registers its teleport bootstrap on every startup, including queued startups.
 local env = (getgenv and getgenv()) or _G
-local queueFunction =
-    (typeof(queue_on_teleport) == "function" and queue_on_teleport)
-    or (typeof(queueonteleport) == "function" and queueonteleport)
-    or (env and typeof(env.queue_on_teleport) == "function" and env.queue_on_teleport)
-    or (env and typeof(env.queueonteleport) == "function" and env.queueonteleport)
-    or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
-
-if queueFunction then
-    local code = "local source = " .. string.format("%q", SUITE_SOURCE) .. "\n"
-        .. "local run = loadstring or load; if type(run) == 'function' then local fn, err = run(source); if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end else warn('[SUITE] loadstring unavailable after teleport') end"
-    local ok, err = pcall(queueFunction, code)
-    if not ok then
-        warn("[SUITE] Could not arm teleport re-execution: " .. tostring(err))
-    end
-else
-    warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
-end
+env.__SuiteTeleportSource = SUITE_SOURCE
 
 -- This is a fresh suite startup, whether manually executed or queued after teleport.
 local run = loadstring or load
