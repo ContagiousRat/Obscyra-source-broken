@@ -2975,10 +2975,9 @@ do
 			return
 		end
 
-		if teleportEnv.__SuiteTeleportQueueRegistered then
-			warn("[SUITE] Teleport re-execution is already queued for the next server.")
-			return
-		end
+		-- Always register the queue payload from this freshly executed file.
+		-- A previous session may have left an older payload registered; returning
+		-- early here would preserve that stale code across every later teleport.
 
 		local queuedCode = [=[
 local teleportEnv = (getgenv and getgenv()) or _G
