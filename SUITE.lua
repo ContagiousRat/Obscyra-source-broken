@@ -916,6 +916,30 @@ local function listConfigs()
 	return names
 end
 
+local AUTOLOAD_FILE = CONFIG_FOLDER .. "/autoload.txt"
+local autoloadConfigName = nil
+
+local function readAutoloadConfig()
+	if not HAS_FS then return nil end
+	ensureConfigFolder()
+	local ok, value = pcall(readfile, AUTOLOAD_FILE)
+	if ok and type(value) == "string" and value ~= "" then
+		for _, name in ipairs(listConfigs()) do
+			if name == value then return name end
+		end
+	end
+	return nil
+end
+
+local function writeAutoloadConfig(name)
+	if not HAS_FS then return false end
+	ensureConfigFolder()
+	local ok = pcall(writefile, AUTOLOAD_FILE, name or "")
+	return ok
+end
+
+autoloadConfigName = readAutoloadConfig()
+
 local function createConfig(name)
 	if not HAS_FS then
 		return false, "This executor has no file functions."
@@ -1880,6 +1904,77 @@ do
 	bindTheme(nameBox, "PlaceholderColor3", "SubText")
 
 	local statusLabel = addNote(configs, "", 18)
+
+	local autoloadLabel = makeLabel(configs, "Autoload config", 12, true, "Text")
+	autoloadLabel.Size = UDim2.new(1, 0, 0, 18)
+	autoloadLabel.LayoutOrder = nextOrder(configs)
+
+	local autoloadButton = Instance.new("TextButton")
+	autoloadButton.Size = UDim2.new(1, 0, 0, 30)
+	autoloadButton.BorderSizePixel = 0
+	autoloadButton.Font = Enum.Font.Gotham
+	autoloadButton.TextSize = 12
+	autoloadButton.TextXAlignment = Enum.TextXAlignment.Left
+	autoloadButton.Text = "  " .. (autoloadConfigName or "None")
+	autoloadButton.LayoutOrder = nextOrder(configs)
+	autoloadButton.Parent = configs
+	bindTheme(autoloadButton, "BackgroundColor3", "Element")
+	bindTheme(autoloadButton, "TextColor3", "Text")
+	addCorner(autoloadButton, 6)
+
+	local autoloadOptions = Instance.new("Frame")
+	autoloadOptions.Size = UDim2.new(1, 0, 0, 0)
+	autoloadOptions.AutomaticSize = Enum.AutomaticSize.Y
+	autoloadOptions.BackgroundTransparency = 1
+	autoloadOptions.Visible = false
+	autoloadOptions.LayoutOrder = nextOrder(configs)
+	autoloadOptions.Parent = configs
+	addList(autoloadOptions, 3)
+
+	local function refreshAutoloadDropdown()
+		for _, child in ipairs(autoloadOptions:GetChildren()) do
+			if child:IsA("TextButton") then child:Destroy() end
+		end
+		local available = listConfigs()
+		local valid = autoloadConfigName == nil
+		for _, name in ipairs(available) do
+			if name == autoloadConfigName then valid = true end
+		end
+		if not valid then
+			autoloadConfigName = nil
+			writeAutoloadConfig(nil)
+		end
+		autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
+		local options = {"None"}
+		for _, name in ipairs(available) do table.insert(options, name) end
+		for index, name in ipairs(options) do
+			local option = Instance.new("TextButton")
+			option.Size = UDim2.new(1, 0, 0, 26)
+			option.BorderSizePixel = 0
+			option.Font = Enum.Font.Gotham
+			option.TextSize = 12
+			option.TextXAlignment = Enum.TextXAlignment.Left
+			option.Text = "  " .. name
+			option.LayoutOrder = index
+			option.Parent = autoloadOptions
+			bindTheme(option, "BackgroundColor3", "Panel")
+			bindTheme(option, "TextColor3", "Text")
+			addCorner(option, 5)
+			option.MouseButton1Click:Connect(function()
+				autoloadConfigName = name == "None" and nil or name
+				writeAutoloadConfig(autoloadConfigName)
+				autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
+				autoloadOptions.Visible = false
+				statusLabel.Text = autoloadConfigName and ("Autoload set to \"" .. autoloadConfigName .. "\".") or "Autoload disabled."
+			end)
+		end
+	end
+
+	autoloadButton.MouseButton1Click:Connect(function()
+		autoloadOptions.Visible = not autoloadOptions.Visible
+	end)
+	refreshAutoloadDropdown()
+
 	local listHolder = Instance.new("Frame")
 	listHolder.Size = UDim2.new(1, 0, 0, 0)
 	listHolder.AutomaticSize = Enum.AutomaticSize.Y
@@ -1985,6 +2080,7 @@ do
 				end
 			end)
 		end
+		refreshAutoloadDropdown()
 	end
 
 	addButton(configs, "Create config", false, function()
@@ -2162,37 +2258,28 @@ showTab("Combat")
 applyTheme()
 releaseMouseForMenu()]====]
 
+-- Arm the executor's teleport queue immediately, rather than waiting for
+-- OnTeleport (which some executors do not deliver before the old place shuts down).
 local env = (getgenv and getgenv()) or _G
 local queueFunction =
     (typeof(queue_on_teleport) == "function" and queue_on_teleport)
     or (typeof(queueonteleport) == "function" and queueonteleport)
     or (env and typeof(env.queue_on_teleport) == "function" and env.queue_on_teleport)
     or (env and typeof(env.queueonteleport) == "function" and env.queueonteleport)
-    or (syn and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+    or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
 
-local queued = false
-local function queueSuite()
-    if queued or not queueFunction then return end
-    queued = true
-    local code = "local source = " .. string.format("%q", SUITE_SOURCE) .. "\n"
-        .. "local run = loadstring or load\n"
-        .. "if type(run) == 'function' then local fn, err = run(source); if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end end"
+if queueFunction then
+    local code = "local source = " .. string.format("%q", SUITE_SOURCE) .. "\\n"
+        .. "local run = loadstring or load; if type(run) == 'function' then local fn, err = run(source); if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end else warn('[SUITE] loadstring unavailable after teleport') end"
     local ok, err = pcall(queueFunction, code)
     if not ok then
-        queued = false
-        warn("[SUITE] Could not queue for teleport: " .. tostring(err))
+        warn("[SUITE] Could not arm teleport re-execution: " .. tostring(err))
     end
+else
+    warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
 end
 
-local teleportPlayer = game:GetService("Players").LocalPlayer
-if teleportPlayer then
-    teleportPlayer.OnTeleport:Connect(function(teleportState)
-        if teleportState == Enum.TeleportState.Started then
-            queueSuite()
-        end
-    end)
-end
-
+-- This is a fresh suite startup, whether manually executed or queued after teleport.
 local run = loadstring or load
 if type(run) ~= "function" then
     warn("[SUITE] Executor does not provide loadstring.")
@@ -2204,3 +2291,4 @@ if not compiled then
     return
 end
 compiled()
+
