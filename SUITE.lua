@@ -111,6 +111,10 @@ local state = {
 		fovEnabled = true,
 		fovRadius = 150,
 	},
+	rapidFire = {
+		enabled = false,
+		intervalMs = 50,
+	},
 	movement = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.F, "Toggle"),
@@ -1073,6 +1077,7 @@ local function saveConfig(name)
 		silent = serializeSection(state.silent),
 		visuals = serializeSection(state.visuals),
 		movement = serializeSection(state.movement),
+		rapidFire = serializeSection(state.rapidFire),
 		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
 		noclipEnabled = state.movement.noclipEnabled == true,
@@ -1115,6 +1120,8 @@ local function loadConfig(name)
 	mergeSection(state.silent, data.silent)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.movement, data.movement)
+	mergeSection(state.rapidFire, data.rapidFire)
+	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	-- Explicit top-level fallback supports configs saved before/after the
 	-- movement section's serialization format changes.
 	local savedSlideMultiplier = data.slideMultiplier
@@ -2056,6 +2063,13 @@ do
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
 end
 
+-- Combat: Rapid fire
+do
+	local section = makeSection(combatPage, "RAPID FIRE")
+	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
+	addSlider(section, "Interval", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
+end
+
 -- Visuals
 do
 	local section = makeSection(visualsPage, "ESP")
@@ -2811,7 +2825,111 @@ local function slideMultiplierStep(dt)
 	end)
 end
 
+---------------------------------------------------------------------------
+-- Rapid fire
+---------------------------------------------------------------------------
+
+-- Left click is the weapon attack and right click is the weapon ability. While either
+-- button is physically held, the same button is re-pressed every interval.
+local RAPID_FIRE_TRIGGERS = {
+	Enum.UserInputType.MouseButton1,
+	Enum.UserInputType.MouseButton2,
+}
+-- A frame can be longer than the interval (10 ms is shorter than one 60 fps frame), so up
+-- to this many repeats are sent per frame and any extra backlog is dropped.
+local RAPID_FIRE_MAX_REPEATS_PER_FRAME = 4
+-- Our own injected events come back through UserInputService. This is how long
+-- they are recognised as ours before the entry expires.
+local RAPID_FIRE_SYNTHETIC_TTL = 0.1
+
+local rapidFireHeld = {}
+local rapidFireSynthetic = {}
+local rapidFireAccumulators = {}
+
+local function rapidFireTriggerOf(input)
+	for _, trigger in ipairs(RAPID_FIRE_TRIGGERS) do
+		if input.UserInputType == trigger then
+			return trigger
+		end
+	end
+	return nil
+end
+
+-- Returns true when the event is one we injected, so it is not treated as a real
+-- press (it would otherwise toggle binds or count as the player's own click).
+local function rapidFireConsumeSynthetic(input)
+	local trigger = rapidFireTriggerOf(input)
+	if not trigger then return false end
+	local pending = rapidFireSynthetic[trigger]
+	if not pending then return false end
+	if os.clock() > pending.expires then
+		rapidFireSynthetic[trigger] = nil
+		return false
+	end
+	pending.count -= 1
+	if pending.count <= 0 then rapidFireSynthetic[trigger] = nil end
+	return true
+end
+
+local function rapidFireSend(trigger)
+	local pending = rapidFireSynthetic[trigger]
+	if not pending or os.clock() > pending.expires then
+		pending = { count = 0, expires = 0 }
+		rapidFireSynthetic[trigger] = pending
+	end
+	pending.count += 2
+	pending.expires = os.clock() + RAPID_FIRE_SYNTHETIC_TTL
+	local ok = pcall(function()
+		local location = UserInputService:GetMouseLocation()
+		local button = trigger == Enum.UserInputType.MouseButton1 and 0 or 1
+		VIM:SendMouseButtonEvent(location.X, location.Y, button, false, game, 0)
+		VIM:SendMouseButtonEvent(location.X, location.Y, button, true, game, 0)
+	end)
+	if not ok then pending.count -= 2 end
+	return ok
+end
+
+local function rapidFireStep(dt)
+	local rapid = state.rapidFire
+	local blocked = not rapid.enabled
+		or not state.windowFocused
+		or (window and window.Visible)
+		or UserInputService:GetFocusedTextBox() ~= nil
+	if blocked then
+		table.clear(rapidFireAccumulators)
+		if not state.windowFocused then table.clear(rapidFireHeld) end
+		return
+	end
+	local interval = math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
+	for _, trigger in ipairs(RAPID_FIRE_TRIGGERS) do
+		if rapidFireHeld[trigger] and not UserInputService:IsMouseButtonPressed(trigger) then
+			rapidFireHeld[trigger] = nil
+		end
+		if rapidFireHeld[trigger] then
+			local elapsed = (rapidFireAccumulators[trigger] or 0) + math.clamp(dt, 0, 0.1)
+			local repeats = 0
+			while elapsed >= interval and repeats < RAPID_FIRE_MAX_REPEATS_PER_FRAME do
+				elapsed -= interval
+				repeats += 1
+				if not rapidFireSend(trigger) then
+					elapsed = 0
+					break
+				end
+			end
+			if repeats >= RAPID_FIRE_MAX_REPEATS_PER_FRAME then elapsed = 0 end
+			rapidFireAccumulators[trigger] = elapsed
+		else
+			rapidFireAccumulators[trigger] = nil
+		end
+	end
+end
+connect(RunService.Heartbeat, rapidFireStep)
+
 connect(UserInputService.InputBegan, function(input)
+	if rapidFireConsumeSynthetic(input) then return end
+	local rapidTrigger = rapidFireTriggerOf(input)
+	if rapidTrigger then rapidFireHeld[rapidTrigger] = true end
+
 	if capturingMenuKey then
 		if input.KeyCode == Enum.KeyCode.Escape then
 			capturingMenuKey = false
@@ -2876,6 +2994,10 @@ connect(UserInputService.InputBegan, function(input)
 end)
 
 connect(UserInputService.InputEnded, function(input)
+	if rapidFireConsumeSynthetic(input) then return end
+	local rapidTrigger = rapidFireTriggerOf(input)
+	if rapidTrigger then rapidFireHeld[rapidTrigger] = nil end
+
 	for _, bind in ipairs(allBinds) do
 		if bindMatches(bind, input) then
 			bind.holding = false
@@ -3216,4 +3338,3 @@ if not compiled then
     return
 end
 compiled()
-
