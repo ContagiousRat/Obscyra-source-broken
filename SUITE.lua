@@ -110,6 +110,7 @@ local state = {
 		teamCheck = true,
 		fovEnabled = true,
 		fovRadius = 150,
+		keepCrosshairStill = false,
 	},
 	movement = {
 		enabled = false,
@@ -617,13 +618,14 @@ local function ensureSilentHooks()
 	-- Viewport spoof adapted from Obscyra's non-raycast approach.
 	-- This only changes Lua reads of Camera.ViewportSize for game callers;
 	-- it cannot write Roblox's native camera viewport or intercept raycasts.
-	-- The target is shifted toward the viewport center using the same
-	-- 2 * (viewport dimension - target screen coordinate) calculation.
+	-- Optional viewport spoof moves the game's calculated aim center to the target.
+	-- keepCrosshairStill disables only this viewport spoof; Mouse.Hit/Target
+	-- compatibility remains active as an experimental fallback.
 	local mouse = LocalPlayer:GetMouse()
 	local oldIndex
 	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
 		if hookAlive and silentTarget and not checkcaller() then
-			if key == "ViewportSize" and self == Camera then
+			if key == "ViewportSize" and self == Camera and not state.silent.keepCrosshairStill then
 				local actualViewport = oldIndex(self, key)
 				local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
 				if onScreen and targetScreen.Z > 0 then
@@ -1077,7 +1079,7 @@ local function saveConfig(name)
 		noclipEnabled = state.movement.noclipEnabled == true,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
-		configVersion = 4,
+		configVersion = 5,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -2048,6 +2050,9 @@ do
 	addToggle(section, "Sticky aim", function() return state.silent.stickyAim end, function(v)
 		state.silent.stickyAim = v
 		if not v then silentTargetPlayer = nil end
+	end)
+	addToggle(section, "Keep crosshair still (experimental)", function() return state.silent.keepCrosshairStill end, function(v)
+		state.silent.keepCrosshairStill = v
 	end)
 	addCycle(section, "Target part", TARGET_PARTS, function() return state.silent.targetPartIndex end, function(i) state.silent.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
