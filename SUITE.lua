@@ -1019,9 +1019,12 @@ local function saveConfig(name)
 		silent = serializeSection(state.silent),
 		visuals = serializeSection(state.visuals),
 		movement = serializeSection(state.movement),
+		-- Keep feature settings explicit as well as inside their section so
+		-- they remain persisted if section serialization changes later.
+		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
-		configVersion = 2,
+		configVersion = 3,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -1049,6 +1052,15 @@ local function loadConfig(name)
 	mergeSection(state.silent, data.silent)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.movement, data.movement)
+	-- Explicit top-level fallback supports configs saved before/after the
+	-- movement section's serialization format changes.
+	local savedSlideMultiplier = data.slideMultiplier
+	if savedSlideMultiplier == nil and type(data.movement) == "table" then
+		savedSlideMultiplier = data.movement.slideMultiplier
+	end
+	if type(savedSlideMultiplier) == "number" then
+		state.movement.slideMultiplier = math.clamp(savedSlideMultiplier, 1, 5)
+	end
 	mergeSection(state.settings, data.settings)
 	if data.menuKey ~= nil then
 		local restoredMenuKey = restoreValue(MENU_KEY, data.menuKey)
