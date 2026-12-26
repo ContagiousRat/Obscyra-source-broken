@@ -1005,7 +1005,7 @@ local function mergeSection(destination, source)
 	end
 end
 
-local function saveConfig(name)
+local function saveConfig(name, createOnly)
 	if not HAS_FS then
 		return false, "This executor has no file functions."
 	end
@@ -1014,13 +1014,23 @@ local function saveConfig(name)
 		return false, "Enter a config name first."
 	end
 	ensureConfigFolder()
+
+	-- Create is intentionally separate from Save: Create must never replace
+	-- an existing config, while Save on an existing row is allowed to overwrite it.
+	if createOnly then
+		for _, existingName in ipairs(listConfigs()) do
+			if existingName:lower() == name:lower() then
+				return false, "A config with that name already exists."
+			end
+		end
+	end
+
 	local payload = {
 		combat = serializeSection(state.combat),
 		silent = serializeSection(state.silent),
 		visuals = serializeSection(state.visuals),
 		movement = serializeSection(state.movement),
-		-- Keep feature settings explicit as well as inside their section so
-		-- they remain persisted if section serialization changes later.
+		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
@@ -1030,10 +1040,19 @@ local function saveConfig(name)
 	if not encodeOk then
 		return false, "Could not encode settings."
 	end
-	if not pcall(writefile, configPath(name), encoded) then
-		return false, "Could not write the file."
+
+	local writeOk, writeError = pcall(writefile, configPath(name), encoded)
+	if not writeOk then
+		return false, "Could not write the file: " .. tostring(writeError)
 	end
-	return true, "Saved \"" .. name .. "\"."
+
+	-- Some executors can report a successful write call without the expected
+	-- contents being readable afterward. Verify the actual file before success.
+	local verifyOk, written = pcall(readfile, configPath(name))
+	if not verifyOk or written ~= encoded then
+		return false, "Write could not be verified. The config was not confirmed saved."
+	end
+	return true, "Saved \"" .. name .. "\" successfully."
 end
 
 local function loadConfig(name)
@@ -1140,7 +1159,7 @@ local function createConfig(name)
 			return false, ""
 		end
 	end
-	return saveConfig(name)
+	return saveConfig(name, true)
 end
 
 local function renameConfig(oldName, newName)
@@ -2322,7 +2341,7 @@ do
 			statusLabel.Text = message
 			nameBox.Text = ""
 			refreshConfigList()
-		elseif message ~= "" then
+		else
 			statusLabel.Text = message
 		end
 	end)
