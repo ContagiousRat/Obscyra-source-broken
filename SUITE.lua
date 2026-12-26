@@ -155,6 +155,7 @@ local state = {
 local theme = THEMES[state.settings.themeIndex]
 local connections = {}
 local gui, window = nil, nil
+local menuKeyButton
 local themeBindings = {}
 local refreshers = {}
 local capturingBind = nil
@@ -915,51 +916,92 @@ local function ensureConfigFolder()
 	end
 end
 
-local function serializeBind(bind)
-	return {
-		type = bind.key.EnumType == Enum.KeyCode and "KeyCode" or "UserInputType",
-		name = bind.key.Name,
-		mode = bind.mode,
-	}
+local function isBindObject(value)
+	return type(value) == "table"
+		and typeof(value.key) == "EnumItem"
+		and type(value.mode) == "string"
 end
 
-local function deserializeBind(data, bind)
-	if type(data) ~= "table" then
-		return
+local function serializeValue(value)
+	if typeof(value) == "EnumItem" then
+		return {
+			__suiteType = "EnumItem",
+			enumType = value.EnumType.Name,
+			name = value.Name,
+		}
 	end
-	if data.type == "KeyCode" and Enum.KeyCode[data.name] then
-		bind.key = Enum.KeyCode[data.name]
-	elseif data.type == "UserInputType" and Enum.UserInputType[data.name] then
-		bind.key = Enum.UserInputType[data.name]
-	end
-	if table.find(MODES, data.mode) then
-		bind.mode = data.mode
-	end
-	resetBind(bind)
-end
 
-local function serializeSection(section)
+	if type(value) ~= "table" then
+		return value
+	end
+
+	if isBindObject(value) then
+		return {
+			__suiteType = "Bind",
+			key = serializeValue(value.key),
+			mode = value.mode,
+			toggled = value.toggled == true,
+			-- A held key cannot truthfully remain held after loading a config.
+			holding = value.holding == true,
+		}
+	end
+
 	local out = {}
-	for key, value in pairs(section) do
-		if key == "bind" then
-			out.bind = serializeBind(value)
-		else
-			out[key] = value
+	for key, child in pairs(value) do
+		if type(key) == "string" or type(key) == "number" then
+			out[key] = serializeValue(child)
 		end
 	end
 	return out
 end
 
+local function restoreValue(current, saved)
+	if type(saved) ~= "table" then
+		return saved
+	end
+
+	if saved.__suiteType == "EnumItem" then
+		local enumType = Enum[saved.enumType]
+		return enumType and enumType[saved.name] or current
+	end
+
+	if saved.__suiteType == "Bind" then
+		-- Mutate the existing bind so UI callbacks and the input registry keep
+		-- pointing at the same object after a config is loaded.
+		local bind = type(current) == "table" and current or {
+			key = Enum.KeyCode.Unknown,
+			mode = "Toggle",
+			holding = false,
+			toggled = false,
+		}
+		local restoredKey = restoreValue(bind.key, saved.key)
+		if typeof(restoredKey) == "EnumItem" then bind.key = restoredKey end
+		if table.find(MODES, saved.mode) then bind.mode = saved.mode end
+		bind.toggled = saved.toggled == true
+		-- A key cannot still be physically held just because a config was loaded.
+		bind.holding = false
+		return bind
+	end
+
+	local destination = type(current) == "table" and current or {}
+	for key, child in pairs(saved) do
+		if key ~= "__suiteType" then
+			destination[key] = restoreValue(destination[key], child)
+		end
+	end
+	return destination
+end
+
+local function serializeSection(section)
+	return serializeValue(section)
+end
+
 local function mergeSection(destination, source)
-	if type(source) ~= "table" then
+	if type(source) ~= "table" or type(destination) ~= "table" then
 		return
 	end
 	for key, value in pairs(source) do
-		if key == "bind" then
-			deserializeBind(value, destination.bind)
-		elseif destination[key] ~= nil and type(destination[key]) == type(value) then
-			destination[key] = value
-		end
+		destination[key] = restoreValue(destination[key], value)
 	end
 end
 
@@ -978,6 +1020,8 @@ local function saveConfig(name)
 		visuals = serializeSection(state.visuals),
 		movement = serializeSection(state.movement),
 		settings = serializeSection(state.settings),
+		menuKey = serializeValue(MENU_KEY),
+		configVersion = 2,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -1006,7 +1050,12 @@ local function loadConfig(name)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.settings, data.settings)
+	if data.menuKey ~= nil then
+		local restoredMenuKey = restoreValue(MENU_KEY, data.menuKey)
+		if typeof(restoredMenuKey) == "EnumItem" then MENU_KEY = restoredMenuKey end
+	end
 	state.settings.themeIndex = math.clamp(state.settings.themeIndex, 1, #THEMES)
+	if menuKeyButton then menuKeyButton.Text = MENU_KEY.Name end
 	if state.silent.enabled then
 		ensureSilentHooks()
 	end
@@ -1996,7 +2045,6 @@ do
 end
 
 -- Settings
-local menuKeyButton
 do
 	local themeNames = {}
 	for _, t in ipairs(THEMES) do
@@ -2440,52 +2488,52 @@ local function walkSpeedStep(dt)
 	end
 end
 
--- RIVALS does not expose a documented public slide-state API. Detect common
--- replicated slide flags, slide-related ValueObjects/velocity controllers, and
--- currently playing slide animations without treating ordinary crouching as sliding.
-local function isCharacterSliding(character, humanoid)
-	local function truthyFlag(container, name)
-		local ok, value = pcall(function() return container:GetAttribute(name) end)
-		if ok and value == true then return true end
-		local child = container:FindFirstChild(name)
-		if child and child:IsA("BoolValue") and child.Value then return true end
-		return false
-	end
+-- RIVALS slides are initiated by the crouch/slide input (C by default).
+-- Detection combines the recent slide input with movement speed and animation/flag
+-- fallbacks. This avoids relying on undocumented instance names that may not exist.
+local slideInputUntil = 0
+local slideRoot, slideHumanoid, slideLastPosition
 
-	for _, container in ipairs({ character, humanoid, LocalPlayer }) do
-		if container then
-			for _, name in ipairs({ "Sliding", "IsSliding", "IsSlide", "SlideActive", "IsSprintingSlide" }) do
-				if truthyFlag(container, name) then return true end
-			end
-		end
+connect(UserInputService.InputBegan, function(input)
+	if input.KeyCode == Enum.KeyCode.C
+		or input.KeyCode == Enum.KeyCode.LeftControl
+		or input.KeyCode == Enum.KeyCode.RightControl then
+		slideInputUntil = os.clock() + 0.9
 	end
+end)
 
-	for _, descendant in ipairs(character:GetDescendants()) do
-		local lowerName = string.lower(descendant.Name)
-		if lowerName:find("slide", 1, true) then
-			if descendant:IsA("BoolValue") and descendant.Value then return true end
-			if descendant:IsA("LinearVelocity") and descendant.Enabled then return true end
-			if descendant:IsA("BodyVelocity") then return true end
-		end
-	end
-
+local function hasSlideAnimation(humanoid)
 	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if animator then
-		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-			local animation = track.Animation
-			local animationName = animation and string.lower(animation.Name or "") or ""
-			if animationName:find("slide", 1, true) then return true end
+	if not animator then return false end
+	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+		local animation = track.Animation
+		local animationName = animation and string.lower(animation.Name or "") or ""
+		if animationName:find("slide", 1, true) or animationName:find("sliding", 1, true) then
+			return true
 		end
 	end
 	return false
 end
 
-local slideRoot, slideHumanoid
+local function hasSlideFlag(character, humanoid)
+	for _, container in ipairs({ character, humanoid, LocalPlayer }) do
+		if container then
+			for _, name in ipairs({ "Sliding", "IsSliding", "IsSlide", "SlideActive", "IsSprintingSlide" }) do
+				local ok, value = pcall(function() return container:GetAttribute(name) end)
+				if ok and value == true then return true end
+				local child = container:FindFirstChild(name)
+				if child and child:IsA("BoolValue") and child.Value then return true end
+			end
+		end
+	end
+	return false
+end
 
 local function slideMultiplierStep(dt)
 	local movement = state.movement
 	if not (movement.slideEnabled and state.windowFocused and bindActive(movement.slideBind)
 		and not (window and window.Visible)) then
+		slideRoot, slideHumanoid, slideLastPosition = nil, nil, nil
 		return
 	end
 
@@ -2493,26 +2541,44 @@ local function slideMultiplierStep(dt)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not (character and humanoid and root and humanoid.Health > 0) then
-		slideRoot, slideHumanoid = nil, nil
+		slideRoot, slideHumanoid, slideLastPosition = nil, nil, nil
 		return
 	end
+
+	local position = root.Position
 	if slideRoot ~= root or slideHumanoid ~= humanoid then
-		slideRoot, slideHumanoid = root, humanoid
+		slideRoot, slideHumanoid, slideLastPosition = root, humanoid, position
+		return
 	end
-	if not isCharacterSliding(character, humanoid) then return end
+
+	local velocity = root.AssemblyLinearVelocity
+	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = horizontalVelocity.Magnitude
+	local inputSlide = os.clock() <= slideInputUntil and speed >= 7
+	local flagSlide = hasSlideFlag(character, humanoid)
+	local animationSlide = hasSlideAnimation(humanoid)
+	local hipHeightSlide = humanoid.HipHeight <= 0.5 and speed >= 7
+	local sliding = speed >= 7 and (inputSlide or flagSlide or animationSlide or hipHeightSlide)
+
+	local previousPosition = slideLastPosition or position
+	slideLastPosition = position
+	if not sliding then return end
 
 	local multiplier = math.clamp(tonumber(movement.slideMultiplier) or 1, 1, 5)
 	if multiplier <= 1 then return end
 
-	local velocity = root.AssemblyLinearVelocity
-	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
-	local direction = horizontalVelocity.Magnitude > 1 and horizontalVelocity.Unit or Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
-	if direction.Magnitude <= 0.001 then return end
+	-- Scale the actual horizontal displacement from the game's slide movement.
+	-- If physics has not advanced this frame, estimate its displacement from velocity.
+	local actualDelta = position - previousPosition
+	local horizontalDelta = Vector3.new(actualDelta.X, 0, actualDelta.Z)
+	if horizontalDelta.Magnitude < 0.001 then
+		horizontalDelta = horizontalVelocity * math.clamp(dt, 0, 1 / 30)
+	end
 
-	local extraDistance = horizontalVelocity.Magnitude * (multiplier - 1) * math.clamp(dt, 0, 1 / 20)
-	if extraDistance <= 0 then return end
+	local extraOffset = horizontalDelta * (multiplier - 1)
+	if extraOffset.Magnitude <= 0.001 then return end
 	pcall(function()
-		root.CFrame = root.CFrame + direction.Unit * extraDistance
+		root.CFrame = root.CFrame + extraOffset
 	end)
 end
 
