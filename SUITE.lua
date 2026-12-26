@@ -2384,53 +2384,44 @@ local function flightStep(dt)
 	flightVelocity.VectorVelocity = flightLastVelocity
 end
 
-local walkSpeedHumanoid, walkSpeedBase, walkSpeedLastApplied, walkSpeedLastMultiplier
+-- CFrame-based WalkSpeed modifier. It reads the game's base WalkSpeed but never changes it.
+local walkSpeedHumanoid, walkSpeedRoot
 
-local function walkSpeedStep()
+local function walkSpeedStep(dt)
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
-		walkSpeedHumanoid, walkSpeedBase, walkSpeedLastApplied, walkSpeedLastMultiplier = nil, nil, nil, nil
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (humanoid and root and humanoid.Health > 0) then
+		walkSpeedHumanoid, walkSpeedRoot = nil, nil
 		return
 	end
 
-	if walkSpeedHumanoid ~= humanoid then
-		walkSpeedHumanoid = humanoid
-		walkSpeedBase = humanoid.WalkSpeed
-		walkSpeedLastApplied = nil
-		walkSpeedLastMultiplier = 1
+	if walkSpeedHumanoid ~= humanoid or walkSpeedRoot ~= root then
+		walkSpeedHumanoid, walkSpeedRoot = humanoid, root
 	end
 
 	local active = state.movement.walkSpeedEnabled
 		and state.windowFocused
 		and bindActive(state.movement.walkSpeedBind)
 		and not (window and window.Visible)
-
 	if not active then
-		-- Restore the original/game-updated WalkSpeed when the feature or its bind is inactive.
-		if walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) <= 0.05 then
-			humanoid.WalkSpeed = walkSpeedBase
-		elseif walkSpeedLastApplied then
-			-- Preserve a game-side WalkSpeed update instead of overwriting it.
-			walkSpeedBase = humanoid.WalkSpeed
-		end
-		walkSpeedLastApplied = nil
-		walkSpeedLastMultiplier = 1
 		return
 	end
 
-	if walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) > 0.05 then
-		-- The game changed WalkSpeed while active; treat that as its new base value.
-		walkSpeedBase = humanoid.WalkSpeed / math.max(walkSpeedLastMultiplier, 0.1)
-	end
-
 	local multiplier = math.clamp(tonumber(state.movement.walkSpeedMultiplier) or 1, 1, 5)
-	local targetSpeed = walkSpeedBase * multiplier
-	if math.abs(humanoid.WalkSpeed - targetSpeed) > 0.01 then
-		humanoid.WalkSpeed = targetSpeed
+	local baseSpeed = math.max(tonumber(humanoid.WalkSpeed) or 16, 0)
+	local moveDirection = humanoid.MoveDirection
+	local horizontal = Vector3.new(moveDirection.X, 0, moveDirection.Z)
+	if horizontal.Magnitude > 0.001 and multiplier > 1 then
+		local extraDistance = baseSpeed * (multiplier - 1) * math.clamp(dt, 0, 1 / 20)
+		local offset = horizontal.Unit * extraDistance
+		local ok = pcall(function()
+			root.CFrame = root.CFrame + offset
+		end)
+		if not ok then
+			walkSpeedHumanoid, walkSpeedRoot = nil, nil
+		end
 	end
-	walkSpeedLastApplied = targetSpeed
-	walkSpeedLastMultiplier = multiplier
 end
 connect(UserInputService.InputBegan, function(input)
 	if capturingMenuKey then
@@ -2535,7 +2526,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep()
 	visualsStep()
 	flightStep(dt)
-	walkSpeedStep()
+	walkSpeedStep(dt)
 
 	-- Re-evaluate chams every frame so distance, team, death, respawn and
 	-- character replication changes are applied immediately.
