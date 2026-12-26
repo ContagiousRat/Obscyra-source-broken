@@ -1937,6 +1937,8 @@ do
 
 	local statusLabel = addNote(configs, "", 18)
 
+	local autoloadSection
+
 	local autoloadButton = Instance.new("TextButton")
 	autoloadButton.Size = UDim2.new(1, 0, 0, 30)
 	autoloadButton.BorderSizePixel = 0
@@ -2130,8 +2132,10 @@ do
 	addList(listHolder, 4)
 	refreshConfigList()
 
-	local autoloadSection = makeSection(settingsPage, "AUTOLOAD")
+	autoloadSection = makeSection(settingsPage, "AUTOLOAD")
+	autoloadButton.Parent = autoloadSection
 	autoloadButton.LayoutOrder = nextOrder(autoloadSection)
+	autoloadOptions.Parent = autoloadSection
 	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
 
 	local danger = makeSection(settingsPage, "Danger zone")
