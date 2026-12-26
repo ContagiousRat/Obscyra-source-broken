@@ -2136,7 +2136,10 @@ do
 	addToggle(section, "Enabled", function() return state.movement.noclipEnabled end, function(v)
 		state.movement.noclipEnabled = v
 		resetBind(state.movement.noclipBind)
-		if not v and restoreNoclipParts then restoreNoclipParts() end
+		if not v and restoreNoclipParts then
+			local restored = restoreNoclipParts()
+			warn("[SUITE] Noclip disabled; restored collision on " .. tostring(restored) .. " tracked part(s).")
+		end
 	end)
 	addKeybind(section, "Noclip key", state.movement.noclipBind)
 end
@@ -2557,15 +2560,25 @@ local walkSpeedHumanoid, walkSpeedRoot
 -- Directional noclip: only temporarily disables collision on solid parts
 -- detected directly ahead of the character at torso/head height. The rays are
 -- horizontal, so floors and terrain beneath the player are never disabled.
-local noclipOriginalCollision = setmetatable({}, { __mode = "k" })
+-- Keep strong references until restoration completes. A weak-key table could
+-- discard a tracked part before cleanup if it temporarily leaves the scene.
+local noclipOriginalCollision = {}
 
 restoreNoclipParts = function()
+	local restored = 0
 	for part, originalCanCollide in pairs(noclipOriginalCollision) do
-		if part and part.Parent then
-			pcall(function() part.CanCollide = originalCanCollide end)
+		if part and part.Parent and originalCanCollide == true then
+			local ok = pcall(function()
+				part.CanCollide = true
+			end)
+			if ok then restored += 1 end
 		end
-		noclipOriginalCollision[part] = nil
 	end
+	-- Clear only after attempting every restoration, including when the
+	-- noclip switch is turned off while its bind is set to Always On.
+	table.clear(noclipOriginalCollision)
+	noclipWasFlying = false
+	return restored
 end
 
 local noclipWasFlying = false
@@ -3022,27 +3035,76 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(4)
 
--- Always fetch a fresh copy of master after every teleport. Use a
--- millisecond/random cache-buster and the executor's no-cache HttpGet option.
-local HttpService = game:GetService("HttpService")
+-- Fetch the current master file after every teleport. Try multiple GitHub/CDN
+-- endpoints because raw.githubusercontent.com can intermittently return proxy
+-- or edge error pages (such as the XML 50 response seen in executor logs).
 local source
 local lastDownloadError
+local requestFunction =
+	(typeof(request) == "function" and request)
+	or (typeof(http_request) == "function" and http_request)
+	or (typeof(syn) == "table" and typeof(syn.request) == "function" and syn.request)
+
+local function validSuiteSource(body)
+	return type(body) == "string"
+		and #body > 10000
+		and not body:match("^%s*[<]")
+		and body:find("local SUITE_SOURCE = [====[", 1, true) ~= nil
+		and body:find("-- SUITE launcher with teleport persistence.", 1, true) ~= nil
+end
+
+local function downloadSuite(url)
+	if requestFunction then
+		local ok, response = pcall(requestFunction, {
+			Url = url,
+			Method = "GET",
+			Headers = {
+				["Cache-Control"] = "no-cache, no-store, max-age=0",
+				["Pragma"] = "no-cache",
+			},
+		})
+		if ok and type(response) == "table" then
+			local status = tonumber(response.StatusCode or response.Status)
+			local body = response.Body or response.body
+			if (not status or (status >= 200 and status < 300)) and validSuiteSource(body) then
+				return body
+			end
+			return nil, "HTTP " .. tostring(status or "unknown") .. ": " .. tostring(body):sub(1, 180)
+		elseif not ok then
+			lastDownloadError = tostring(response)
+		end
+	end
+
+	local ok, body = pcall(function()
+		return game:HttpGet(url, true)
+	end)
+	if ok and validSuiteSource(body) then
+		return body
+	end
+	return nil, ok and ("Invalid/empty response: " .. tostring(body):sub(1, 180)) or tostring(body)
+end
+
 for attempt = 1, 3 do
 	local nonce = tostring(DateTime.now().UnixTimestampMillis)
 		.. "-" .. tostring(math.random(100000, 999999))
-	local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
-	local httpOk, response = pcall(function()
-		return game:HttpGet(url, true)
-	end)
-	if httpOk and type(response) == "string" and response ~= "" and not response:match("^%s*<") then
-		source = response
-		break
+	local urls = {
+		"https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce,
+		"https://github.com/ContagiousRat/Obscyra-source-broken/raw/refs/heads/master/SUITE.lua?nocache=" .. nonce,
+		"https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce,
+	}
+	for _, url in ipairs(urls) do
+		local downloaded, downloadError = downloadSuite(url)
+		if downloaded then
+			source = downloaded
+			break
+		end
+		lastDownloadError = downloadError or lastDownloadError or "Unknown download error"
 	end
-	lastDownloadError = httpOk and ("Invalid/empty response: " .. tostring(response):sub(1, 180)) or tostring(response)
+	if source then break end
 	if attempt < 3 then task.wait(attempt) end
 end
 if not source then
-	warn("[SUITE] Could not download a fresh SUITE.lua after teleport (3 attempts): " .. tostring(lastDownloadError))
+	warn("[SUITE] Could not download a fresh SUITE.lua after 3 rounds across 3 sources: " .. tostring(lastDownloadError))
 	return
 end
 
