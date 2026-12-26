@@ -2286,14 +2286,14 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 
 	local center = crosshairPosition()
 	if fovCircleAim then
-		fovCircleAim.Visible = (not window or not window.Visible) and state.combat.enabled and state.combat.fovEnabled
+		fovCircleAim.Visible = state.combat.enabled and state.combat.fovEnabled
 		fovCircleAim.Radius = state.combat.fovRadius
 		fovCircleAim.Color = visualColor("fovAim")
 		pcall(function() fovCircleAim.ZIndex = 0 end)
 		fovCircleAim.Position = center
 	end
 	if fovCircleSilent then
-		fovCircleSilent.Visible = (not window or not window.Visible) and state.silent.enabled and state.silent.fovEnabled
+		fovCircleSilent.Visible = state.silent.enabled and state.silent.fovEnabled
 		fovCircleSilent.Radius = state.silent.fovRadius
 		fovCircleSilent.Color = visualColor("fovSilent")
 		pcall(function() fovCircleSilent.ZIndex = 0 end)
