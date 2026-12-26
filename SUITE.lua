@@ -926,7 +926,7 @@ local function serializeValue(value)
 	if typeof(value) == "EnumItem" then
 		return {
 			__suiteType = "EnumItem",
-			enumType = value.EnumType.Name,
+			enumType = tostring(value.EnumType):match("^Enum%.(.+)$"),
 			name = value.Name,
 		}
 	end
