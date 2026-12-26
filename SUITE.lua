@@ -2646,7 +2646,11 @@ local function noclipStep()
 			local feetClearance = math.max(1.5, root.Size.Y * 0.5 + 0.5)
 			local groundLimit = root.Position.Y - feetClearance
 			for _, part in ipairs(nearbyParts) do
-				if part:IsA("BasePart") and part.CanCollide then
+				-- Keep parts we already disabled in the scan set. Otherwise the
+				-- next frame sees CanCollide=false, drops the part, restores it,
+				-- and the character gets blocked after only a tiny amount of travel.
+				if part:IsA("BasePart")
+					and (part.CanCollide or noclipOriginalCollision[part] == true) then
 					local partTop = part.Position.Y + part.Size.Y * 0.5
 					if partTop > groundLimit then
 						detected[part] = true
