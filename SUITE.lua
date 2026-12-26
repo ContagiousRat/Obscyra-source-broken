@@ -924,11 +924,11 @@ end
 
 local function serializeValue(value)
 	if typeof(value) == "EnumItem" then
-		-- EnumItem.EnumType is an Enum object, not an EnumItem; it has no
-		-- .Name property. Convert "Enum.UserInputType" to "UserInputType".
+		-- tostring(EnumItem.EnumType) can vary by executor: some return
+		-- "Enum.KeyCode", while others return only "KeyCode".
 		local enumTypeText = tostring(value.EnumType)
-		local enumTypeName = enumTypeText:match("^Enum%.(.+)$")
-		if not enumTypeName then
+		local enumTypeName = enumTypeText:match("^Enum%.(.+)$") or enumTypeText
+		if type(enumTypeName) ~= "string" or enumTypeName == "" or not Enum[enumTypeName] then
 			error("Could not serialize enum type: " .. enumTypeText)
 		end
 		return {
