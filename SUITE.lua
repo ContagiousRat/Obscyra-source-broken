@@ -16,10 +16,10 @@ local VIM = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
--- Teleport queues can execute while the destination place is still replicating.
--- Give the client time to finish loading before creating the UI and feature loops.
+-- A queued copy can start before the destination client has finished spawning.
+-- Wait for the game, local character, humanoid and root part before initializing anything.
 do
-	local deadline = os.clock() + 25
+	local deadline = os.clock() + 90
 	local function localCharacterReady()
 		local character = LocalPlayer and LocalPlayer.Character
 		return character
@@ -31,10 +31,14 @@ do
 		if game:IsLoaded() and Camera and localCharacterReady() then
 			break
 		end
-		task.wait(0.1)
+		task.wait(0.2)
 	end
-	-- Let other players' characters and the destination camera finish settling.
-	task.wait(1.25)
+	if not (game:IsLoaded() and Camera and localCharacterReady()) then
+		warn("[SUITE] Destination did not finish loading within 90 seconds; skipping startup.")
+		return
+	end
+	-- Give the destination a moment to finish replicating after the character spawns.
+	task.wait(2)
 	Camera = workspace.CurrentCamera or Camera
 end
 
@@ -2392,7 +2396,21 @@ do
 		connect(LocalPlayer.OnTeleport, function(teleportState)
 			if teleportState == Enum.TeleportState.Started and not teleportQueued then
 				teleportQueued = true
-				local queuedCode = "local run = loadstring or load; "
+				local queuedCode = "local Players = game:GetService('Players'); "
+					.. "local deadline = os.clock() + 90; "
+					.. "local player = Players.LocalPlayer; "
+					.. "while os.clock() < deadline do "
+					.. "player = Players.LocalPlayer; "
+					.. "local character = player and player.Character; "
+					.. "local humanoid = character and character:FindFirstChildOfClass('Humanoid'); "
+					.. "local root = character and character:FindFirstChild('HumanoidRootPart'); "
+					.. "if game:IsLoaded() and player and character and humanoid and root then break end; "
+					.. "task.wait(0.2); end; "
+					.. "local character = player and player.Character; "
+					.. "if not (game:IsLoaded() and character and character:FindFirstChildOfClass('Humanoid') and character:FindFirstChild('HumanoidRootPart')) then "
+					.. "warn('[SUITE] Teleport startup timed out waiting for your character'); return end; "
+					.. "task.wait(2); "
+					.. "local run = loadstring or load; "
 					.. "if type(run) == 'function' then "
 					.. "local ok, source = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua') end); "
 					.. "if ok then local fn, err = run(source); "
