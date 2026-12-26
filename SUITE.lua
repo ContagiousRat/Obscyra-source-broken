@@ -2426,6 +2426,11 @@ do
 		end
 
 		local queuedCode = [=[
+local teleportEnv = (getgenv and getgenv()) or _G
+if teleportEnv then
+	teleportEnv.__SuiteTeleportQueueRegistered = nil
+end
+
 local deadline = os.clock() + 90
 local Players = game:GetService("Players")
 local player
@@ -2486,6 +2491,12 @@ end
 		end
 
 		teleportEnv.__SuiteTeleportQueueRegistered = true
+		connect(LocalPlayer.OnTeleport, function(teleportState)
+			if teleportState == Enum.TeleportState.Failed then
+				teleportEnv.__SuiteTeleportQueueRegistered = nil
+				warn("[SUITE] Teleport failed; re-queue will be enabled for the next attempt.")
+			end
+		end)
 		warn("[SUITE] Teleport re-execution queued successfully.")
 	end)
 
