@@ -2380,11 +2380,24 @@ if autoloadConfigName then
 	end
 end
 
--- Show and initialize the suite before optional teleport-hook setup.
--- A failure in an executor's teleport API must never prevent the UI/features from starting.
-showTab("Combat")
-applyTheme()
-releaseMouseForMenu()
+-- Finish UI startup defensively. Autoload runs after the UI is constructed, so
+-- report any error here instead of silently stopping after the autoload message.
+local uiStartupOk, uiStartupError = pcall(function()
+	showTab("Combat")
+	applyTheme()
+	releaseMouseForMenu()
+	if gui then gui.Enabled = true end
+	if window then window.Visible = true end
+end)
+if uiStartupOk then
+	warn("[SUITE] UI startup complete.")
+else
+	warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
+	pcall(function()
+		if gui then gui.Enabled = true end
+		if window then window.Visible = true end
+	end)
+end
 
 -- Match Infinite Yield's teleport pattern: listen for the actual teleport
 -- start, then queue one fresh copy of this script for the destination client.
