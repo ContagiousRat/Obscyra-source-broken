@@ -614,16 +614,31 @@ local function ensureSilentHooks()
 	end
 	hooksInstalled = true
 
-	-- Keep the override limited to Mouse.Hit / Mouse.Target.
-	-- Do not intercept Workspace:Raycast: doing so can invalidate weapon hit registration.
+	-- Viewport spoof adapted from Obscyra's non-raycast approach.
+	-- This only changes Lua reads of Camera.ViewportSize for game callers;
+	-- it cannot write Roblox's native camera viewport or intercept raycasts.
+	-- The target is shifted toward the viewport center using the same
+	-- 2 * (viewport dimension - target screen coordinate) calculation.
 	local mouse = LocalPlayer:GetMouse()
 	local oldIndex
 	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
-		if (key == "Hit" or key == "Target") and hookAlive and silentTarget and self == mouse and not checkcaller() then
-			if key == "Hit" then
-				return CFrame.new(silentTarget.Position)
+		if hookAlive and silentTarget and not checkcaller() then
+			if key == "ViewportSize" and self == Camera then
+				local actualViewport = oldIndex(self, key)
+				local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
+				if onScreen and targetScreen.Z > 0 then
+					local spoofedX = math.clamp(2 * (actualViewport.X - targetScreen.X), 1, 32767)
+					local spoofedY = math.clamp(2 * (actualViewport.Y - targetScreen.Y), 1, 32767)
+					return Vector2.new(spoofedX, spoofedY)
+				end
 			end
-			return silentTarget
+			-- Retain legacy Mouse compatibility for games that read these properties.
+			if (key == "Hit" or key == "Target") and self == mouse then
+				if key == "Hit" then
+					return CFrame.new(silentTarget.Position)
+				end
+				return silentTarget
+			end
 		end
 		return oldIndex(self, key)
 	end))
