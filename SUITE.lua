@@ -2399,57 +2399,96 @@ else
 	end)
 end
 
--- Match Infinite Yield's teleport pattern: listen for the actual teleport
--- start, then queue one fresh copy of this script for the destination client.
+-- Register the next teleport's startup immediately. Waiting for OnTeleport.Started
+-- can be too late for executors that snapshot their teleport queue before the event.
 do
 	local teleportSetupOk, teleportSetupError = pcall(function()
-	local teleportEnv = (getgenv and getgenv()) or _G
-	local queueFunction =
-		(typeof(queue_on_teleport) == "function" and queue_on_teleport)
-		or (typeof(queueonteleport) == "function" and queueonteleport)
-		or (teleportEnv and typeof(teleportEnv.queue_on_teleport) == "function" and teleportEnv.queue_on_teleport)
-		or (teleportEnv and typeof(teleportEnv.queueonteleport) == "function" and teleportEnv.queueonteleport)
-		or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+		local teleportEnv = (getgenv and getgenv()) or _G
+		local queueFunction =
+			(typeof(queue_on_teleport) == "function" and queue_on_teleport)
+			or (typeof(queueonteleport) == "function" and queueonteleport)
+			or (typeof(queue_on_tp) == "function" and queue_on_tp)
+			or (typeof(queueontp) == "function" and queueontp)
+			or (teleportEnv and typeof(teleportEnv.queue_on_teleport) == "function" and teleportEnv.queue_on_teleport)
+			or (teleportEnv and typeof(teleportEnv.queueonteleport) == "function" and teleportEnv.queueonteleport)
+			or (teleportEnv and typeof(teleportEnv.queue_on_tp) == "function" and teleportEnv.queue_on_tp)
+			or (teleportEnv and typeof(teleportEnv.queueontp) == "function" and teleportEnv.queueontp)
+			or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
 
-	if queueFunction then
-		local teleportQueued = false
-		connect(LocalPlayer.OnTeleport, function(teleportState)
-			if teleportState == Enum.TeleportState.Started and not teleportQueued then
-				teleportQueued = true
-				local queuedCode = "local Players = game:GetService('Players'); "
-					.. "local deadline = os.clock() + 90; "
-					.. "local player = Players.LocalPlayer; "
-					.. "while os.clock() < deadline do "
-					.. "player = Players.LocalPlayer; "
-					.. "local character = player and player.Character; "
-					.. "local humanoid = character and character:FindFirstChildOfClass('Humanoid'); "
-					.. "local root = character and character:FindFirstChild('HumanoidRootPart'); "
-					.. "if game:IsLoaded() and player and character and humanoid and root then break end; "
-					.. "task.wait(0.2); end; "
-					.. "local character = player and player.Character; "
-					.. "if not (game:IsLoaded() and character and character:FindFirstChildOfClass('Humanoid') and character:FindFirstChild('HumanoidRootPart')) then "
-					.. "warn('[SUITE] Teleport startup timed out waiting for your character'); return end; "
-					.. "task.wait(7); "
-					.. "local run = loadstring or load; "
-					.. "if type(run) == 'function' then "
-					.. "local ok, source = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua') end); "
-					.. "if ok then local fn, err = run(source); "
-					.. "if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end "
-					.. "else warn('[SUITE] Could not download SUITE.lua: ' .. tostring(source)) end "
-					.. "else warn('[SUITE] loadstring unavailable after teleport') end"
-				local ok, err = pcall(queueFunction, queuedCode)
-				if not ok then
-					warn("[SUITE] Could not queue teleport re-execution: " .. tostring(err))
-					teleportQueued = false
-				end
-			elseif teleportState == Enum.TeleportState.Failed then
-				teleportQueued = false
-			end
-		end)
-	else
-		warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
+		if not queueFunction then
+			warn("[SUITE] Teleport persistence unavailable: no supported queue function was found.")
+			return
+		end
+
+		if teleportEnv.__SuiteTeleportQueueRegistered then
+			warn("[SUITE] Teleport re-execution is already queued for the next server.")
+			return
+		end
+
+		local queuedCode = [=[
+local deadline = os.clock() + 90
+local Players = game:GetService("Players")
+local player
+local character
+local humanoid
+local root
+
+repeat
+	player = Players.LocalPlayer
+	character = player and player.Character
+	humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	root = character and character:FindFirstChild("HumanoidRootPart")
+	if game:IsLoaded() and player and character and humanoid and root then
+		break
 	end
+	task.wait(0.2)
+until os.clock() >= deadline
+
+if not (game:IsLoaded() and player and character and humanoid and root) then
+	warn("[SUITE] Teleport startup timed out waiting for the destination character.")
+	return
+end
+
+-- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
+task.wait(7)
+
+local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua"
+local httpOk, source = pcall(function()
+	return game:HttpGet(url)
+end)
+if not httpOk or type(source) ~= "string" or source == "" then
+	warn("[SUITE] Could not download SUITE.lua after teleport: " .. tostring(source))
+	return
+end
+
+local compiler = loadstring or load
+if type(compiler) ~= "function" then
+	warn("[SUITE] loadstring unavailable after teleport.")
+	return
+end
+
+local compiled, compileError = compiler(source)
+if type(compiled) ~= "function" then
+	warn("[SUITE] Teleport compile failed: " .. tostring(compileError))
+	return
+end
+
+local runOk, runError = pcall(compiled)
+if not runOk then
+	warn("[SUITE] Teleport execution failed: " .. tostring(runError))
+end
+]=]
+
+		local queueOk, queueError = pcall(queueFunction, queuedCode)
+		if not queueOk then
+			warn("[SUITE] Could not register teleport re-execution: " .. tostring(queueError))
+			return
+		end
+
+		teleportEnv.__SuiteTeleportQueueRegistered = true
+		warn("[SUITE] Teleport re-execution queued successfully.")
 	end)
+
 	if not teleportSetupOk then
 		warn("[SUITE] Teleport hook setup failed (suite is still running): " .. tostring(teleportSetupError))
 	end
