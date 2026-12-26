@@ -53,7 +53,6 @@ local HAS_FS = typeof(writefile) == "function" and typeof(readfile) == "function
 local HAS_MOUSEMOVEREL = typeof(mousemoverel) == "function"
 local HAS_HOOKS = typeof(hookmetamethod) == "function"
 	and typeof(checkcaller) == "function"
-	and typeof(getnamecallmethod) == "function"
 
 local MOUSE_BACKEND = HAS_MOUSEMOVEREL and "mousemoverel" or "VirtualInputManager (fallback)"
 
@@ -602,8 +601,8 @@ local function aimStep(dt)
 end
 
 ---------------------------------------------------------------------------
--- Viewport-based silent aim: target selection uses screen-space projection.
--- It never hooks workspace:Raycast or legacy raycast methods.
+-- Viewport-based target selection with Mouse.Hit / Mouse.Target compatibility only.
+-- Do not hook Workspace:Raycast: redirecting weapon/game raycasts can break hit registration.
 ---------------------------------------------------------------------------
 
 local hooksInstalled = false
@@ -615,9 +614,8 @@ local function ensureSilentHooks()
 	end
 	hooksInstalled = true
 
-	-- Target acquisition remains viewport-based (findTarget / WorldToViewportPoint).
-	-- Redirect only camera-origin Workspace:Raycast calls while Silent Aim is active.
-	-- Other raycasts, executor calls, and calls originating away from the camera pass through.
+	-- Keep the override limited to Mouse.Hit / Mouse.Target.
+	-- Do not intercept Workspace:Raycast: doing so can invalidate weapon hit registration.
 	local mouse = LocalPlayer:GetMouse()
 	local oldIndex
 	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
@@ -630,33 +628,6 @@ local function ensureSilentHooks()
 		return oldIndex(self, key)
 	end))
 
-	local oldNamecall
-	oldNamecall = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-		local method = getnamecallmethod()
-		if method == "Raycast"
-			and self == workspace
-			and hookAlive
-			and state.silent.enabled
-			and state.windowFocused
-			and bindActive(state.silent.bind)
-			and silentTarget
-			and not checkcaller()
-		then
-			local args = {...}
-			local origin, direction = args[1], args[2]
-			if typeof(origin) == "Vector3"
-				and typeof(direction) == "Vector3"
-				and (origin - Camera.CFrame.Position).Magnitude <= SILENT_ORIGIN_MAX_DISTANCE
-			then
-				local towardTarget = silentTarget.Position - origin
-				if towardTarget.Magnitude > 0.001 then
-					args[2] = towardTarget.Unit * direction.Magnitude
-					return oldNamecall(self, args[1], args[2], args[3])
-				end
-			end
-		end
-		return oldNamecall(self, ...)
-	end))
 end
 
 local function silentStep()
