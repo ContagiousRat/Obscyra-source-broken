@@ -119,6 +119,9 @@ local state = {
 		walkSpeedMultiplier = 1.0,
 		walkSpeedEnabled = false,
 		walkSpeedBind = newBind(Enum.KeyCode.G, "Toggle"),
+		slideMultiplier = 1.0,
+		slideEnabled = false,
+		slideBind = newBind(Enum.KeyCode.H, "Toggle"),
 	},
 	visuals = {
 		espEnabled = true,
@@ -1979,6 +1982,19 @@ do
 		"x", 0.1)
 end
 
+do
+	local section = makeSection(playerPage, "SLIDE MULTIPLIER")
+	addToggle(section, "Enabled", function() return state.movement.slideEnabled end, function(v)
+		state.movement.slideEnabled = v
+		resetBind(state.movement.slideBind)
+	end)
+	addKeybind(section, "Slide key", state.movement.slideBind)
+	addSlider(section, "Multiplier", 1, 5,
+		function() return state.movement.slideMultiplier end,
+		function(v) state.movement.slideMultiplier = v end,
+		"x", 0.1)
+end
+
 -- Settings
 local menuKeyButton
 do
@@ -2288,7 +2304,7 @@ local function bindMatches(bind, input)
 	return input.UserInputType == bind.key
 end
 
-local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind, state.movement.walkSpeedBind }
+local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind, state.movement.walkSpeedBind, state.movement.slideBind }
 
 local flightAttachment, flightVelocity, flightRoot, flightHumanoid
 local flightLastVelocity = Vector3.zero
@@ -2423,6 +2439,83 @@ local function walkSpeedStep(dt)
 		end
 	end
 end
+
+-- RIVALS does not expose a documented public slide-state API. Detect common
+-- replicated slide flags, slide-related ValueObjects/velocity controllers, and
+-- currently playing slide animations without treating ordinary crouching as sliding.
+local function isCharacterSliding(character, humanoid)
+	local function truthyFlag(container, name)
+		local ok, value = pcall(function() return container:GetAttribute(name) end)
+		if ok and value == true then return true end
+		local child = container:FindFirstChild(name)
+		if child and child:IsA("BoolValue") and child.Value then return true end
+		return false
+	end
+
+	for _, container in ipairs({ character, humanoid, LocalPlayer }) do
+		if container then
+			for _, name in ipairs({ "Sliding", "IsSliding", "IsSlide", "SlideActive", "IsSprintingSlide" }) do
+				if truthyFlag(container, name) then return true end
+			end
+		end
+	end
+
+	for _, descendant in ipairs(character:GetDescendants()) do
+		local lowerName = string.lower(descendant.Name)
+		if lowerName:find("slide", 1, true) then
+			if descendant:IsA("BoolValue") and descendant.Value then return true end
+			if descendant:IsA("LinearVelocity") and descendant.Enabled then return true end
+			if descendant:IsA("BodyVelocity") then return true end
+		end
+	end
+
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local animation = track.Animation
+			local animationName = animation and string.lower(animation.Name or "") or ""
+			if animationName:find("slide", 1, true) then return true end
+		end
+	end
+	return false
+end
+
+local slideRoot, slideHumanoid
+
+local function slideMultiplierStep(dt)
+	local movement = state.movement
+	if not (movement.slideEnabled and state.windowFocused and bindActive(movement.slideBind)
+		and not (window and window.Visible)) then
+		return
+	end
+
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (character and humanoid and root and humanoid.Health > 0) then
+		slideRoot, slideHumanoid = nil, nil
+		return
+	end
+	if slideRoot ~= root or slideHumanoid ~= humanoid then
+		slideRoot, slideHumanoid = root, humanoid
+	end
+	if not isCharacterSliding(character, humanoid) then return end
+
+	local multiplier = math.clamp(tonumber(movement.slideMultiplier) or 1, 1, 5)
+	if multiplier <= 1 then return end
+
+	local velocity = root.AssemblyLinearVelocity
+	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	local direction = horizontalVelocity.Magnitude > 1 and horizontalVelocity.Unit or Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
+	if direction.Magnitude <= 0.001 then return end
+
+	local extraDistance = horizontalVelocity.Magnitude * (multiplier - 1) * math.clamp(dt, 0, 1 / 20)
+	if extraDistance <= 0 then return end
+	pcall(function()
+		root.CFrame = root.CFrame + direction.Unit * extraDistance
+	end)
+end
+
 connect(UserInputService.InputBegan, function(input)
 	if capturingMenuKey then
 		if input.KeyCode == Enum.KeyCode.Escape then
@@ -2527,6 +2620,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	visualsStep()
 	flightStep(dt)
 	walkSpeedStep(dt)
+	slideMultiplierStep(dt)
 
 	-- Re-evaluate chams every frame so distance, team, death, respawn and
 	-- character replication changes are applied immediately.
