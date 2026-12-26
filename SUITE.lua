@@ -1961,7 +1961,11 @@ do
 			bindTheme(option, "TextColor3", "Text")
 			addCorner(option, 5)
 			option.MouseButton1Click:Connect(function()
-				autoloadConfigName = name == "None" and nil or name
+				if name == "None" then
+					autoloadConfigName = nil
+				else
+					autoloadConfigName = name
+				end
 				writeAutoloadConfig(autoloadConfigName)
 				autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
 				autoloadOptions.Visible = false
@@ -2253,6 +2257,15 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		fovCircleSilent.Position = center
 	end
 end)
+
+if autoloadConfigName then
+	local ok, message = loadConfig(autoloadConfigName)
+	if ok then
+		warn("[SUITE] Autoloaded config: " .. autoloadConfigName)
+	else
+		warn("[SUITE] Autoload failed: " .. tostring(message))
+	end
+end
 
 showTab("Combat")
 applyTheme()
