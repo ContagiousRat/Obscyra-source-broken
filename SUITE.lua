@@ -2457,12 +2457,17 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(7)
 
-local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua"
+local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/refs/heads/master/SUITE.lua"
 local httpOk, source = pcall(function()
 	return game:HttpGet(url)
 end)
 if not httpOk or type(source) ~= "string" or source == "" then
 	warn("[SUITE] Could not download SUITE.lua after teleport: " .. tostring(source))
+	return
+end
+if source:match("^%s*<") then
+	warn("[SUITE] GitHub returned an HTML page instead of SUITE.lua. Download URL: " .. url)
+	warn("[SUITE] Response begins: " .. source:sub(1, 180):gsub("[%c]", " "))
 	return
 end
 
