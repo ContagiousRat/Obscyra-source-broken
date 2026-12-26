@@ -3022,19 +3022,27 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(4)
 
--- Fetch the current master branch directly from GitHub. A changing query
--- parameter prevents intermediary caches from serving an older teleport copy.
-local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?cache=" .. tostring(os.time())
-local httpOk, source = pcall(function()
-	return game:HttpGet(url)
-end)
-if not httpOk or type(source) ~= "string" or source == "" then
-	warn("[SUITE] Could not download SUITE.lua after teleport: " .. tostring(source))
-	return
+-- Always fetch a fresh copy of master after every teleport. Use a
+-- millisecond/random cache-buster and the executor's no-cache HttpGet option.
+local HttpService = game:GetService("HttpService")
+local source
+local lastDownloadError
+for attempt = 1, 3 do
+	local nonce = tostring(DateTime.now().UnixTimestampMillis)
+		.. "-" .. tostring(math.random(100000, 999999))
+	local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+	local httpOk, response = pcall(function()
+		return game:HttpGet(url, true)
+	end)
+	if httpOk and type(response) == "string" and response ~= "" and not response:match("^%s*<") then
+		source = response
+		break
+	end
+	lastDownloadError = httpOk and ("Invalid/empty response: " .. tostring(response):sub(1, 180)) or tostring(response)
+	if attempt < 3 then task.wait(attempt) end
 end
-if source:match("^%s*<") then
-	warn("[SUITE] Download host returned an HTML page instead of SUITE.lua. Download URL: " .. url)
-	warn("[SUITE] Response begins: " .. source:sub(1, 180):gsub("[%c]", " "))
+if not source then
+	warn("[SUITE] Could not download a fresh SUITE.lua after teleport (3 attempts): " .. tostring(lastDownloadError))
 	return
 end
 
