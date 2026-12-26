@@ -117,6 +117,8 @@ local state = {
 		speed = 70,
 		responsiveness = 100,
 		walkSpeedMultiplier = 1.0,
+		walkSpeedEnabled = false,
+		walkSpeedBind = newBind(Enum.KeyCode.G, "Toggle"),
 	},
 	visuals = {
 		espEnabled = true,
@@ -1966,6 +1968,11 @@ end
 
 do
 	local section = makeSection(playerPage, "WALKSPEED")
+	addToggle(section, "Enabled", function() return state.movement.walkSpeedEnabled end, function(v)
+		state.movement.walkSpeedEnabled = v
+		resetBind(state.movement.walkSpeedBind)
+	end)
+	addKeybind(section, "Walkspeed key", state.movement.walkSpeedBind)
 	addSlider(section, "Multiplier", 1, 5,
 		function() return state.movement.walkSpeedMultiplier end,
 		function(v) state.movement.walkSpeedMultiplier = v end,
@@ -2281,7 +2288,7 @@ local function bindMatches(bind, input)
 	return input.UserInputType == bind.key
 end
 
-local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind }
+local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind, state.movement.walkSpeedBind }
 
 local flightAttachment, flightVelocity, flightRoot, flightHumanoid
 local flightLastVelocity = Vector3.zero
@@ -2392,8 +2399,28 @@ local function walkSpeedStep()
 		walkSpeedBase = humanoid.WalkSpeed
 		walkSpeedLastApplied = nil
 		walkSpeedLastMultiplier = 1
-	elseif walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) > 0.05 then
-		-- If the game changes its base speed, account for that before applying the multiplier.
+	end
+
+	local active = state.movement.walkSpeedEnabled
+		and state.windowFocused
+		and bindActive(state.movement.walkSpeedBind)
+		and not (window and window.Visible)
+
+	if not active then
+		-- Restore the original/game-updated WalkSpeed when the feature or its bind is inactive.
+		if walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) <= 0.05 then
+			humanoid.WalkSpeed = walkSpeedBase
+		elseif walkSpeedLastApplied then
+			-- Preserve a game-side WalkSpeed update instead of overwriting it.
+			walkSpeedBase = humanoid.WalkSpeed
+		end
+		walkSpeedLastApplied = nil
+		walkSpeedLastMultiplier = 1
+		return
+	end
+
+	if walkSpeedLastApplied and math.abs(humanoid.WalkSpeed - walkSpeedLastApplied) > 0.05 then
+		-- The game changed WalkSpeed while active; treat that as its new base value.
 		walkSpeedBase = humanoid.WalkSpeed / math.max(walkSpeedLastMultiplier, 0.1)
 	end
 
@@ -2405,7 +2432,6 @@ local function walkSpeedStep()
 	walkSpeedLastApplied = targetSpeed
 	walkSpeedLastMultiplier = multiplier
 end
-
 connect(UserInputService.InputBegan, function(input)
 	if capturingMenuKey then
 		if input.KeyCode == Enum.KeyCode.Escape then
