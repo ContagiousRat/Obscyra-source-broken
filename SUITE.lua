@@ -683,12 +683,12 @@ local function ensurePlayerDrawings(player)
 		return set
 	end
 	set = {
-		box = newDrawing("Square", { Thickness = 1, Color = Color3.new(1, 1, 1), Filled = false, Visible = false }),
-		nameTag = newDrawing("Text", { Size = 14, Center = true, Outline = true, Color = Color3.new(1, 1, 1), Visible = false }),
-		distanceTag = newDrawing("Text", { Size = 13, Center = true, Outline = true, Color = Color3.new(0.8, 0.8, 0.8), Visible = false }),
-		healthBarBack = newDrawing("Line", { Thickness = 3, Color = Color3.new(0, 0, 0), Visible = false }),
-		healthBarFront = newDrawing("Line", { Thickness = 2, Color = Color3.new(0.2, 1, 0.2), Visible = false }),
-		tracer = newDrawing("Line", { Thickness = 1, Color = Color3.new(1, 1, 1), Visible = false }),
+		box = newDrawing("Square", { ZIndex = 0, Thickness = 1, Color = Color3.new(1, 1, 1), Filled = false, Visible = false }),
+		nameTag = newDrawing("Text", { ZIndex = 0, Size = 14, Center = true, Outline = true, Color = Color3.new(1, 1, 1), Visible = false }),
+		distanceTag = newDrawing("Text", { ZIndex = 0, Size = 13, Center = true, Outline = true, Color = Color3.new(0.8, 0.8, 0.8), Visible = false }),
+		healthBarBack = newDrawing("Line", { ZIndex = 0, Thickness = 3, Color = Color3.new(0, 0, 0), Visible = false }),
+		healthBarFront = newDrawing("Line", { ZIndex = 0, Thickness = 2, Color = Color3.new(0.2, 1, 0.2), Visible = false }),
+		tracer = newDrawing("Line", { ZIndex = 0, Thickness = 1, Color = Color3.new(1, 1, 1), Visible = false }),
 		skeleton = {},
 	}
 	perPlayerDrawings[player] = set
@@ -718,6 +718,13 @@ end
 
 local function updatePlayerEsp(player)
 	local set = ensurePlayerDrawings(player)
+	local boxColor = visualColor("box")
+	local nameColor = visualColor("nameTag")
+	local distanceColor = visualColor("distance")
+	local healthBackColor = visualColor("healthBarBack")
+	local healthColor = visualColor("healthBar")
+	local tracerColor = visualColor("tracer")
+	local skeletonColor = visualColor("skeleton")
 	if not state.visuals.espEnabled or not isValidTarget(player, state.visuals.teamCheck) then
 		hideSet(set)
 		return
@@ -750,8 +757,7 @@ local function updatePlayerEsp(player)
 
 	if state.visuals.box then
 		set.box.Visible = true
-		set.box.Color = visualColor("box")
-		pcall(function() set.box.ZIndex = 0 end)
+		set.box.Color = boxColor
 		set.box.Position = Vector2.new(centerX - width / 2, top)
 		set.box.Size = Vector2.new(width, height)
 	else
@@ -761,8 +767,7 @@ local function updatePlayerEsp(player)
 	if state.visuals.nameTag then
 		set.nameTag.Visible = true
 		set.nameTag.Text = player.DisplayName or player.Name
-		set.nameTag.Color = visualColor("nameTag")
-		pcall(function() set.nameTag.ZIndex = 0 end)
+		set.nameTag.Color = nameColor
 		set.nameTag.Position = Vector2.new(centerX, top - 16)
 	else
 		set.nameTag.Visible = false
@@ -771,8 +776,7 @@ local function updatePlayerEsp(player)
 	if state.visuals.distance then
 		set.distanceTag.Visible = true
 		set.distanceTag.Text = string.format("%d studs", math.floor(distance))
-		set.distanceTag.Color = visualColor("distance")
-		pcall(function() set.distanceTag.ZIndex = 0 end)
+		set.distanceTag.Color = distanceColor
 		set.distanceTag.Position = Vector2.new(centerX, bottom + 4)
 	else
 		set.distanceTag.Visible = false
@@ -783,13 +787,11 @@ local function updatePlayerEsp(player)
 		local fraction = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
 		local barX = centerX - width / 2 - 6
 		set.healthBarBack.Visible = true
-		set.healthBarBack.Color = visualColor("healthBarBack")
-		pcall(function() set.healthBarBack.ZIndex = 0 end)
+		set.healthBarBack.Color = healthBackColor
 		set.healthBarBack.From = Vector2.new(barX, top)
 		set.healthBarBack.To = Vector2.new(barX, bottom)
 		set.healthBarFront.Visible = true
-		set.healthBarFront.Color = visualColor("healthBar")
-		pcall(function() set.healthBarFront.ZIndex = 0 end)
+		set.healthBarFront.Color = healthColor
 		set.healthBarFront.From = Vector2.new(barX, bottom)
 		set.healthBarFront.To = Vector2.new(barX, bottom - (bottom - top) * fraction)
 	else
@@ -800,8 +802,7 @@ local function updatePlayerEsp(player)
 	if state.visuals.tracer then
 		local viewport = Camera.ViewportSize
 		set.tracer.Visible = true
-		set.tracer.Color = visualColor("tracer")
-		pcall(function() set.tracer.ZIndex = 0 end)
+		set.tracer.Color = tracerColor
 		set.tracer.From = Vector2.new(viewport.X / 2, viewport.Y)
 		set.tracer.To = Vector2.new(centerX, bottom)
 	else
@@ -818,8 +819,7 @@ local function updatePlayerEsp(player)
 				set.skeleton[index] = line
 			end
 			if a and b and line then
-				line.Color = visualColor("skeleton")
-				pcall(function() line.ZIndex = 0 end)
+				line.Color = skeletonColor
 				local pa, onA = Camera:WorldToViewportPoint(a.Position)
 				local pb, onB = Camera:WorldToViewportPoint(b.Position)
 				if onA and onB and pa.Z > 0 and pb.Z > 0 then
@@ -873,7 +873,7 @@ local function isWithinVisualDistance(player)
 	return (Camera.CFrame.Position - root.Position).Magnitude <= state.visuals.maxDistance
 end
 
-local function applyChams(character, enabled)
+local function applyChams(character, enabled, fillColor, outlineColor)
 	if not character then
 		return
 	end
@@ -887,8 +887,8 @@ local function applyChams(character, enabled)
 			highlight.Parent = character
 			chamsHighlights[character] = highlight
 		end
-		highlight.FillColor = visualColor("chamsFill")
-		highlight.OutlineColor = visualColor("chamsOutline")
+		highlight.FillColor = fillColor
+		highlight.OutlineColor = outlineColor
 		highlight.Enabled = true
 	elseif highlight then
 		-- Keep the instance for quick re-entry into range, but never render it
@@ -898,12 +898,16 @@ local function applyChams(character, enabled)
 end
 
 local function refreshChams()
+	local menuIsOpen = window and window.Visible
+	local chamsEnabled = state.visuals.chams and not menuIsOpen
+	local fillColor = visualColor("chamsFill")
+	local outlineColor = visualColor("chamsOutline")
 	for _, player in ipairs(Players:GetPlayers()) do
 		if player ~= LocalPlayer and player.Character then
-			local enabled = state.visuals.chams
+			local enabled = chamsEnabled
 				and isValidTarget(player, state.visuals.teamCheck)
 				and isWithinVisualDistance(player)
-			applyChams(player.Character, enabled)
+			applyChams(player.Character, enabled, fillColor, outlineColor)
 		end
 	end
 end
@@ -922,6 +926,16 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 connect(Players.PlayerAdded, watchPlayer)
 connect(Players.PlayerRemoving, clearPlayerDrawings)
+
+-- Chams require periodic range/team checks, not render-rate checks.
+-- A 0.15-second refresh keeps them responsive while avoiding repeated full
+-- player/team scans on every rendered frame.
+task.spawn(function()
+	while env.__SuiteUnload == unload do
+		refreshChams()
+		task.wait(0.15)
+	end
+end)
 
 ---------------------------------------------------------------------------
 -- Configs
@@ -3040,31 +3054,18 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	walkSpeedStep(dt)
 	slideMultiplierStep(dt)
 
-	-- Re-evaluate chams every frame so distance, team, death, respawn and
-	-- character replication changes are applied immediately.
-	refreshChams()
 	local menuIsOpen = window and window.Visible
-	if menuIsOpen then
-		for _, highlight in pairs(chamsHighlights) do
-			if highlight and highlight.Parent then
-				highlight.Enabled = false
-			end
-		end
-	end
-
 	local center = crosshairPosition()
 	if fovCircleAim then
 		fovCircleAim.Visible = not menuIsOpen and state.combat.enabled and state.combat.fovEnabled
 		fovCircleAim.Radius = state.combat.fovRadius
 		fovCircleAim.Color = visualColor("fovAim")
-		pcall(function() fovCircleAim.ZIndex = 0 end)
 		fovCircleAim.Position = center
 	end
 	if fovCircleSilent then
 		fovCircleSilent.Visible = not menuIsOpen and state.silent.enabled and state.silent.fovEnabled
 		fovCircleSilent.Radius = state.silent.fovRadius
 		fovCircleSilent.Color = visualColor("fovSilent")
-		pcall(function() fovCircleSilent.ZIndex = 0 end)
 		fovCircleSilent.Position = center
 	end
 end)
