@@ -1808,6 +1808,7 @@ do
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
+	addNote(section, "Mouse backend: " .. MOUSE_BACKEND .. (HAS_MOUSEMOVEREL and "" or ". Absolute moves usually do nothing while the mouse is locked; mousemoverel is needed."), 30)
 end
 
 -- Combat: Silent aim
@@ -1829,11 +1830,19 @@ do
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
+	if HAS_HOOKS then
+		addNote(section, "Redirects workspace raycasts that start near the camera, and Mouse.Hit / Mouse.Target, toward the locked target. Hooks install when you first enable it and stay passive after unload.", 44)
+	else
+		addNote(section, "Unavailable: this executor does not expose hookmetamethod / getnamecallmethod / checkcaller.", 30)
+	end
 end
 
 -- Visuals
 do
 	local section = makeSection(visualsPage, "ESP")
+	if not HAS_DRAWING then
+		addNote(section, "This executor does not expose the Drawing library, so ESP is disabled.", 30)
+	end
 	addToggle(section, "ESP enabled", function() return state.visuals.espEnabled end, function(v) state.visuals.espEnabled = v end)
 	addToggle(section, "Box", function() return state.visuals.box end, function(v) state.visuals.box = v end, "box")
 	addToggle(section, "Skeleton", function() return state.visuals.skeleton end, function(v) state.visuals.skeleton = v end, "skeleton")
@@ -1862,6 +1871,7 @@ do
 	end
 
 	local interface = makeSection(settingsPage, "Interface")
+	addNote(interface, "Choose the key or mouse button used to show or hide the suite.", 30)
 
 	-- Match the compact key chip used by the Aimbot/Silent Aim bind rows.
 	local menuBindRow = Instance.new("Frame")
@@ -1905,6 +1915,9 @@ do
 	end)
 
 	local configs = makeSection(settingsPage, "Configs")
+	if not HAS_FS then
+		addNote(configs, "This executor has no file functions, so configs cannot be saved to disk.", 30)
+	end
 
 	local nameHolder = Instance.new("Frame")
 	nameHolder.Size = UDim2.new(1, 0, 0, 28)
@@ -1930,6 +1943,79 @@ do
 
 	local statusLabel = addNote(configs, "", 18)
 
+	local autoloadLabel = makeLabel(configs, "Autoload config", 12, true, "Text")
+	autoloadLabel.Size = UDim2.new(1, 0, 0, 18)
+	autoloadLabel.LayoutOrder = nextOrder(configs)
+
+	local autoloadButton = Instance.new("TextButton")
+	autoloadButton.Size = UDim2.new(1, 0, 0, 30)
+	autoloadButton.BorderSizePixel = 0
+	autoloadButton.Font = Enum.Font.Gotham
+	autoloadButton.TextSize = 12
+	autoloadButton.TextXAlignment = Enum.TextXAlignment.Left
+	autoloadButton.Text = "  " .. (autoloadConfigName or "None")
+	autoloadButton.LayoutOrder = nextOrder(configs)
+	autoloadButton.Parent = configs
+	bindTheme(autoloadButton, "BackgroundColor3", "Element")
+	bindTheme(autoloadButton, "TextColor3", "Text")
+	addCorner(autoloadButton, 6)
+
+	local autoloadOptions = Instance.new("Frame")
+	autoloadOptions.Size = UDim2.new(1, 0, 0, 0)
+	autoloadOptions.AutomaticSize = Enum.AutomaticSize.Y
+	autoloadOptions.BackgroundTransparency = 1
+	autoloadOptions.Visible = false
+	autoloadOptions.LayoutOrder = nextOrder(configs)
+	autoloadOptions.Parent = configs
+	addList(autoloadOptions, 3)
+
+	local function refreshAutoloadDropdown()
+		for _, child in ipairs(autoloadOptions:GetChildren()) do
+			if child:IsA("TextButton") then child:Destroy() end
+		end
+		local available = listConfigs()
+		local valid = autoloadConfigName == nil
+		for _, name in ipairs(available) do
+			if name == autoloadConfigName then valid = true end
+		end
+		if not valid then
+			autoloadConfigName = nil
+			writeAutoloadConfig(nil)
+		end
+		autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
+		local options = {"None"}
+		for _, name in ipairs(available) do table.insert(options, name) end
+		for index, name in ipairs(options) do
+			local option = Instance.new("TextButton")
+			option.Size = UDim2.new(1, 0, 0, 26)
+			option.BorderSizePixel = 0
+			option.Font = Enum.Font.Gotham
+			option.TextSize = 12
+			option.TextXAlignment = Enum.TextXAlignment.Left
+			option.Text = "  " .. name
+			option.LayoutOrder = index
+			option.Parent = autoloadOptions
+			bindTheme(option, "BackgroundColor3", "Panel")
+			bindTheme(option, "TextColor3", "Text")
+			addCorner(option, 5)
+			option.MouseButton1Click:Connect(function()
+				if name == "None" then
+					autoloadConfigName = nil
+				else
+					autoloadConfigName = name
+				end
+				writeAutoloadConfig(autoloadConfigName)
+				autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
+				autoloadOptions.Visible = false
+				statusLabel.Text = autoloadConfigName and ("Autoload set to \"" .. autoloadConfigName .. "\".") or "Autoload disabled."
+			end)
+		end
+	end
+
+	autoloadButton.MouseButton1Click:Connect(function()
+		autoloadOptions.Visible = not autoloadOptions.Visible
+	end)
+	refreshAutoloadDropdown()
 
 	local listHolder = Instance.new("Frame")
 	listHolder.Size = UDim2.new(1, 0, 0, 0)
@@ -2053,79 +2139,6 @@ do
 	listHolder.Parent = configs
 	addList(listHolder, 4)
 	refreshConfigList()
-
-
-	local autoload = makeSection(settingsPage, "Autoload")
-
-	local autoloadButton = Instance.new("TextButton")
-	autoloadButton.Size = UDim2.new(1, 0, 0, 30)
-	autoloadButton.BorderSizePixel = 0
-	autoloadButton.Font = Enum.Font.Gotham
-	autoloadButton.TextSize = 12
-	autoloadButton.TextXAlignment = Enum.TextXAlignment.Left
-	autoloadButton.Text = "  " .. (autoloadConfigName or "None")
-	autoloadButton.LayoutOrder = nextOrder(autoload)
-	autoloadButton.Parent = autoload
-	bindTheme(autoloadButton, "BackgroundColor3", "Element")
-	bindTheme(autoloadButton, "TextColor3", "Text")
-	addCorner(autoloadButton, 6)
-
-	local autoloadOptions = Instance.new("Frame")
-	autoloadOptions.Size = UDim2.new(1, 0, 0, 0)
-	autoloadOptions.AutomaticSize = Enum.AutomaticSize.Y
-	autoloadOptions.BackgroundTransparency = 1
-	autoloadOptions.Visible = false
-	autoloadOptions.LayoutOrder = nextOrder(autoload)
-	autoloadOptions.Parent = autoload
-	addList(autoloadOptions, 3)
-
-	local function refreshAutoloadDropdown()
-		for _, child in ipairs(autoloadOptions:GetChildren()) do
-			if child:IsA("TextButton") then child:Destroy() end
-		end
-		local available = listConfigs()
-		local valid = autoloadConfigName == nil
-		for _, name in ipairs(available) do
-			if name == autoloadConfigName then valid = true end
-		end
-		if not valid then
-			autoloadConfigName = nil
-			writeAutoloadConfig(nil)
-		end
-		autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
-		local options = {"None"}
-		for _, name in ipairs(available) do table.insert(options, name) end
-		for index, name in ipairs(options) do
-			local option = Instance.new("TextButton")
-			option.Size = UDim2.new(1, 0, 0, 26)
-			option.BorderSizePixel = 0
-			option.Font = Enum.Font.Gotham
-			option.TextSize = 12
-			option.TextXAlignment = Enum.TextXAlignment.Left
-			option.Text = "  " .. name
-			option.LayoutOrder = index
-			option.Parent = autoloadOptions
-			bindTheme(option, "BackgroundColor3", "Panel")
-			bindTheme(option, "TextColor3", "Text")
-			addCorner(option, 5)
-			option.MouseButton1Click:Connect(function()
-				if name == "None" then
-					autoloadConfigName = nil
-				else
-					autoloadConfigName = name
-				end
-				writeAutoloadConfig(autoloadConfigName)
-				autoloadButton.Text = "  " .. (autoloadConfigName or "None") .. "  ▼"
-				autoloadOptions.Visible = false
-				statusLabel.Text = autoloadConfigName and ("Autoload set to \"" .. autoloadConfigName .. "\".") or "Autoload disabled."
-			end)
-		end
-	end
-
-	autoloadButton.MouseButton1Click:Connect(function()
-		autoloadOptions.Visible = not autoloadOptions.Visible
-	end)
-	refreshAutoloadDropdown()
 
 	local danger = makeSection(settingsPage, "Danger zone")
 	addButton(danger, "Unload everything", true, unload)
@@ -2273,14 +2286,14 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 
 	local center = crosshairPosition()
 	if fovCircleAim then
-		fovCircleAim.Visible = not menuIsOpen and state.combat.enabled and state.combat.fovEnabled
+		fovCircleAim.Visible = state.combat.enabled and state.combat.fovEnabled
 		fovCircleAim.Radius = state.combat.fovRadius
 		fovCircleAim.Color = visualColor("fovAim")
 		pcall(function() fovCircleAim.ZIndex = 0 end)
 		fovCircleAim.Position = center
 	end
 	if fovCircleSilent then
-		fovCircleSilent.Visible = not menuIsOpen and state.silent.enabled and state.silent.fovEnabled
+		fovCircleSilent.Visible = state.silent.enabled and state.silent.fovEnabled
 		fovCircleSilent.Radius = state.silent.fovRadius
 		fovCircleSilent.Color = visualColor("fovSilent")
 		pcall(function() fovCircleSilent.ZIndex = 0 end)
