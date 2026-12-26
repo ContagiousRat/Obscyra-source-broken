@@ -51,7 +51,7 @@ local HAS_FS = typeof(writefile) == "function" and typeof(readfile) == "function
 	and typeof(isfolder) == "function" and typeof(makefolder) == "function"
 	and typeof(listfiles) == "function"
 local HAS_MOUSEMOVEREL = typeof(mousemoverel) == "function"
-local HAS_HOOKS = typeof(hookmetamethod) == "function" and typeof(getnamecallmethod) == "function"
+local HAS_HOOKS = typeof(hookmetamethod) == "function"
 	and typeof(checkcaller) == "function"
 
 local MOUSE_BACKEND = HAS_MOUSEMOVEREL and "mousemoverel" or "VirtualInputManager (fallback)"
@@ -601,15 +601,12 @@ local function aimStep(dt)
 end
 
 ---------------------------------------------------------------------------
--- Silent aim: redirect game raycasts / Mouse.Hit toward the locked target
+-- Viewport-based silent aim: target selection uses screen-space projection.
+-- It never hooks workspace:Raycast or legacy raycast methods.
 ---------------------------------------------------------------------------
 
 local hooksInstalled = false
 local wrap = (typeof(newcclosure) == "function") and newcclosure or function(fn) return fn end
-
-local function nearCamera(origin)
-	return (origin - Camera.CFrame.Position).Magnitude <= SILENT_ORIGIN_MAX_DISTANCE
-end
 
 local function ensureSilentHooks()
 	if hooksInstalled or not HAS_HOOKS then
@@ -617,33 +614,10 @@ local function ensureSilentHooks()
 	end
 	hooksInstalled = true
 
-	local oldNamecall
-	oldNamecall = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-		local target = silentTarget
-		if hookAlive and target and self == workspace and not checkcaller() then
-			local method = getnamecallmethod()
-			if method == "Raycast" then
-				local origin, direction, params = ...
-				if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" and nearCamera(origin) then
-					local toTarget = target.Position - origin
-					if toTarget.Magnitude > 0 then
-						return oldNamecall(self, origin, toTarget.Unit * direction.Magnitude, params)
-					end
-				end
-			elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList"
-				or method == "FindPartOnRayWithWhitelist" then
-				local ray, a, b, c = ...
-				if typeof(ray) == "Ray" and nearCamera(ray.Origin) then
-					local toTarget = target.Position - ray.Origin
-					if toTarget.Magnitude > 0 then
-						return oldNamecall(self, Ray.new(ray.Origin, toTarget.Unit * ray.Direction.Magnitude), a, b, c)
-					end
-				end
-			end
-		end
-		return oldNamecall(self, ...)
-	end))
-
+	-- Keep the compatibility override limited to Mouse.Hit / Mouse.Target.
+	-- All target acquisition is performed by findTarget() with
+	-- Camera:WorldToViewportPoint; no raycast arguments or workspace calls
+	-- are intercepted, avoiding the crash-prone namecall hook.
 	local mouse = LocalPlayer:GetMouse()
 	local oldIndex
 	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
@@ -2638,7 +2612,11 @@ local function noclipStep()
 		end)
 		if ok and nearbyParts then
 			for _, part in ipairs(nearbyParts) do
-				if part:IsA("BasePart") and part.CanCollide then
+				-- A part already disabled by this script must remain in the
+				-- detected set. Checking CanCollide alone loses it on the next
+				-- frame and immediately restores collision, making noclip flicker.
+				if part:IsA("BasePart")
+					and (part.CanCollide or noclipOriginalCollision[part] == true) then
 					detected[part] = true
 				end
 			end
@@ -3035,9 +3013,9 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(4)
 
--- Fetch the current master file after every teleport. Try multiple GitHub/CDN
--- endpoints because raw.githubusercontent.com can intermittently return proxy
--- or edge error pages (such as the XML 50 response seen in executor logs).
+-- Fetch the current master file after every teleport. Prefer GitHub's
+-- Contents API, which returns the current branch file as base64 JSON and avoids
+-- stale raw/CDN edge caches. Raw/CDN endpoints remain fallbacks.
 local source
 local lastDownloadError
 local requestFunction =
@@ -3051,6 +3029,29 @@ local function validSuiteSource(body)
 		and not body:match("^%s*[<]")
 		and body:find("local SUITE_SOURCE = [====[", 1, true) ~= nil
 		and body:find("-- SUITE launcher with teleport persistence.", 1, true) ~= nil
+end
+
+local function decodeBase64(data)
+	local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local clean = tostring(data or ""):gsub("[^" .. alphabet .. "=]", "")
+	local output = {}
+	local buffer, bits = 0, 0
+	for i = 1, #clean do
+		local char = clean:sub(i, i)
+		if char == "=" then break end
+		local value = alphabet:find(char, 1, true)
+		if value then
+			buffer = buffer * 64 + value - 1
+			bits = bits + 6
+			if bits >= 8 then
+				bits = bits - 8
+				local byte = math.floor(buffer / (2 ^ bits)) % 256
+				output[#output + 1] = string.char(byte)
+				buffer = buffer % (2 ^ bits)
+			end
+		end
+	end
+	return table.concat(output)
 end
 
 local function downloadSuite(url)
@@ -3088,17 +3089,52 @@ for attempt = 1, 3 do
 	local nonce = tostring(DateTime.now().UnixTimestampMillis)
 		.. "-" .. tostring(math.random(100000, 999999))
 	local urls = {
+		"https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce,
 		"https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce,
-		"https://github.com/ContagiousRat/Obscyra-source-broken/raw/refs/heads/master/SUITE.lua?nocache=" .. nonce,
 		"https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce,
 	}
-	for _, url in ipairs(urls) do
-		local downloaded, downloadError = downloadSuite(url)
-		if downloaded then
-			source = downloaded
-			break
+	for urlIndex, url in ipairs(urls) do
+		if urlIndex == 1 then
+			local apiOk, apiBody = pcall(function()
+				if requestFunction then
+					local response = requestFunction({
+						Url = url,
+						Method = "GET",
+						Headers = {
+							["Accept"] = "application/vnd.github+json",
+							["Cache-Control"] = "no-cache, no-store, max-age=0",
+							["Pragma"] = "no-cache",
+						},
+					})
+					if type(response) == "table" then
+						local status = tonumber(response.StatusCode or response.Status)
+						if status and (status < 200 or status >= 300) then
+							error("GitHub API HTTP " .. tostring(status))
+						end
+						return response.Body or response.body
+					end
+				end
+				return game:HttpGet(url, true)
+			end)
+			if apiOk and type(apiBody) == "string" then
+				local jsonOk, payload = pcall(function() return HttpService:JSONDecode(apiBody) end)
+				if jsonOk and type(payload) == "table" and type(payload.content) == "string" then
+					local decoded = decodeBase64(payload.content)
+					if validSuiteSource(decoded) then
+						source = decoded
+					end
+				end
+			end
+			if not source then lastDownloadError = "GitHub Contents API response was invalid or unavailable" end
+		else
+			local downloaded, downloadError = downloadSuite(url)
+			if downloaded then
+				source = downloaded
+			else
+				lastDownloadError = downloadError or lastDownloadError or "Unknown download error"
+			end
 		end
-		lastDownloadError = downloadError or lastDownloadError or "Unknown download error"
+		if source then break end
 	end
 	if source then break end
 	if attempt < 3 then task.wait(attempt) end
