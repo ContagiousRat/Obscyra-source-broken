@@ -2282,7 +2282,7 @@ local queueFunction =
     or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
 
 if queueFunction then
-    local code = "local source = " .. string.format("%q", SUITE_SOURCE) .. "\\n"
+    local code = "local source = " .. string.format("%q", SUITE_SOURCE) .. "\n"
         .. "local run = loadstring or load; if type(run) == 'function' then local fn, err = run(source); if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end else warn('[SUITE] loadstring unavailable after teleport') end"
     local ok, err = pcall(queueFunction, code)
     if not ok then
