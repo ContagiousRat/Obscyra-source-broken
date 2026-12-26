@@ -627,8 +627,10 @@ local function ensureSilentHooks()
 				local actualViewport = oldIndex(self, key)
 				local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
 				if onScreen and targetScreen.Z > 0 then
-					local spoofedX = math.clamp(2 * (actualViewport.X - targetScreen.X), 1, 32767)
-					local spoofedY = math.clamp(2 * (actualViewport.Y - targetScreen.Y), 1, 32767)
+					-- Viewport center is half the spoofed size, so use twice
+					-- the target's screen coordinates to place that center on target.
+					local spoofedX = math.clamp(2 * targetScreen.X, 1, 32767)
+					local spoofedY = math.clamp(2 * targetScreen.Y, 1, 32767)
 					return Vector2.new(spoofedX, spoofedY)
 				end
 			end
