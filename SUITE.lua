@@ -101,8 +101,6 @@ local state = {
 		teamCheck = true,
 		fovEnabled = true,
 		fovRadius = 250,
-		rapidFireEnabled = false,
-		rapidFireIntervalMs = 10,
 	},
 	silent = {
 		enabled = false,
@@ -2035,41 +2033,7 @@ do
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
-	addToggle(section, "RAPID FIRE", function() return state.combat.rapidFireEnabled end, function(v)
-		state.combat.rapidFireEnabled = v
-	end)
-	addSlider(section, "Fire interval", 10, 100, function() return state.combat.rapidFireIntervalMs end, function(v)
-		state.combat.rapidFireIntervalMs = math.clamp(math.floor(v + 0.5), 10, 100)
-	end, "ms")
 end
-
--- RAPID FIRE: repeatedly activate the currently equipped Tool at the selected interval.
--- Tool:Activate() still obeys the game's weapon cooldown and server-side validation.
-task.spawn(function()
-	while hookAlive do
-		local combat = state.combat
-		if combat.rapidFireEnabled and state.windowFocused then
-			local character = LocalPlayer.Character
-			local equippedTool = nil
-			if character then
-				for _, child in ipairs(character:GetChildren()) do
-					if child:IsA("Tool") then
-						equippedTool = child
-						break
-					end
-				end
-			end
-			if equippedTool then
-				pcall(function()
-					if equippedTool.Enabled then equippedTool:Activate() end
-				end)
-			end
-			task.wait(math.clamp(tonumber(combat.rapidFireIntervalMs) or 10, 10, 100) / 1000)
-		else
-			task.wait(0.05)
-		end
-	end
-end)
 
 -- Combat: Silent aim
 do
