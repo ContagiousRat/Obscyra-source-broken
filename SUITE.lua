@@ -2376,9 +2376,8 @@ if autoloadConfigName then
 	end
 end
 
--- Re-arm teleport persistence from inside the suite itself. The queued
--- bootstrap runs this source, which registers the same bootstrap for the
--- next teleport before starting the UI. This supports consecutive teleports.
+-- Match Infinite Yield's teleport pattern: listen for the actual teleport
+-- start, then queue one fresh copy of this script for the destination client.
 do
 	local teleportEnv = (getgenv and getgenv()) or _G
 	local queueFunction =
@@ -2388,20 +2387,28 @@ do
 		or (teleportEnv and typeof(teleportEnv.queueonteleport) == "function" and teleportEnv.queueonteleport)
 		or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
 
-	local source = teleportEnv and teleportEnv.__SuiteTeleportSource
-	if queueFunction and type(source) == "string" then
-		local queuedCode = "local env = (getgenv and getgenv()) or _G; "
-			.. "local source = env and env.__SuiteTeleportSource; "
-			.. "local run = loadstring or load; "
-			.. "if type(source) == 'string' and type(run) == 'function' then "
-			.. "local fn, err = run(source); "
-			.. "if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end "
-			.. "else warn('[SUITE] Teleport source or loadstring unavailable') end"
-		local ok, err = pcall(queueFunction, queuedCode)
-		if not ok then
-			warn("[SUITE] Could not arm teleport re-execution: " .. tostring(err))
-		end
-	elseif not queueFunction then
+	if queueFunction then
+		local teleportQueued = false
+		connect(LocalPlayer.OnTeleport, function(teleportState)
+			if teleportState == Enum.TeleportState.Started and not teleportQueued then
+				teleportQueued = true
+				local queuedCode = "local run = loadstring or load; "
+					.. "if type(run) == 'function' then "
+					.. "local ok, source = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua') end); "
+					.. "if ok then local fn, err = run(source); "
+					.. "if fn then fn() else warn('[SUITE] Teleport compile failed: ' .. tostring(err)) end "
+					.. "else warn('[SUITE] Could not download SUITE.lua: ' .. tostring(source)) end "
+					.. "else warn('[SUITE] loadstring unavailable after teleport') end"
+				local ok, err = pcall(queueFunction, queuedCode)
+				if not ok then
+					warn("[SUITE] Could not queue teleport re-execution: " .. tostring(err))
+					teleportQueued = false
+				end
+			elseif teleportState == Enum.TeleportState.Failed then
+				teleportQueued = false
+			end
+		end)
+	else
 		warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
 	end
 end
@@ -2409,11 +2416,6 @@ end
 showTab("Combat")
 applyTheme()
 releaseMouseForMenu()]====]
-
--- Keep the source in the executor's persistent environment. The suite
--- registers its teleport bootstrap on every startup, including queued startups.
-local env = (getgenv and getgenv()) or _G
-env.__SuiteTeleportSource = SUITE_SOURCE
 
 -- This is a fresh suite startup, whether manually executed or queued after teleport.
 local run = loadstring or load
