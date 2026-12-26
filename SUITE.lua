@@ -111,6 +111,12 @@ local state = {
 		fovEnabled = true,
 		fovRadius = 150,
 	},
+	movement = {
+		enabled = false,
+		bind = newBind(Enum.KeyCode.F, "Toggle"),
+		speed = 70,
+		responsiveness = 100,
+	},
 	visuals = {
 		espEnabled = true,
 		box = true,
@@ -152,6 +158,7 @@ local silentTarget = nil
 local silentTargetPlayer = nil
 local combatTargetPlayer = nil
 local fovCircleAim, fovCircleSilent
+local stopFlight
 local perPlayerDrawings = {}
 local chamsHighlights = {}
 
@@ -286,6 +293,7 @@ end
 
 local function unload()
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
+	if stopFlight then pcall(stopFlight) end
 	silentTarget = nil
 	silentTargetPlayer = nil
 	combatTargetPlayer = nil
@@ -962,6 +970,7 @@ local function saveConfig(name)
 		combat = serializeSection(state.combat),
 		silent = serializeSection(state.silent),
 		visuals = serializeSection(state.visuals),
+		movement = serializeSection(state.movement),
 		settings = serializeSection(state.settings),
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
@@ -989,6 +998,7 @@ local function loadConfig(name)
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
 	mergeSection(state.visuals, data.visuals)
+	mergeSection(state.movement, data.movement)
 	mergeSection(state.settings, data.settings)
 	state.settings.themeIndex = math.clamp(state.settings.themeIndex, 1, #THEMES)
 	if state.silent.enabled then
@@ -1857,10 +1867,12 @@ end
 
 makeTab("Combat")
 makeTab("Visuals")
+makeTab("Movement")
 makeTab("Settings")
 
 local combatPage = makePage("Combat")
 local visualsPage = makePage("Visuals")
+local movementPage = makePage("Movement")
 local settingsPage = makePage("Settings")
 
 -- Combat: Aimbot
@@ -1926,6 +1938,20 @@ do
 	end)
 	addSlider(section, "Max ESP distance", 100, 5000, function() return state.visuals.maxDistance end, function(v) state.visuals.maxDistance = v end)
 
+end
+
+-- Movement
+do
+	local section = makeSection(movementPage, "Fly")
+	addToggle(section, "Enabled", function() return state.movement.enabled end, function(v)
+		state.movement.enabled = v
+		resetBind(state.movement.bind)
+		if not v and stopFlight then stopFlight() end
+	end)
+	addKeybind(section, "Fly key", state.movement.bind)
+	addSlider(section, "Fly speed", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end, " studs/s")
+	addSlider(section, "Responsiveness", 1, 100, function() return state.movement.responsiveness end, function(v) state.movement.responsiveness = v end, "%")
+	addNote(section, "Uses collision-aware movement. WASD to move, Space to rise, Left Ctrl to descend.", 34)
 end
 
 -- Settings
@@ -2237,7 +2263,97 @@ local function bindMatches(bind, input)
 	return input.UserInputType == bind.key
 end
 
-local allBinds = { state.combat.bind, state.silent.bind }
+local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind }
+
+local flightAttachment, flightVelocity, flightRoot, flightHumanoid
+local flightLastVelocity = Vector3.zero
+local flightRaycastParams = RaycastParams.new()
+flightRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+flightRaycastParams.RespectCanCollide = true
+
+stopFlight = function()
+	if flightVelocity then pcall(function() flightVelocity:Destroy() end) end
+	if flightAttachment then pcall(function() flightAttachment:Destroy() end) end
+	if flightHumanoid and flightHumanoid.Parent then
+		pcall(function() flightHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+	end
+	flightAttachment, flightVelocity, flightRoot, flightHumanoid = nil, nil, nil, nil
+	flightLastVelocity = Vector3.zero
+end
+
+local function flightStep(dt)
+	local movement = state.movement
+	local active = movement.enabled and state.windowFocused and bindActive(movement.bind)
+		and not (window and window.Visible)
+	if not active then
+		if flightVelocity then stopFlight() end
+		return
+	end
+
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (character and humanoid and root and humanoid.Health > 0) then
+		if flightVelocity then stopFlight() end
+		return
+	end
+
+	if flightRoot ~= root then
+		if flightVelocity then stopFlight() end
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "SuiteFlyAttachment"
+		attachment.Parent = root
+
+		local velocity = Instance.new("LinearVelocity")
+		velocity.Name = "SuiteFlyVelocity"
+		velocity.Attachment0 = attachment
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		velocity.MaxForce = math.max(root.AssemblyMass * workspace.Gravity * 8, 50000)
+		velocity.VectorVelocity = Vector3.zero
+		velocity.Parent = root
+
+		flightAttachment, flightVelocity = attachment, velocity
+		flightRoot, flightHumanoid = root, humanoid
+		flightRaycastParams.FilterDescendantsInstances = { character }
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+
+	local moveDirection = humanoid.MoveDirection
+	local vertical = 0
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vertical = vertical + 1 end
+	if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vertical = vertical - 1 end
+	local desired = moveDirection + Vector3.new(0, vertical, 0)
+	if desired.Magnitude > 1 then desired = desired.Unit end
+	local targetVelocity = desired * movement.speed
+
+	-- Sweep the character's collision volume before applying velocity. Clamp the
+	-- movement to just short of the first collidable surface to prevent tunnelling.
+	local castVelocity = targetVelocity
+	local deltaTime = math.max(dt, 1 / 240)
+	if targetVelocity.Magnitude > 0.01 then
+		local castDistance = targetVelocity.Magnitude * deltaTime + 1.5
+		local castDirection = targetVelocity.Unit * castDistance
+		local castSize = Vector3.new(
+			math.max(root.Size.X * 0.85, 1),
+			math.max(root.Size.Y * 0.85, 1),
+			math.max(root.Size.Z * 0.85, 1)
+		)
+		local castOk, hit = pcall(function()
+			return workspace:Blockcast(root.CFrame, castSize, castDirection, flightRaycastParams)
+		end)
+		if castOk and hit then
+			local safeDistance = math.max(0, hit.Distance - 1.25)
+			local allowedSpeed = safeDistance / deltaTime
+			castVelocity = targetVelocity.Unit * math.min(targetVelocity.Magnitude, allowedSpeed)
+		end
+	end
+
+	local response = math.clamp(movement.responsiveness / 100, 0.01, 1)
+	local alpha = 1 - math.pow(1 - response, math.max(dt, 0) * 60)
+	flightLastVelocity = flightLastVelocity:Lerp(castVelocity, alpha)
+	flightVelocity.VectorVelocity = flightLastVelocity
+end
 
 connect(UserInputService.InputBegan, function(input)
 	if capturingMenuKey then
@@ -2341,6 +2457,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	aimStep(dt)
 	silentStep()
 	visualsStep()
+	flightStep(dt)
 
 	-- Re-evaluate chams every frame so distance, team, death, respawn and
 	-- character replication changes are applied immediately.
