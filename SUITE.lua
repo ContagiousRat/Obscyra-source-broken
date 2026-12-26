@@ -2380,9 +2380,16 @@ if autoloadConfigName then
 	end
 end
 
+-- Show and initialize the suite before optional teleport-hook setup.
+-- A failure in an executor's teleport API must never prevent the UI/features from starting.
+showTab("Combat")
+applyTheme()
+releaseMouseForMenu()
+
 -- Match Infinite Yield's teleport pattern: listen for the actual teleport
 -- start, then queue one fresh copy of this script for the destination client.
 do
+	local teleportSetupOk, teleportSetupError = pcall(function()
 	local teleportEnv = (getgenv and getgenv()) or _G
 	local queueFunction =
 		(typeof(queue_on_teleport) == "function" and queue_on_teleport)
@@ -2429,11 +2436,12 @@ do
 	else
 		warn("[SUITE] Teleport persistence unavailable: executor has no queue_on_teleport function.")
 	end
+	end)
+	if not teleportSetupOk then
+		warn("[SUITE] Teleport hook setup failed (suite is still running): " .. tostring(teleportSetupError))
+	end
 end
-
-showTab("Combat")
-applyTheme()
-releaseMouseForMenu()]====]
+]====]
 
 -- This is a fresh suite startup, whether manually executed or queued after teleport.
 local run = loadstring or load
