@@ -2334,15 +2334,19 @@ local function flightStep(dt)
 	if targetVelocity.Magnitude > 0.01 then
 		local castDistance = targetVelocity.Magnitude * deltaTime + 1.5
 		local castDirection = targetVelocity.Unit * castDistance
+		local boundsCFrame, boundsSize = character:GetBoundingBox()
 		local castSize = Vector3.new(
-			math.max(root.Size.X * 0.85, 1),
-			math.max(root.Size.Y * 0.85, 1),
-			math.max(root.Size.Z * 0.85, 1)
+			math.max(boundsSize.X * 0.9, 1),
+			math.max(boundsSize.Y * 0.9, 1),
+			math.max(boundsSize.Z * 0.9, 1)
 		)
 		local castOk, hit = pcall(function()
-			return workspace:Blockcast(root.CFrame, castSize, castDirection, flightRaycastParams)
+			return workspace:Blockcast(boundsCFrame, castSize, castDirection, flightRaycastParams)
 		end)
-		if castOk and hit then
+		if not castOk then
+			-- Fail closed: if the collision sweep is unavailable, do not move.
+			castVelocity = Vector3.zero
+		elseif hit then
 			local safeDistance = math.max(0, hit.Distance - 1.25)
 			local allowedSpeed = safeDistance / deltaTime
 			castVelocity = targetVelocity.Unit * math.min(targetVelocity.Magnitude, allowedSpeed)
