@@ -968,8 +968,25 @@ local function restoreValue(current, saved)
 	end
 
 	if saved.__suiteType == "EnumItem" then
-		local enumType = Enum[saved.enumType]
-		return enumType and enumType[saved.name] or current
+		-- Older or malformed config files may contain an incomplete EnumItem
+		-- record (for example, a missing enumType). Never let that abort autoload.
+		local enumTypeName = saved.enumType
+		local enumItemName = saved.name
+		if type(enumTypeName) ~= "string" or enumTypeName == ""
+			or type(enumItemName) ~= "string" or enumItemName == "" then
+			return current
+		end
+		local enumType = Enum[enumTypeName]
+		if not enumType then
+			return current
+		end
+		local ok, enumItem = pcall(function()
+			return enumType[enumItemName]
+		end)
+		if ok and typeof(enumItem) == "EnumItem" then
+			return enumItem
+		end
+		return current
 	end
 
 	if saved.__suiteType == "Bind" then
