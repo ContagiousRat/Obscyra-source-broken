@@ -2455,7 +2455,7 @@ if not (game:IsLoaded() and player and character and humanoid and root) then
 end
 
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
-task.wait(7)
+task.wait(4)
 
 local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua"
 local httpOk, source = pcall(function()
