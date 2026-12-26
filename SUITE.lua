@@ -1949,8 +1949,8 @@ do
 		if not v and stopFlight then stopFlight() end
 	end)
 	addKeybind(section, "Fly key", state.movement.bind)
-	addSlider(section, "Fly speed", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end, " studs/s")
-	addSlider(section, "Responsiveness", 1, 100, function() return state.movement.responsiveness end, function(v) state.movement.responsiveness = v end, "%")
+	addSlider(section, "Fly speed", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end)
+	addSlider(section, "Smoothness", 1, 100, function() return 101 - state.movement.responsiveness end, function(v) state.movement.responsiveness = 101 - v end)
 	addNote(section, "Uses collision-aware movement. WASD to move, Space to rise, Left Ctrl to descend.", 34)
 end
 
