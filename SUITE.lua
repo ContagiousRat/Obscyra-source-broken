@@ -1808,7 +1808,6 @@ do
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
-	addNote(section, "Mouse backend: " .. MOUSE_BACKEND .. (HAS_MOUSEMOVEREL and "" or ". Absolute moves usually do nothing while the mouse is locked; mousemoverel is needed."), 30)
 end
 
 -- Combat: Silent aim
@@ -1830,11 +1829,6 @@ do
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
-	if HAS_HOOKS then
-		addNote(section, "Redirects workspace raycasts that start near the camera, and Mouse.Hit / Mouse.Target, toward the locked target. Hooks install when you first enable it and stay passive after unload.", 44)
-	else
-		addNote(section, "Unavailable: this executor does not expose hookmetamethod / getnamecallmethod / checkcaller.", 30)
-	end
 end
 
 -- Visuals
@@ -1943,10 +1937,6 @@ do
 
 	local statusLabel = addNote(configs, "", 18)
 
-	local autoloadLabel = makeLabel(configs, "Autoload config", 12, true, "Text")
-	autoloadLabel.Size = UDim2.new(1, 0, 0, 18)
-	autoloadLabel.LayoutOrder = nextOrder(configs)
-
 	local autoloadButton = Instance.new("TextButton")
 	autoloadButton.Size = UDim2.new(1, 0, 0, 30)
 	autoloadButton.BorderSizePixel = 0
@@ -1955,7 +1945,7 @@ do
 	autoloadButton.TextXAlignment = Enum.TextXAlignment.Left
 	autoloadButton.Text = "  " .. (autoloadConfigName or "None")
 	autoloadButton.LayoutOrder = nextOrder(configs)
-	autoloadButton.Parent = configs
+	autoloadButton.Parent = autoloadSection
 	bindTheme(autoloadButton, "BackgroundColor3", "Element")
 	bindTheme(autoloadButton, "TextColor3", "Text")
 	addCorner(autoloadButton, 6)
@@ -1966,7 +1956,7 @@ do
 	autoloadOptions.BackgroundTransparency = 1
 	autoloadOptions.Visible = false
 	autoloadOptions.LayoutOrder = nextOrder(configs)
-	autoloadOptions.Parent = configs
+	autoloadOptions.Parent = autoloadSection
 	addList(autoloadOptions, 3)
 
 	local function refreshAutoloadDropdown()
@@ -2140,6 +2130,10 @@ do
 	addList(listHolder, 4)
 	refreshConfigList()
 
+	local autoloadSection = makeSection(settingsPage, "AUTOLOAD")
+	autoloadButton.LayoutOrder = nextOrder(autoloadSection)
+	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
+
 	local danger = makeSection(settingsPage, "Danger zone")
 	addButton(danger, "Unload everything", true, unload)
 end
@@ -2286,14 +2280,14 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 
 	local center = crosshairPosition()
 	if fovCircleAim then
-		fovCircleAim.Visible = state.combat.enabled and state.combat.fovEnabled
+		fovCircleAim.Visible = not menuIsOpen and state.combat.enabled and state.combat.fovEnabled
 		fovCircleAim.Radius = state.combat.fovRadius
 		fovCircleAim.Color = visualColor("fovAim")
 		pcall(function() fovCircleAim.ZIndex = 0 end)
 		fovCircleAim.Position = center
 	end
 	if fovCircleSilent then
-		fovCircleSilent.Visible = state.silent.enabled and state.silent.fovEnabled
+		fovCircleSilent.Visible = not menuIsOpen and state.silent.enabled and state.silent.fovEnabled
 		fovCircleSilent.Radius = state.silent.fovRadius
 		fovCircleSilent.Color = visualColor("fovSilent")
 		pcall(function() fovCircleSilent.ZIndex = 0 end)
