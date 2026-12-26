@@ -168,6 +168,7 @@ local silentTargetPlayer = nil
 local combatTargetPlayer = nil
 local fovCircleAim, fovCircleSilent
 local stopFlight
+local restoreNoclipParts
 local perPlayerDrawings = {}
 local chamsHighlights = {}
 
@@ -2625,7 +2626,7 @@ local function noclipStep()
 		if noclipOriginalCollision[part] == nil then
 			noclipOriginalCollision[part] = part.CanCollide
 		end
-		part.CanCollide = false
+		pcall(function() part.CanCollide = false end)
 	end
 end
 
