@@ -2488,44 +2488,32 @@ local function walkSpeedStep(dt)
 	end
 end
 
--- RIVALS slides are initiated by the crouch/slide input (C by default).
--- Detection combines the recent slide input with movement speed and animation/flag
--- fallbacks. This avoids relying on undocumented instance names that may not exist.
-local slideInputUntil = 0
-local slideRoot, slideHumanoid, slideLastPosition
+-- RIVALS slide detection uses the four Action-priority animation IDs observed
+-- in live diagnostics: two phases for Shift and two phases for E.
+local SLIDE_ANIMATION_IDS = {
+	["17702562791"] = true,
+	["17702566891"] = true,
+	["18887335228"] = true,
+	["18887339224"] = true,
+}
 
-connect(UserInputService.InputBegan, function(input)
-	if input.KeyCode == Enum.KeyCode.C
-		or input.KeyCode == Enum.KeyCode.LeftControl
-		or input.KeyCode == Enum.KeyCode.RightControl then
-		slideInputUntil = os.clock() + 0.9
-	end
-end)
+local slideRoot, slideHumanoid
 
-local function hasSlideAnimation(humanoid)
+local function hasRivalsSlideAnimation(humanoid)
 	local animator = humanoid:FindFirstChildOfClass("Animator")
 	if not animator then return false end
+
 	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
 		local animation = track.Animation
-		local animationName = animation and string.lower(animation.Name or "") or ""
-		if animationName:find("slide", 1, true) or animationName:find("sliding", 1, true) then
+		local animationId = animation and tostring(animation.AnimationId):match("%d+") or nil
+		if animationId
+			and SLIDE_ANIMATION_IDS[animationId]
+			and track.IsPlaying
+			and track.WeightCurrent >= 0.2 then
 			return true
 		end
 	end
-	return false
-end
 
-local function hasSlideFlag(character, humanoid)
-	for _, container in ipairs({ character, humanoid, LocalPlayer }) do
-		if container then
-			for _, name in ipairs({ "Sliding", "IsSliding", "IsSlide", "SlideActive", "IsSprintingSlide" }) do
-				local ok, value = pcall(function() return container:GetAttribute(name) end)
-				if ok and value == true then return true end
-				local child = container:FindFirstChild(name)
-				if child and child:IsA("BoolValue") and child.Value then return true end
-			end
-		end
-	end
 	return false
 end
 
@@ -2533,7 +2521,7 @@ local function slideMultiplierStep(dt)
 	local movement = state.movement
 	if not (movement.slideEnabled and state.windowFocused and bindActive(movement.slideBind)
 		and not (window and window.Visible)) then
-		slideRoot, slideHumanoid, slideLastPosition = nil, nil, nil
+		slideRoot, slideHumanoid = nil, nil
 		return
 	end
 
@@ -2541,42 +2529,32 @@ local function slideMultiplierStep(dt)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not (character and humanoid and root and humanoid.Health > 0) then
-		slideRoot, slideHumanoid, slideLastPosition = nil, nil, nil
+		slideRoot, slideHumanoid = nil, nil
 		return
 	end
 
-	local position = root.Position
 	if slideRoot ~= root or slideHumanoid ~= humanoid then
-		slideRoot, slideHumanoid, slideLastPosition = root, humanoid, position
-		return
+		slideRoot, slideHumanoid = root, humanoid
 	end
 
-	local velocity = root.AssemblyLinearVelocity
-	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
-	local speed = horizontalVelocity.Magnitude
-	local inputSlide = os.clock() <= slideInputUntil and speed >= 7
-	local flagSlide = hasSlideFlag(character, humanoid)
-	local animationSlide = hasSlideAnimation(humanoid)
-	local hipHeightSlide = humanoid.HipHeight <= 0.5 and speed >= 7
-	local sliding = speed >= 7 and (inputSlide or flagSlide or animationSlide or hipHeightSlide)
-
-	local previousPosition = slideLastPosition or position
-	slideLastPosition = position
-	if not sliding then return end
+	-- Do not infer sliding from a keypress, speed, HipHeight, or falling.
+	-- The game's own slide animation is the state signal.
+	if not hasRivalsSlideAnimation(humanoid) then
+		return
+	end
 
 	local multiplier = math.clamp(tonumber(movement.slideMultiplier) or 1, 1, 5)
 	if multiplier <= 1 then return end
 
-	-- Scale the actual horizontal displacement from the game's slide movement.
-	-- If physics has not advanced this frame, estimate its displacement from velocity.
-	local actualDelta = position - previousPosition
-	local horizontalDelta = Vector3.new(actualDelta.X, 0, actualDelta.Z)
-	if horizontalDelta.Magnitude < 0.001 then
-		horizontalDelta = horizontalVelocity * math.clamp(dt, 0, 1 / 30)
-	end
+	local velocity = root.AssemblyLinearVelocity
+	local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	if horizontalVelocity.Magnitude < 1 then return end
 
-	local extraOffset = horizontalDelta * (multiplier - 1)
+	-- Add only the extra distance for this frame. Using velocity * dt avoids
+	-- feeding our previous CFrame correction back into the next frame's delta.
+	local extraOffset = horizontalVelocity * math.clamp(dt, 0, 1 / 20) * (multiplier - 1)
 	if extraOffset.Magnitude <= 0.001 then return end
+
 	pcall(function()
 		root.CFrame = root.CFrame + extraOffset
 	end)
