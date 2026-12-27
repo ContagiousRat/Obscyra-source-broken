@@ -137,6 +137,7 @@ local state = {
 		attackIntervalMs = 0,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
+		shootAutomatically = true,
 		maxDistance = 10,
 	},
 	movement = {
@@ -2282,6 +2283,7 @@ do
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
+	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
 	local maxDistanceSlider = addSlider(section, "Max distance", 5, 100, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
@@ -3089,6 +3091,8 @@ end
 
 local ragebotPhase = "hide"
 local ragebotAttackIntroPending = false
+local ragebotAttackIntroUntil = 0
+local ragebotAttackPart = nil
 local ragebotPhaseEndsAt = 0
 local ragebotWasActive = false
 local ragebotEngaged = false
@@ -3185,36 +3189,42 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	local enemyCharacter = targetRoot.Parent
 	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
 	local enemyPosition = targetRoot.Position
-	local playerPosition = root.Position
 
-	-- Search only the enemy's slider-sized radius, but rank valid parts by
-	-- distance from the player's current position (15 studs above at attack start).
-	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
-	local ok, parts = pcall(workspace.GetPartBoundsInRadius, workspace, enemyPosition, maxDistance, ragebotOverlapParams)
-	if not ok or type(parts) ~= "table" then return false end
-
-	local nearestPart, nearestPlayerDistance = nil, math.huge
-	for _, part in ipairs(parts) do
-		if part:IsA("BasePart") and part.CanCollide
-			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
-			and not part:IsDescendantOf(character)
-			and not part:IsDescendantOf(enemyCharacter)
-			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local enemyDistance = (part.Position - enemyPosition).Magnitude
-			local playerDistance = (part.Position - playerPosition).Magnitude
-			if enemyDistance <= maxDistance and playerDistance < nearestPlayerDistance then
-				nearestPart, nearestPlayerDistance = part, playerDistance
+	-- Select the closest eligible part from the player position immediately
+	-- after the 15-stud intro, then keep that destination for this whole phase.
+	local part = ragebotAttackPart
+	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
+		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
+		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5
+		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
+		and (part.Position - enemyPosition).Magnitude <= maxDistance) then
+		ragebotAttackPart = nil
+		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+		local ok, parts = pcall(workspace.GetPartBoundsInRadius, workspace, enemyPosition, maxDistance, ragebotOverlapParams)
+		if not ok or type(parts) ~= "table" then return false end
+		local nearestPart, nearestPlayerDistance = nil, math.huge
+		for _, candidate in ipairs(parts) do
+			if candidate:IsA("BasePart") and candidate.CanCollide
+				and candidate.Transparency < 1 and candidate.LocalTransparencyModifier < 1
+				and not candidate:IsDescendantOf(character)
+				and not candidate:IsDescendantOf(enemyCharacter)
+				and candidate.Size.X >= 5 and candidate.Size.Y >= 5 and candidate.Size.Z >= 5 then
+				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
+				local playerDistance = (candidate.Position - root.Position).Magnitude
+				if enemyDistance <= maxDistance and playerDistance < nearestPlayerDistance then
+					nearestPart, nearestPlayerDistance = candidate, playerDistance
+				end
 			end
 		end
+		if not nearestPart then return false end
+		ragebotAttackPart = nearestPart
+		part = nearestPart
 	end
 
-	if not nearestPart then return false end
-	-- Revalidate the enemy range immediately before moving.
-	if (nearestPart.Position - targetRoot.Position).Magnitude > maxDistance then return false end
-
-	-- Place the character at the selected part's actual center, inside its bounds.
+	-- Reapply the same part center every render frame for the rest of the phase.
+	if not part or not part.Parent then return false end
 	return pcall(function()
-		root.CFrame = CFrame.new(nearestPart.Position) * root.CFrame.Rotation
+		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -3271,6 +3281,8 @@ local function ragebotResetCycle()
 	ragebotEngaged = false
 	ragebotPhase = "hide"
 	ragebotAttackIntroPending = false
+	ragebotAttackIntroUntil = 0
+	ragebotAttackPart = nil
 	ragebotPhaseEndsAt = 0
 	ragebotOriginalCFrame = nil
 	ragebotHidePart = nil
@@ -3326,6 +3338,8 @@ local function ragebotStep()
 		if ragebotPhase == "hide" then
 			ragebotPhase = "attack"
 			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+			ragebotAttackIntroUntil = now + 0.001
+			ragebotAttackPart = nil
 			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		else
 			ragebotPhase = "hide"
@@ -3346,8 +3360,8 @@ local function ragebotStep()
 		ragebotZeroVelocity(root)
 	else
 		if state.ragebot.hideDuringAttack then
-			if ragebotAttackIntroPending then
-				-- Briefly snap above the enemy on the first attack frame only.
+			if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
+				-- Keep the brief 15-stud intro position for one millisecond.
 				local destination = targetRoot.Position + Vector3.new(0, 15, 0)
 				pcall(function()
 					root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
@@ -3355,9 +3369,8 @@ local function ragebotStep()
 					root.AssemblyAngularVelocity = Vector3.zero
 				end)
 				ragebotSetNoclip(false, character)
-				ragebotAttackIntroPending = false
 			else
-				-- Stay inside the nearest in-range part for the rest of the attack interval.
+				ragebotAttackIntroPending = false
 				local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 				ragebotSetNoclip(movedToPart, character)
 			end
@@ -3370,7 +3383,11 @@ local function ragebotStep()
 		ragebotAimAt(targetRoot)
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		local mouseHoldStartAt = ragebotPhaseEndsAt - (attackInterval * 0.8)
-		ragebotSetMouseHeld(now >= mouseHoldStartAt)
+		if state.ragebot.shootAutomatically then
+			ragebotSetMouseHeld(now >= mouseHoldStartAt)
+		else
+			ragebotSetMouseHeld(false)
+		end
 		ragebotZeroVelocity(root)
 	end
 end
