@@ -481,7 +481,10 @@ local function getAimPart(character, partIndex, crosshair)
 			or getPart(character, "HumanoidRootPart")
 	end
 
-	crosshair = crosshair or crosshairPosition()
+	if not crosshair then
+		local viewport = Camera.ViewportSize
+		crosshair = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+	end
 	local closestPart, closestDistance = nil, math.huge
 	for _, child in ipairs(character:GetChildren()) do
 		if child:IsA("BasePart") and TARGET_BODY_PARTS[child.Name] then
