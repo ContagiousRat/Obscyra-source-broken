@@ -3187,7 +3187,6 @@ end)
 connect(UserInputService.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		rapidFireHeld = false
-		rapidFireAccumulator = 0
 	end
 
 	for _, bind in ipairs(allBinds) do
