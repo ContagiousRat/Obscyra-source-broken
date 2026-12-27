@@ -3724,7 +3724,7 @@ end
 
 -- Visuals
 do
-	local section = makeSection(visualsContent, "ESP")
+	local section = makeSection(visualsPage, "ESP")
 	if not HAS_DRAWING then
 		addNote(section, "This executor does not expose the Drawing library, so ESP is disabled.", 30)
 	end
