@@ -3317,24 +3317,43 @@ weaponsCleanup = function()
 	weaponRestoreAllWraps()
 end
 
-local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+local WEAPON_CONFIG_PATH = "weapon_cosmetics.json"
+local LEGACY_WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+
+local function weaponHasFileReadWrite()
+	return type(readfile) == "function" and type(writefile) == "function"
+end
 
 local function saveWeaponConfig()
-	if not HAS_FS then return false, "This executor has no file functions." end
-	local folderOk, folderErr = pcall(function()
-		if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
-	end)
-	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
-	local payload = { version=2, selectedWeapon=weaponChanger.selectedWeapon, selectedSkin=weaponChanger.selectedSkin,
-		selectedWrapFrom=weaponChanger.selectedWrapFrom, selectedWrapTo=weaponChanger.selectedWrapTo }
+	if not weaponHasFileReadWrite() then return false, "Executor readfile/writefile support is required." end
+	local payload = {
+		version = 3,
+		selectedWeapon = weaponChanger.selectedWeapon,
+		selectedSkin = weaponChanger.selectedSkin,
+		selectedWrapFrom = weaponChanger.selectedWrapFrom,
+		selectedWrapTo = weaponChanger.selectedWrapTo,
+		appliedSkins = {},
+	}
+	-- Persist every weapon with an active skin, not just the last dropdown choice.
+	for weaponName, record in pairs(weaponChanger.skinApplied) do
+		if type(weaponName) == "string" and type(record) == "table"
+			and type(record.skinName) == "string" and record.skinName ~= "" then
+			payload.appliedSkins[weaponName] = record.skinName
+		end
+	end
+	-- Include the current selection if its auto-apply is active but the apply
+	-- journal has not yet been populated by the next render/update pass.
+	if payload.selectedWeapon ~= "" and payload.selectedSkin ~= "" then
+		payload.appliedSkins[payload.selectedWeapon] = payload.selectedSkin
+	end
 	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
-	if not ok then return false, "Could not encode weapon config." end
+	if not ok then return false, "Could not encode weapon config: " .. tostring(encoded) end
 	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
-	if not wrote then return false, "Could not save weapon config: " .. tostring(err) end
+	if not wrote then return false, "Could not save " .. WEAPON_CONFIG_PATH .. ": " .. tostring(err) end
 	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
-	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
+	if not readOk or verify ~= encoded then return false, "Save was not verified; check executor file permissions." end
 	weaponChanger.weaponSavedConfig = payload
-	return true, "Weapon cosmetics saved independently."
+	return true, "Saved " .. tostring((function() local n=0 for _ in pairs(payload.appliedSkins) do n+=1 end return n end)()) .. " weapon skin(s) and wrap settings."
 end
 
 weaponChanger.weaponTryApplySavedConfig = function()
@@ -3345,17 +3364,28 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
 	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
 	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
-	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
-	if wantedSkin ~= "" then
-		local info = weaponChanger.skinByName[wantedSkin]
-		if info and info.weapon == weaponChanger.selectedWeapon then
-			weaponChanger.selectedSkin = wantedSkin
-			local active = weaponChanger.skinApplied[weaponChanger.selectedWeapon]
-			if not active or active.skinName ~= wantedSkin then
-				if weaponApplySkin(weaponChanger.selectedWeapon, wantedSkin) then appliedAny = true end
+	local desiredSkins = type(data.appliedSkins) == "table" and data.appliedSkins or {}
+	if wantedSkin ~= "" and wantedWeapon ~= "" and desiredSkins[wantedWeapon] == nil then
+		desiredSkins[wantedWeapon] = wantedSkin
+	end
+	local skinsReady = true
+	for weaponName, skinName in pairs(desiredSkins) do
+		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
+			local info = weaponChanger.skinByName[skinName]
+			if info and info.weapon == weaponName then
+				local active = weaponChanger.skinApplied[weaponName]
+				if not active or active.skinName ~= skinName then
+					if weaponApplySkin(weaponName, skinName) then appliedAny = true end
+				end
+				active = weaponChanger.skinApplied[weaponName]
+				if not active or active.skinName ~= skinName then skinsReady = false end
+			else
+				skinsReady = false
 			end
 		end
 	end
+	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
+	if wantedSkin ~= "" then weaponChanger.selectedSkin = wantedSkin end
 	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
 		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
 		local active = weaponChanger.wrapApplied.__global
@@ -3363,17 +3393,18 @@ weaponChanger.weaponTryApplySavedConfig = function()
 			if weaponApplyWrap(wantedFrom, wantedTo) then appliedAny = true end
 		end
 	end
-	local activeSkin = weaponChanger.skinApplied[weaponChanger.selectedWeapon]
-	local skinReady = wantedSkin == "" or (activeSkin and activeSkin.skinName == wantedSkin)
 	local activeWrap = weaponChanger.wrapApplied.__global
 	local wrapReady = wantedFrom == "" or wantedTo == "" or (activeWrap and activeWrap.fromName == wantedFrom and activeWrap.toName == wantedTo)
-	weaponChanger.weaponAutoApplyPending = not skinReady or not wrapReady
+	weaponChanger.weaponAutoApplyPending = not skinsReady or not wrapReady
 	return appliedAny
 end
 
 local function loadWeaponConfig()
-	if not HAS_FS then return false, "This executor has no file functions." end
+	if type(readfile) ~= "function" then return false, "Executor readfile support is required." end
 	local ok, raw = pcall(readfile, WEAPON_CONFIG_PATH)
+	if (not ok or type(raw) ~= "string") and LEGACY_WEAPON_CONFIG_PATH ~= WEAPON_CONFIG_PATH then
+		ok, raw = pcall(readfile, LEGACY_WEAPON_CONFIG_PATH)
+	end
 	if not ok or type(raw) ~= "string" then return false, "No saved weapon cosmetics config found." end
 	local decoded, data = pcall(HttpService.JSONDecode, HttpService, raw)
 	if not decoded or type(data) ~= "table" then return false, "Weapon cosmetics config is corrupted." end
@@ -3855,7 +3886,7 @@ end
 -- model/controller definitions become available.
 task.spawn(function()
 	task.wait(2)
-	if HAS_FS then
+	if type(readfile) == "function" then
 		local loaded, message = loadWeaponConfig()
 		if not loaded and message ~= "No saved weapon cosmetics config found." then
 			warn("[SUITE] Weapon config autoload: " .. tostring(message))
