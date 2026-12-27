@@ -2738,7 +2738,38 @@ do
 	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
 
 	local danger = makeSection(settingsPage, "Danger zone")
-	addButton(danger, "Unload everything", true, function() unload() end)
+	addButton(danger, "Unload everything", true, function()
+	local activeGui = gui
+	local activeParent = activeGui and activeGui.Parent
+	warn("[SUITE-UNLOAD-DIAG] Button clicked. gui=" .. tostring(activeGui) .. " parent=" .. tostring(activeParent))
+	local ok, err = xpcall(unload, debug.traceback)
+	warn("[SUITE-UNLOAD-DIAG] unload() returned. ok=" .. tostring(ok) .. " error=" .. tostring(err))
+	if activeGui then
+		local destroyOk, destroyErr = pcall(function() activeGui:Destroy() end)
+		warn("[SUITE-UNLOAD-DIAG] Direct GUI destroy. ok=" .. tostring(destroyOk) .. " error=" .. tostring(destroyErr) .. " stillParented=" .. tostring(activeGui.Parent ~= nil))
+	end
+	task.defer(function()
+		local roots = {}
+		local function addRoot(root)
+			if root and not table.find(roots, root) then roots[#roots + 1] = root end
+		end
+		addRoot(Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui"))
+		pcall(function() addRoot(game:GetService("CoreGui")) end)
+		if type(gethui) == "function" then pcall(function() addRoot(gethui()) end) end
+		local found = 0
+		for _, root in ipairs(roots) do
+			local objects = {}
+			pcall(function() objects = root:GetDescendants() end)
+			for _, object in ipairs(objects) do
+				if object:IsA("ScreenGui") and object.Name == "SuiteGui" then
+					found += 1
+					pcall(function() object:Destroy() end)
+				end
+			end
+		end
+		warn("[SUITE-UNLOAD-DIAG] Fallback scan destroyed " .. tostring(found) .. " SuiteGui instance(s).")
+	end)
+end)
 end
 
 ---------------------------------------------------------------------------
