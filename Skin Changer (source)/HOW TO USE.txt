@@ -1,0 +1,142 @@
+AETHER SKIN CHANGER - HOW TO USE
+================================
+
+WHAT IT DOES
+------------
+It changes how YOUR weapons look in RIVALS: the model, its animations,
+sounds and icon (and a wrap, if you want one).  It only changes things on
+your own PC.  Other players still see the skins you actually own and have
+equipped.  Nothing is bought, unlocked or sent to the game's servers.
+
+
+USING IT IN AETHER
+------------------
+1. Open the menu with INSERT (the default menu key; you can change it under
+   Config > Menu Key).
+
+2. Go to Misc in the sidebar, then the "Cosmetics" tab at the top.
+   Pick "Skins" (or "Wraps") on the switch under the Window Hotkey row.
+   - "Open Cosmetics Window" opens the same changer as a small separate
+     window you can drag around.  Esc or the x closes it.
+   - "Window Hotkey" lets you set a key that opens that window directly
+     (none by default).
+
+3. Make sure "Skin Changer" is ON (it is on by default).  The Status line
+   tells you what it is doing.
+
+4. Click a WEAPON card, then click a SKIN card.
+   - Click the same skin again to put the default back.
+   - Right-click a skin to favourite it (star).
+   - "Random" picks a random skin for that weapon.
+   - The chips filter by group, favourites, skins with effects (FX) and
+     rarity; the search boxes find weapons and skins by name.
+   - "Restore Default" puts the selected weapon back to normal.
+   - "Clear All Picks" puts every weapon back to normal.
+
+5. SEE IT: the game builds your weapons once per spawn, so a new pick shows
+   after you respawn.  "Respawn to Apply" does that for you (it presses
+   Esc, R, Enter in Roblox).  Changing your loadout also rebuilds it.
+
+Other options on the page:
+- Re-apply After Respawn (on by default): puts your picks back by itself
+  when a new match rebuilds the weapons.
+- Apply Mismatched Skins Anyway (off by default): forces skins that don't
+  fit the default weapon (Medkit skins, Keynade) on anyway.  They look
+  broken until their code loads.
+- Follow Held Weapon (off by default): the weapon list jumps to the weapon
+  you are holding (after you hold it for 1.5 seconds).
+- Tools (button): diagnostics, all read-only, written to %APPDATA%\Aether:
+    Rescan  - reads the game's skin list again
+    Dump    - writes skins_dump.txt (what is applied and held)
+    Audit   - checks every skin against its weapon, writes skins_audit.txt
+    Probe   - writes skins_probe_<n>.txt (where the game keeps equipped items)
+    Effects - writes effects_dump.txt (per-skin shot effects)
+
+SAVING YOUR PICKS
+- Picks are only kept in a SAVED config.  Go to the Config tab and save a
+  config after picking.  There is no auto-save; if you don't save, the
+  picks are gone next time you start Aether.
+- Loading that config later brings the picks back.
+
+TURNING IT OFF
+- Switch "Skin Changer" off and every weapon is put back the way it was.
+  Closing Aether normally also puts everything back.
+
+
+GOOD TO KNOW
+------------
+- Gunblade: a skin on the DEFAULT Gunblade needs its code loaded first.
+  Equip any Gunblade skin you own, hold it once, then switch back to the
+  default.  The page tells you when to do this.
+- Some skins add extra effects through their own code (bullet trails,
+  sounds - marked FX).  On a default weapon those extras show once that
+  code is loaded: hold an owned skin of the same weapon once.  The page
+  lists these picks and says what to do.
+- After changing your loadout, give it a second before you spawn.
+- It re-applies by itself after you join a match (if Re-apply After
+  Respawn is on).  "No weapons found yet" just means: join a match.
+- If Aether crashes or is killed, the next start undoes anything it left
+  behind (it keeps a small journal in %APPDATA%\Aether\skins_journal.txt).
+  If you started a new Roblox instead, just rejoin RIVALS.
+- The "sk.strip" setting (Strip Unmatched) is still saved in configs but
+  the current skin changer doesn't use it.
+- Custom scopes (Pixel Sniper, Keyper, Pixel Crossbow) don't change: the
+  game ties them to the real item name.
+
+
+FILES IN THIS FOLDER
+--------------------
+src\features\misc\SkinChanger.h     - the skin changer's interface (what the menu can call)
+src\features\misc\SkinChanger.cpp   - the skin changer itself: worker thread, swaps, journal,
+                                      skin list, respawn button, diagnostics, and the wrap changer
+src\features\misc\SkinRecord.h/.cpp - reads/swaps the game's per-skin data (animations, sounds, icons, rarity)
+src\features\misc\SkinCodeExtras.h  - table of what each skin's own code adds (trail, sounds ...)
+src\features\misc\PickText.h        - saves/loads picks as "Weapon:Skin|Weapon:Skin" text
+src\features\misc\WrapPlan.h        - decides which wrap swaps to make (wrap changer)
+src\features\misc\ItemThumbs.h/.cpp - downloads and caches the weapon/skin card pictures
+src\excerpts\SkinChangerPage_excerpt.inl     - the menu pages (Skins, Wraps, Cosmetics tab and window), cut from SyncPages.h
+src\excerpts\settings_skins_excerpt.h        - the skin and wrap settings, cut from settings.h
+src\excerpts\ConfigStore_sk_keys_excerpt.h   - the sk.* / wr.* config keys, cut from ConfigStore.h
+src\excerpts\CGui_config_bridge_excerpt.cpp  - where configs save/load sk.picks, wr.picks, sk.favs
+src\excerpts\main_hooks_excerpt.cpp          - where Aether starts and stops it
+HOW TO USE.txt                       - this file
+
+Excerpt files are NOT standalone; each says at the top where it came from.
+
+
+FOR DEVELOPERS
+--------------
+This is the skin changer only, not all of Aether.  To build it you need
+Aether's core (not included):
+- memory/memory.h   : memory->read / read_raw / read_string / write / write_raw,
+                      memory->get_process_handle (reading/writing the game process)
+- sdk/sdk.h         : rbx::instance_t (instance tree helpers: name, class, children, parent ...)
+- sdk/offsets.h     : Offsets::Instance, Player, Model, MeshPart, Sound, Beam,
+                      ParticleEmitter, Attribute(s), IntValue/NumberValue, Humanoid, Misc
+- game/game.h       : game::datamodel, game::workspace, game::local_player, game::wnd
+- debug/DebugConsole.h : debug::log
+- settings.h        : settings::skins and settings::wraps (see the excerpt)
+- ItemThumbs also needs Dear ImGui, Direct3D 11, WinHTTP and stb_image
+  (thirdparty/stb/stb_image.h).
+- The page excerpt uses Aether's own menu helpers (RowToggle, ButtonControl,
+  ChipRow, SearchField, CosmeticCard, StatusRow, NoteRow, PageHeader ...)
+  from SyncPages.h / SyncMenu.cpp.
+
+Where it hooks in:
+- main.cpp starts it with std::thread(skinchanger::run) and calls
+  skinchanger::shutdown() on exit (puts everything back);
+  --ui-preview uses skinchanger::load_preview_catalog().
+- The menu calls DrawMiscCosmetics() (Misc > Cosmetics) and
+  DrawCosmeticsWindow() every frame.
+- Config keys: sk.enabled, sk.reapply, sk.strip, sk.follow, sk.misfit,
+  sk.win_open, sk.win_x, sk.win_y, sk.win_key, wr.enabled, wr.all,
+  wr.all_name, plus the text lines sk.picks, wr.picks and sk.favs.
+
+How it works, briefly: the game builds your weapon from its own skin data,
+looked up by the name of the skin you have equipped.  The skin changer
+doesn't create anything new.  It swaps which skin entries the game's own
+data points to, so the equipped name leads to the skin you picked, and it
+keeps a journal of every swap so everything can be undone (on unpick, when
+turned off, on exit, or on the next start after a crash).  A worker thread
+does all game reads and writes; the menu only queues requests and reads
+what the worker published.
