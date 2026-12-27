@@ -2738,27 +2738,45 @@ local function weaponChangerRescan()
 			end
 		end
 		table.sort(weaponChanger.weapons)
-		for _, folder in ipairs(viewmodels:GetChildren()) do
-			if folder:IsA("Folder") and folder.Name ~= "Weapons" and folder.Name ~= "WIP" and folder.Name ~= "Unobtainable" then
-				for _, model in ipairs(folder:GetChildren()) do
-					if model:IsA("Model") or model:IsA("Folder") then
-						local owner = weaponSet[folder.Name] and folder.Name or nil
-						if not owner then
-							local bestLength = 0
-							for _, candidate in ipairs(weaponChanger.weapons) do
-								if #candidate > bestLength and #model.Name > #candidate + 1
-									and model.Name:sub(-#candidate) == candidate
-									and model.Name:sub(-#candidate - 1, -#candidate - 1) == " " then
-									owner, bestLength = candidate, #candidate
-								end
-							end
+		local function inferWeapon(node)
+			local ancestor = node.Parent
+			while ancestor and ancestor ~= viewmodels do
+				if weaponSet[ancestor.Name] then return ancestor.Name end
+				ancestor = ancestor.Parent
+			end
+			local bestName, bestLength = nil, 0
+			local lowerName = string.lower(node.Name)
+			for _, candidate in ipairs(weaponChanger.weapons) do
+				local lowerWeapon = string.lower(candidate)
+				if #candidate > bestLength then
+					local prefix = lowerName:sub(1, #lowerWeapon)
+					local suffix = lowerName:sub(-#lowerWeapon)
+					if prefix == lowerWeapon or suffix == lowerWeapon then
+						bestName, bestLength = candidate, #candidate
+					end
+				end
+			end
+			return bestName
+		end
+		-- Recursively inspect nested asset groups; skin assets are not always direct children.
+		for _, node in ipairs(viewmodels:GetDescendants()) do
+			if node ~= weaponModels and not node:IsDescendantOf(weaponModels)
+				and (node:IsA("Model") or node:IsA("Folder"))
+				and node.Name ~= "WIP" and node.Name ~= "Unobtainable" then
+				local owner = inferWeapon(node)
+				if owner then
+					local hasGeometry = false
+					if node:IsA("Model") then
+						hasGeometry = #node:GetDescendants() > 0
+					else
+						for _, child in ipairs(node:GetDescendants()) do
+							if child:IsA("BasePart") then hasGeometry = true break end
 						end
-						if owner then
-							local info = { name = model.Name, weapon = owner, folder = folder, model = model }
-							if not weaponChanger.skinByName[model.Name] or folder.Name == owner then
-								weaponChanger.skinByName[model.Name] = info
-							end
-						end
+					end
+					if hasGeometry and not weaponChanger.skinByName[node.Name] then
+						weaponChanger.skinByName[node.Name] = {
+							name = node.Name, weapon = owner, folder = node.Parent, model = node
+						}
 					end
 				end
 			end
@@ -2777,7 +2795,6 @@ local function weaponChangerRescan()
 			weaponChanger.skinStatus = "Loaded " .. tostring(#weaponChanger.weapons) .. " weapons and " .. tostring(#weaponChanger.skins) .. " skins"
 		end
 	end
-
 	weaponChanger.inventory = weaponFindInventory()
 	weaponChanger.cosmetics = weaponFindCosmeticsTable()
 	weaponChanger.wraps = {}
@@ -2795,11 +2812,47 @@ local function weaponChangerRescan()
 	end
 	return #weaponChanger.weapons > 0
 end
-
 weaponsCleanup = function()
 	weaponRestoreAllSkins()
 	weaponRestoreAllWraps()
 end
+
+local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+local function saveWeaponConfig()
+	if not HAS_FS then return false, "This executor has no file functions." end
+	local folderOk, folderErr = pcall(function()
+		if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
+	end)
+	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
+	local payload = { version = 1, selectedWeapon = weaponChanger.selectedWeapon,
+		selectedSkin = weaponChanger.selectedSkin, selectedWrap = weaponChanger.selectedWrap }
+	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+	if not ok then return false, "Could not encode weapon config." end
+	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
+	if not wrote then return false, "Could not save weapon config: " .. tostring(err) end
+	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
+	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
+	return true, "Weapon cosmetics saved independently."
+end
+local function loadWeaponConfig()
+	if not HAS_FS then return false, "This executor has no file functions." end
+	local ok, raw = pcall(readfile, WEAPON_CONFIG_PATH)
+	if not ok or type(raw) ~= "string" then return false, "No saved weapon cosmetics config found." end
+	local decoded, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not decoded or type(data) ~= "table" then return false, "Weapon cosmetics config is corrupted." end
+	weaponChangerRescan()
+	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
+	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
+	local wantedWrap = type(data.selectedWrap) == "string" and data.selectedWrap or ""
+	if table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
+	local skins = weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
+	if table.find(skins, wantedSkin) then weaponChanger.selectedSkin = wantedSkin end
+	if table.find(weaponChanger.wraps, wantedWrap) then weaponChanger.selectedWrap = wantedWrap end
+	local skinOk = weaponChanger.selectedSkin ~= "" and weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
+	local wrapOk = weaponChanger.selectedWrap ~= "" and weaponApplyWrap(weaponChanger.selectedWeapon, weaponChanger.selectedWrap)
+	return true, "Weapon config loaded. Skin: " .. (skinOk and "applied" or "not applied") .. "; wrap: " .. (wrapOk and "applied" or "not applied") .. "."
+end
+
 
 ---------------------------------------------------------------------------
 -- Window
@@ -2978,53 +3031,48 @@ local visualsPage = makePage("Visuals")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
-local playerTabs = Instance.new("Frame")
-playerTabs.Size = UDim2.new(1, 0, 0, 30)
-playerTabs.BackgroundTransparency = 1
-playerTabs.LayoutOrder = nextOrder(playerPage)
-playerTabs.Parent = playerPage
-local playerTabLayout = Instance.new("UIListLayout")
-playerTabLayout.FillDirection = Enum.FillDirection.Horizontal
-playerTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-playerTabLayout.Padding = UDim.new(0, 8)
-playerTabLayout.Parent = playerTabs
+local visualsTabs = Instance.new("Frame")
+visualsTabs.Size = UDim2.new(1, 0, 0, 30)
+visualsTabs.BackgroundTransparency = 1
+visualsTabs.LayoutOrder = nextOrder(visualsPage)
+visualsTabs.Parent = visualsPage
+local visualsTabLayout = Instance.new("UIListLayout")
+visualsTabLayout.FillDirection = Enum.FillDirection.Horizontal
+visualsTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+visualsTabLayout.Padding = UDim.new(0, 8)
+visualsTabLayout.Parent = visualsTabs
 
-local playerContent = Instance.new("Frame")
-playerContent.Size = UDim2.new(1, 0, 0, 0)
-playerContent.AutomaticSize = Enum.AutomaticSize.Y
-playerContent.BackgroundTransparency = 1
-playerContent.LayoutOrder = nextOrder(playerPage)
-playerContent.Parent = playerPage
-addList(playerContent, 0)
+local visualsContent = Instance.new("Frame")
+visualsContent.Size = UDim2.new(1, 0, 0, 0)
+visualsContent.AutomaticSize = Enum.AutomaticSize.Y
+visualsContent.BackgroundTransparency = 1
+visualsContent.LayoutOrder = nextOrder(visualsPage)
+visualsContent.Parent = visualsPage
+addList(visualsContent, 0)
 
-local playerMovementContent = Instance.new("Frame")
-playerMovementContent.Size = UDim2.new(1, 0, 0, 0)
-playerMovementContent.AutomaticSize = Enum.AutomaticSize.Y
-playerMovementContent.BackgroundTransparency = 1
-playerMovementContent.Parent = playerContent
-addList(playerMovementContent, 10)
+local visualsWeaponsContent = Instance.new("Frame")
+visualsWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
+visualsWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
+visualsWeaponsContent.BackgroundTransparency = 1
+visualsWeaponsContent.Visible = false
+visualsWeaponsContent.Parent = visualsContent
+addList(visualsWeaponsContent, 10)
 
-local playerWeaponsContent = Instance.new("Frame")
-playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
-playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
-playerWeaponsContent.BackgroundTransparency = 1
-playerWeaponsContent.Visible = false
-playerWeaponsContent.Parent = playerContent
-addList(playerWeaponsContent, 10)
-
-local activePlayerSubtab = "Player"
-local playerSubtabButtons = {}
-local function setPlayerSubtab(name)
-	activePlayerSubtab = name
-	playerMovementContent.Visible = name == "Player"
-	playerWeaponsContent.Visible = name == "Weapons"
-	for tabName, button in pairs(playerSubtabButtons) do
+local activeVisualsSubtab = "Visuals"
+local visualsSubtabButtons = {}
+local function setVisualsSubtab(name)
+	activeVisualsSubtab = name
+	visualsWeaponsContent.Visible = name == "Weapons"
+	for _, child in ipairs(visualsContent:GetChildren()) do
+		if child ~= visualsWeaponsContent and child:IsA("Frame") then child.Visible = name == "Visuals" end
+	end
+	for tabName, button in pairs(visualsSubtabButtons) do
 		local selected = tabName == name
 		button.BackgroundColor3 = selected and theme.Element or theme.Panel
 		button.TextColor3 = selected and theme.Accent or theme.SubText
 	end
 end
-for _, name in ipairs({ "Player", "Weapons" }) do
+for _, name in ipairs({ "Visuals", "Weapons" }) do
 	local button = Instance.new("TextButton")
 	button.Size = UDim2.new(0.5, -4, 1, 0)
 	button.AutoButtonColor = false
@@ -3032,20 +3080,19 @@ for _, name in ipairs({ "Player", "Weapons" }) do
 	button.Font = Enum.Font.GothamBold
 	button.TextSize = 12
 	button.Text = name
-	button.Parent = playerTabs
+	button.Parent = visualsTabs
 	addCorner(button, 6)
-	button.MouseButton1Click:Connect(function() setPlayerSubtab(name) end)
-	playerSubtabButtons[name] = button
+	button.MouseButton1Click:Connect(function() setVisualsSubtab(name) end)
+	visualsSubtabButtons[name] = button
 end
 table.insert(refreshers, function()
-	for tabName, button in pairs(playerSubtabButtons) do
-		local selected = tabName == activePlayerSubtab
+	for tabName, button in pairs(visualsSubtabButtons) do
+		local selected = tabName == activeVisualsSubtab
 		button.BackgroundColor3 = selected and theme.Element or theme.Panel
 		button.TextColor3 = selected and theme.Accent or theme.SubText
 	end
 end)
-setPlayerSubtab("Player")
-
+setVisualsSubtab("Visuals")
 -- Combat: Aimbot
 do
 	local section = makeSection(combatPage, "Aimbot")
@@ -3114,7 +3161,7 @@ end
 
 -- Visuals
 do
-	local section = makeSection(visualsPage, "ESP")
+	local section = makeSection(visualsContent, "ESP")
 	if not HAS_DRAWING then
 		addNote(section, "This executor does not expose the Drawing library, so ESP is disabled.", 30)
 	end
@@ -3193,10 +3240,10 @@ end
 
 
 
--- Player > Weapons
+-- Visuals > Weapons
 do
 	weaponChangerRescan()
-	local skinSection = makeSection(playerWeaponsContent, "SKIN CHANGER")
+	local skinSection = makeSection(visualsWeaponsContent, "SKIN CHANGER")
 	addDynamicDropdown(skinSection, "Weapon", function() return weaponChanger.weapons end,
 		function() return weaponChanger.selectedWeapon end, function(value)
 			weaponChanger.selectedWeapon = value
@@ -3227,7 +3274,7 @@ do
 		skinStatus.Text = weaponChanger.skinStatus
 	end)
 
-	local wrapSection = makeSection(playerWeaponsContent, "WRAP CHANGER")
+	local wrapSection = makeSection(visualsWeaponsContent, "WRAP CHANGER")
 	addDynamicDropdown(wrapSection, "Weapon", function() return weaponChanger.weapons end,
 		function() return weaponChanger.selectedWeapon end, function(value) weaponChanger.selectedWeapon = value end)
 	addDynamicDropdown(wrapSection, "Wrap", function() return weaponChanger.wraps end,
@@ -3246,6 +3293,20 @@ do
 		weaponRestoreAllWraps()
 		weaponChanger.wrapStatus = "All wrap changes restored"
 		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
+
+	local persistenceSection = makeSection(visualsWeaponsContent, "WEAPON CONFIG")
+	local weaponConfigStatus = addNote(persistenceSection, "Saved separately from normal suite configs.", 22)
+	addButton(persistenceSection, "Save weapon config", false, function()
+		local _, message = saveWeaponConfig()
+		weaponConfigStatus.Text = message
+	end)
+	addButton(persistenceSection, "Load weapon config", false, function()
+		local _, message = loadWeaponConfig()
+		weaponConfigStatus.Text = message
+		skinStatus.Text = weaponChanger.skinStatus
+		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshAll()
 	end)
 end
 
