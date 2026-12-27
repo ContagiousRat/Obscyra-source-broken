@@ -3127,7 +3127,7 @@ end
 
 local function ragebotFindHidePart(root, character, searchPosition)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
-	ragbotOverlapParams.FilterDescendantsInstances = { character }
+	ragebotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(searchPosition, 300, ragebotOverlapParams)
 	end)
@@ -3155,7 +3155,7 @@ local function ragebotTeleportToHidePart(root, character)
 		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5) then
 		local searchPosition = ragebotOriginalCFrame and ragebotOriginalCFrame.Position or root.Position
 		part = ragebotFindHidePart(root, character, searchPosition)
-		ragbotHidePart = part
+		ragebotHidePart = part
 	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
@@ -3245,6 +3245,7 @@ local function ragebotStep()
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
 			end)
 			ragebotReturnedToOriginal = true
 		end
@@ -3267,16 +3268,25 @@ local function ragebotStep()
 
 	if now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
-		ragbotSetMouseHeld(false)
-		ragbotSetNoclip(true, character)
-		ragbotTeleportToHidePart(root, character)
-		ragbotZeroVelocity(root)
+			ragebotPhase = "attack"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+		else
+			ragebotPhase = "hide"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		end
+	end
+
+	if ragebotPhase == "hide" then
+		ragebotSetMouseHeld(false)
+		ragebotSetNoclip(true, character)
+		ragebotTeleportToHidePart(root, character)
+		ragebotZeroVelocity(root)
 	else
 		-- Leave the hide part before restoring collisions for the attack phase.
-		ragbotTeleportAboveEnemy(root, targetRoot)
-		ragbotSetNoclip(false)
-		ragbotSetMouseHeld(true)
-		ragbotZeroVelocity(root)
+		ragebotTeleportAboveEnemy(root, targetRoot)
+		ragebotSetNoclip(false)
+		ragebotSetMouseHeld(true)
+		ragebotZeroVelocity(root)
 	end
 end
 
