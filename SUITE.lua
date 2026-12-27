@@ -3177,8 +3177,9 @@ end
 
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Pick the qualifying part whose nearest interior point is closest to the enemy.
-	-- Clamp in the part's object space so the destination stays inside rotated walls.
+	-- Rank qualifying parts by center-to-enemy distance. A candidate is only
+	-- accepted when the ray from its center to the enemy is unobstructed by
+	-- any other collidable part (the candidate itself is excluded from the ray).
 	local enemyCharacter = targetRoot.Parent
 	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
@@ -3186,46 +3187,45 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
-	local bestPart, bestPosition, bestDistance = nil, nil, math.huge
-	-- Use the whole avatar's oriented bounding box, not just the root part.
-	-- Project its half-extents onto each candidate part's local axes so the
-	-- entire character fits inside even when the hiding part is rotated.
 	local boundsCFrame, boundsSize = character:GetBoundingBox()
+	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local localEnemy = part.CFrame:PointToObjectSpace(targetRoot.Position)
-			local half = part.Size * 0.5
-			local boundsRight = part.CFrame:VectorToObjectSpace(boundsCFrame.RightVector)
-			local boundsUp = part.CFrame:VectorToObjectSpace(boundsCFrame.UpVector)
-			local boundsLook = part.CFrame:VectorToObjectSpace(boundsCFrame.LookVector)
+			-- Ensure the full avatar can fit around the part center, including
+			-- when the candidate part is rotated relative to the character.
+			local right = part.CFrame:VectorToObjectSpace(boundsCFrame.RightVector)
+			local up = part.CFrame:VectorToObjectSpace(boundsCFrame.UpVector)
+			local look = part.CFrame:VectorToObjectSpace(boundsCFrame.LookVector)
 			local avatarHalf = Vector3.new(
-				(math.abs(boundsRight.X) * boundsSize.X + math.abs(boundsUp.X) * boundsSize.Y + math.abs(boundsLook.X) * boundsSize.Z) * 0.5,
-				(math.abs(boundsRight.Y) * boundsSize.X + math.abs(boundsUp.Y) * boundsSize.Y + math.abs(boundsLook.Y) * boundsSize.Z) * 0.5,
-				(math.abs(boundsRight.Z) * boundsSize.X + math.abs(boundsUp.Z) * boundsSize.Y + math.abs(boundsLook.Z) * boundsSize.Z) * 0.5
+				(math.abs(right.X) * boundsSize.X + math.abs(up.X) * boundsSize.Y + math.abs(look.X) * boundsSize.Z) * 0.5,
+				(math.abs(right.Y) * boundsSize.X + math.abs(up.Y) * boundsSize.Y + math.abs(look.Y) * boundsSize.Z) * 0.5,
+				(math.abs(right.Z) * boundsSize.X + math.abs(up.Z) * boundsSize.Y + math.abs(look.Z) * boundsSize.Z) * 0.5
 			)
-			local clearance = avatarHalf + Vector3.new(0.15, 0.15, 0.15)
-			local limit = half - clearance
-			if limit.X > 0 and limit.Y > 0 and limit.Z > 0 then
-				local localPoint = Vector3.new(
-					math.clamp(localEnemy.X, -limit.X, limit.X),
-					math.clamp(localEnemy.Y, -limit.Y, limit.Y),
-					math.clamp(localEnemy.Z, -limit.Z, limit.Z)
-				)
-				local worldPoint = part.CFrame:PointToWorldSpace(localPoint)
-				local distance = (worldPoint - targetRoot.Position).Magnitude
+			local half = part.Size * 0.5
+			if half.X > avatarHalf.X + 0.15
+				and half.Y > avatarHalf.Y + 0.15
+				and half.Z > avatarHalf.Z + 0.15 then
+				local distance = (part.Position - targetRoot.Position).Magnitude
 				if distance < bestDistance then
-					bestPart, bestPosition, bestDistance = part, worldPoint, distance
+					ragebotRaycastParams.FilterDescendantsInstances = { character, enemyCharacter, part }
+					local direction = targetRoot.Position - part.Position
+					local rayOk, obstruction = pcall(function()
+						return workspace:Raycast(part.Position, direction, ragebotRaycastParams)
+					end)
+					if rayOk and not obstruction then
+						bestPart, bestDistance = part, distance
+					end
 				end
 			end
 		end
 	end
-	if not bestPart or not bestPosition then return false end
+	if not bestPart then return false end
 	return pcall(function()
-		root.CFrame = CFrame.new(bestPosition) * root.CFrame.Rotation
+		root.CFrame = CFrame.new(bestPart.Position) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
