@@ -2704,12 +2704,13 @@ local function flightStep(dt)
 	if desired.Magnitude > 1 then desired = desired.Unit end
 	local targetVelocity = desired * movement.speed
 
-	-- Sweep the character's collision volume before applying velocity. Clamp the
-	-- movement to just short of the first collidable surface to prevent tunnelling.
+	-- Sweep the full character collision volume, but slide along walls instead
+	-- of cancelling all movement when one axis is blocked. The sweep still
+	-- prevents tunnelling; only the component entering the surface is removed.
 	local castVelocity = targetVelocity
 	local deltaTime = math.max(dt, 1 / 240)
 	if targetVelocity.Magnitude > 0.01 then
-		local castDistance = targetVelocity.Magnitude * deltaTime + 1.5
+		local castDistance = targetVelocity.Magnitude * deltaTime + 0.1
 		local castDirection = targetVelocity.Unit * castDistance
 		local boundsCFrame, boundsSize = character:GetBoundingBox()
 		local castSize = Vector3.new(
@@ -2724,15 +2725,49 @@ local function flightStep(dt)
 			-- Fail closed: if the collision sweep is unavailable, do not move.
 			castVelocity = Vector3.zero
 		elseif hit then
-			local safeDistance = math.max(0, hit.Distance - 1.25)
-			local allowedSpeed = safeDistance / deltaTime
-			castVelocity = targetVelocity.Unit * math.min(targetVelocity.Magnitude, allowedSpeed)
+			local intoSurface = castVelocity:Dot(hit.Normal)
+			if intoSurface < 0 then
+				castVelocity = castVelocity - hit.Normal * intoSurface
+			end
+			-- If the character is almost touching the surface, avoid retaining
+			-- any residual velocity directed into it while preserving wall-slide.
+			local safeDistance = math.max(0, hit.Distance - 0.05)
+			if safeDistance <= 0 then
+				local normalSpeed = castVelocity:Dot(hit.Normal)
+				if normalSpeed < 0 then
+					castVelocity = castVelocity - hit.Normal * normalSpeed
+				end
+			end
 		end
 	end
 
 	local response = math.clamp(movement.responsiveness / 100, 0.01, 1)
 	local alpha = 1 - math.pow(1 - response, math.max(dt, 0) * 60)
 	flightLastVelocity = flightLastVelocity:Lerp(castVelocity, alpha)
+	-- Project any smoothed residual velocity off a blocking surface as well.
+	-- This keeps the controller from pushing into a wall and feeling frozen.
+	if targetVelocity.Magnitude > 0.01 then
+		local boundsCFrame, boundsSize = character:GetBoundingBox()
+		local castSize = Vector3.new(
+			math.max(boundsSize.X * 0.9, 1),
+			math.max(boundsSize.Y * 0.9, 1),
+			math.max(boundsSize.Z * 0.9, 1)
+		)
+		local ok, hit = pcall(function()
+			return workspace:Blockcast(
+				boundsCFrame,
+				castSize,
+				targetVelocity.Unit * (targetVelocity.Magnitude * deltaTime + 0.1),
+				flightRaycastParams
+			)
+		end)
+		if ok and hit then
+			local intoSurface = flightLastVelocity:Dot(hit.Normal)
+			if intoSurface < 0 then
+				flightLastVelocity = flightLastVelocity - hit.Normal * intoSurface
+			end
+		end
+	end
 	flightVelocity.VectorVelocity = flightLastVelocity
 end
 
