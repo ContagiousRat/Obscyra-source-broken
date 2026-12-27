@@ -3774,6 +3774,8 @@ end
 do
 	weaponChangerRescan()
 	local skinSection = makeSection(visualsWeaponsContent, "SKIN CHANGER")
+	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
+	local wrapStatus
 	addDynamicDropdown(skinSection, "Weapon", function() return weaponChanger.weapons end,
 		function() return weaponChanger.selectedWeapon end, function(value)
 			weaponChanger.selectedWeapon = value
@@ -3787,8 +3789,6 @@ do
 			weaponApplySkin(weaponChanger.selectedWeapon, value)
 			skinStatus.Text = weaponChanger.skinStatus
 		end)
-	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
-	local wrapStatus
 	addButton(skinSection, "Rescan weapon assets", false, function()
 		weaponChangerRescan()
 		skinStatus.Text = weaponChanger.skinStatus
