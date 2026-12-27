@@ -195,7 +195,6 @@ local refreshers = {}
 local capturingBind = nil
 local capturingMenuKey = false
 local hookAlive = true
-local ragebotForcedAimPart = nil
 local silentTarget = nil
 local silentTargetPlayer = nil
 local combatTargetPlayer = nil
@@ -736,9 +735,7 @@ local function silentStep(dt)
 		silentTarget = nil
 		silentTargetPlayer = nil
 	end
-		if ragebotForcedAimPart and ragebotForcedAimPart.Parent then
-		silentTarget = ragebotForcedAimPart
-	end
+
 	if not silentTarget then
 		silentTargetPlayer = nil
 	end
@@ -1256,7 +1253,6 @@ local function loadConfig(name)
 	state.settings.themeIndex = math.clamp(state.settings.themeIndex, 1, #THEMES)
 	if menuKeyButton then menuKeyButton.Text = MENU_KEY.Name end
 	if state.silent.enabled then
-		ensureSilentHooks()
 	end
 	refreshChams()
 	refreshAll()
@@ -3592,11 +3588,7 @@ local function ragebotStep()
 		if not (state.ragebot.serverOnly and state.ragebot.hideDuringAttack) then
 			ragebotAimAt(targetRoot, root)
 		end
-				do
-			local forcedIndex = state.combat.targetPartIndex
-			if forcedIndex == 1 then forcedIndex = 2 end
-			ragebotForcedAimPart = state.ragebot.serverOnly and getAimPart(targetRoot.Parent, forcedIndex, nil) or nil
-		end
+			
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		local mouseHoldStartAt = ragebotPhaseEndsAt - attackInterval + 0.010
 		if state.ragebot.shootAutomatically then
