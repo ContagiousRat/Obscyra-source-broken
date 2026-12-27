@@ -334,6 +334,22 @@ end
 ---------------------------------------------------------------------------
 
 local function unload()
+	-- Turn every feature off before tearing down the suite.
+	state.combat.enabled = false
+	state.silent.enabled = false
+	state.rapidFire.enabled = false
+	state.ragebot.enabled = false
+	state.movement.enabled = false
+	state.movement.walkSpeedEnabled = false
+	state.movement.slideEnabled = false
+	state.movement.noclipEnabled = false
+	state.visuals.espEnabled = false
+	state.visuals.chams = false
+	state.combat.fovEnabled = false
+	state.silent.fovEnabled = false
+	for _, bind in ipairs(allBinds) do
+		resetBind(bind)
+	end
 	pcall(rapidFireRestore)
 	if ragebotCleanup then pcall(ragebotCleanup) end
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
