@@ -2270,6 +2270,11 @@ local function weaponFindInventory()
 end
 
 local function weaponFindCosmeticsTable()
+	pcall(function()
+		local modules = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
+		local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
+		if itemLibrary and itemLibrary:IsA("ModuleScript") then require(itemLibrary) end
+	end)
 	local objects = weaponGetGC()
 	if not objects then return nil end
 	for _, object in ipairs(objects) do
@@ -2289,7 +2294,7 @@ local function weaponFindCosmeticsTable()
 end
 
 local function weaponInventoryEntry(weaponName)
-	local inventory = weaponChanger.inventory or weaponFindInventory()
+	local inventory = weaponFindInventory() or weaponChanger.inventory
 	weaponChanger.inventory = inventory
 	if type(inventory) ~= "table" then return nil end
 	for _, entry in pairs(inventory) do
@@ -2556,6 +2561,10 @@ end
 local function weaponChangerRescan()
 	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
 	local assets = scripts and scripts:FindFirstChild("Assets")
+	if not assets then
+		local starter = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+		assets = starter and starter:FindFirstChild("Assets")
+	end
 	local viewmodels = assets and assets:FindFirstChild("ViewModels")
 	local weaponModels = viewmodels and viewmodels:FindFirstChild("Weapons")
 	weaponChanger.viewmodels, weaponChanger.weaponModels = viewmodels, weaponModels
