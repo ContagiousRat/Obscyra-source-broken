@@ -3404,7 +3404,8 @@ local function ragebotZeroVelocity(root)
 end
 
 local function ragebotFindNearestEnemy(root)
-	local bestRoot, bestDistance = nil, math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
+	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
+	local bestRoot, bestDistance = nil, maxDistance >= 500000 and math.huge or maxDistance
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
