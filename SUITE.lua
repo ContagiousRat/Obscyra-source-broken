@@ -2857,62 +2857,86 @@ end
 local function weaponFindCosmeticsTable()
 	local function isWrapCatalog(candidate)
 		if type(candidate) ~= "table" then return false end
-		local count = 0
-		for _, value in pairs(candidate) do
-			if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then
-				count += 1
-				if count >= 1 then return true end
+		for _, definition in pairs(candidate) do
+			if type(definition) == "table" and type(rawget(definition, "WrapGroups")) == "table" then
+				return true
 			end
 		end
 		return false
 	end
-	local function findCatalog(root)
-		local seen = {}
-		local function visit(value, depth)
-			if type(value) ~= "table" or seen[value] or depth > 12 then return nil end
-			seen[value] = true
-			-- The intended shape is ItemLibrary.Cosmetics, but some client
-			-- builds wrap the module export in additional tables.
+	local seen = {}
+	local function visit(value, depth)
+		local kind = type(value)
+		if (kind ~= "table" and kind ~= "function") or seen[value] or depth > 10 then return nil end
+		seen[value] = true
+		if kind == "table" then
 			local direct = rawget(value, "Cosmetics")
 			if isWrapCatalog(direct) then return direct end
 			if isWrapCatalog(value) then return value end
 			for key, child in pairs(value) do
-				if type(key) == "string" and key == "Cosmetics" and isWrapCatalog(child) then
-					return child
-				end
-				if type(child) == "table" then
+				if key == "Cosmetics" and isWrapCatalog(child) then return child end
+				if type(child) == "table" or type(child) == "function" then
 					local found = visit(child, depth + 1)
 					if found then return found end
 				end
 			end
-			return nil
+		else
+			-- WrapController closes over the cosmetics definitions in some builds;
+			-- those tables are not necessarily exported by ItemLibrary.
+			local function inspectUpvalues(getter)
+				if type(getter) ~= "function" then return nil end
+				local ok, values = pcall(getter, value)
+				if ok and type(values) == "table" then
+					for _, child in pairs(values) do
+						local found = visit(child, depth + 1)
+						if found then return found end
+					end
+				end
+				return nil
+			end
+			local found = inspectUpvalues(getupvalues)
+			if found then return found end
+			local dbg = debug
+			if type(dbg) == "table" then
+				found = inspectUpvalues(dbg.getupvalues)
+				if found then return found end
+				if type(dbg.getupvalue) == "function" then
+					for index = 1, 128 do
+						local ok, upvalueName, child = pcall(dbg.getupvalue, value, index)
+						if not ok or upvalueName == nil then break end
+						found = visit(child, depth + 1)
+						if found then return found end
+					end
+				end
+			end
 		end
-		return visit(root, 0)
+		return nil
 	end
 
+	-- The native source gets its wrap names from WrapNames.h and the live
+	-- definitions from the controller's closure, not from ItemLibrary.Cosmetics.
 	local replicated = game:GetService("ReplicatedStorage")
 	local modules = replicated:FindFirstChild("Modules")
-	local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
-	if not itemLibrary then
-		itemLibrary = replicated:FindFirstChild("ItemLibrary", true)
-	end
-	if itemLibrary and itemLibrary:IsA("ModuleScript") then
-		local ok, library = pcall(require, itemLibrary)
-		if ok then
-			local catalog = findCatalog(library)
-			if catalog then return catalog end
+	local moduleRoots = { modules, replicated }
+	for _, root in ipairs(moduleRoots) do
+		if root then
+			for _, instance in ipairs(root:GetDescendants()) do
+				if instance:IsA("ModuleScript") and (instance.Name == "WrapController" or instance.Name == "ItemLibrary") then
+					local ok, exported = pcall(require, instance)
+					if ok then
+						local catalog = visit(exported, 0)
+						if catalog then return catalog end
+					end
+				end
+			end
 		end
 	end
 
-	-- Search the full client GC as a fallback. The catalog may be retained by
-	-- WrapController rather than exported directly from ItemLibrary.
 	local objects = weaponGetGC()
 	if objects then
 		for _, object in ipairs(objects) do
-			if type(object) == "table" then
-				local catalog = findCatalog(object)
-				if catalog then return catalog end
-			end
+			local catalog = visit(object, 0)
+			if catalog then return catalog end
 		end
 	end
 	return nil
@@ -3091,33 +3115,13 @@ local function weaponApplySkin(weaponName, skinName)
 			baseKey = currentSkin
 		end
 	end
-	local skinModel = skinInfo.model
-	if not baseModel or not skinModel or not baseModel.Parent or not skinModel.Parent then
-		weaponChanger.skinStatus = "Weapon or skin template is not loaded"
-		return false
-	end
-
-	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
-	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
-	if not weaponSwapModelContents(baseModel, skinModel) then
-		weaponRestoreDefinitionSwaps(definitions)
-		weaponRestoreCodeNames(codeNames)
-		weaponChanger.skinStatus = "Could not swap the weapon model"
-		return false
-	end
-	weaponChanger.skinApplied[weaponName] = {
-		weaponName = weaponName, skinName = skinName,
-		baseModel = baseModel, skinModel = skinModel,
-		definitions = definitions, codeNames = codeNames,
-	}
-	weaponChanger.skinStatus = "Applied " .. skinName .. " to " .. weaponName .. " (respawn may be needed)"
-	return true
-end
-
-local function weaponRestoreWrap()
+	local skinlocal function weaponRestoreWrap()
 	local record = weaponChanger.wrapApplied.__global
 	if not record then return false end
-	local cosmetics = record.cosmetics
+	weaponRestoreDefinitionSwaps(record.records or {})
+	weaponChanger.wrapApplied.__global = nil
+	return true
+endics = record.cosmetics
 	local currentFrom, currentTo = rawget(cosmetics, record.fromName), rawget(cosmetics, record.toName)
 	if currentFrom == record.originalTo and currentTo == record.originalFrom then
 		local wasReadonly = false
@@ -3135,27 +3139,18 @@ local function weaponRestoreWrap()
 			end
 		end
 	end
-	weaponChanger.wrapApplied.__global = nil
-	return true
-end
-
-local function weaponRestoreAllWraps()
-	weaponRestoreWrap()
-end
-
-local function weaponApplyWrap(fromName, toName)
-	-- Always reacquire the live table; the game can replace its ItemLibrary
-	-- cosmetics catalog during session initialization or a world reload.
+	weaponChanger.wrapApplied._local function weaponApplyWrap(fromName, toName)
 	local cosmetics = weaponFindCosmeticsTable()
 	weaponChanger.cosmetics = cosmetics
 	if type(cosmetics) ~= "table" then
 		weaponChanger.wraps = {}
-		weaponChanger.wrapStatus = "Live ItemLibrary.Cosmetics catalog is not available; refresh after joining a match"
+		weaponChanger.wrapStatus = "WrapController definitions are not loaded yet; join a match and refresh"
 		return false
 	end
 	local wraps = {}
-	for name, data in pairs(cosmetics) do
-		if type(name) == "string" and type(data) == "table" and type(rawget(data, "WrapGroups")) == "table" then
+	for name, definition in pairs(cosmetics) do
+		if type(name) == "string" and type(definition) == "table"
+			and type(rawget(definition, "WrapGroups")) == "table" then
 			table.insert(wraps, name)
 		end
 	end
@@ -3165,8 +3160,8 @@ local function weaponApplyWrap(fromName, toName)
 		weaponChanger.wrapStatus = "Select the wrap to replace and its replacement"
 		return false
 	end
-	if not rawget(cosmetics, fromName) or not rawget(cosmetics, toName) then
-		weaponChanger.wrapStatus = "A selected wrap is no longer in the live catalog; refresh the list"
+	if not table.find(wraps, fromName) or not table.find(wraps, toName) then
+		weaponChanger.wrapStatus = "Selected wrap is not in the live WrapController definitions; refresh the list"
 		return false
 	end
 	if fromName == toName then
@@ -3174,16 +3169,18 @@ local function weaponApplyWrap(fromName, toName)
 		return false
 	end
 	weaponRestoreWrap()
-	local ok, originalFrom, originalTo = weaponSafeSwapTableValues(cosmetics, fromName, toName)
-	if not ok then
-		weaponChanger.wrapStatus = "Could not swap wrap definitions"
+	-- Match Obscyra's redirect_defs approach: exchange named definition
+	-- entries in every live dictionary that owns both definitions, rather
+	-- than swapping two entries in one assumed Cosmetics export.
+	local records = weaponFindDefinitionSwaps(fromName, toName)
+	if #records == 0 then
+		weaponChanger.wrapStatus = "Wrap definitions found, but no live definition dictionaries could be redirected"
 		return false
 	end
-	weaponChanger.wrapApplied.__global = {
-		cosmetics = cosmetics, fromName = fromName, toName = toName,
-		originalFrom = originalFrom, originalTo = originalTo,
-	}
-	weaponChanger.wrapStatus = fromName .. " now displays as " .. toName .. " across all weapons"
+	weaponChanger.wrapApplied.__global = { records = records, fromName = fromName, toName = toName }
+	weaponChanger.wrapStatus = fromName .. " now displays as " .. toName .. " (" .. tostring(#records) .. " definition table(s))"
+	return true
+endwrapStatus = fromName .. " now displays as " .. toName .. " across all weapons"
 	return true
 end
 
@@ -3280,7 +3277,7 @@ local function weaponChangerRescan()
 		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrapTo) then
 			weaponChanger.selectedWrapTo = weaponChanger.wraps[2] or weaponChanger.wraps[1] or ""
 		end
-		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps from live catalog") or "No wraps found in ItemLibrary.Cosmetics"
+		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps from WrapController") or "No WrapGroups entries found in live controller data"
 	else
 		weaponChanger.wrapStatus = "ItemLibrary.Cosmetics wrap catalog not found"
 	end
