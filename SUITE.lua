@@ -3181,7 +3181,7 @@ local function ragebotTeleportToHidePart(root, character)
 	end)
 end
 
-local function ragebotFindNearestEnemy(root)local function ragebotFindNearestEnemy(root)
+local function ragebotFindNearestEnemy(root)
 	local bestRoot, bestDistance = nil, 1000
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
@@ -3293,8 +3293,7 @@ local function ragebotStep()
 	end
 end
 
---------------------------------------------------------------------------- 
--- Rapid fire---------------------------------------------------------------------------
+---------------------------------------------------------------------------
 -- Rapid fire
 ---------------------------------------------------------------------------
 
