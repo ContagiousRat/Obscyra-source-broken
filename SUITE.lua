@@ -1730,7 +1730,7 @@ local function addToggle(parent, text, get, set, colorKeys)
 	end
 	switch.MouseButton1Click:Connect(function()
 		set(not get())
-		refresh()
+		refreshAll()
 	end)
 	table.insert(refreshers, refresh)
 	refresh()
@@ -1807,6 +1807,7 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 
 	table.insert(refreshers, refresh)
 	refresh()
+	return row
 end
 
 local function addColorControls(parent, labelText, colorKey)
@@ -2280,7 +2281,12 @@ do
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
-	addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
+	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
+	local function refreshDistanceSlider()
+		distanceSlider.Visible = not state.ragebot.hideDuringAttack
+	end
+	table.insert(refreshers, refreshDistanceSlider)
+	refreshDistanceSlider()
 end
 
 -- Visuals
