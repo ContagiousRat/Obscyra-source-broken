@@ -3211,12 +3211,23 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 				and half.Z > avatarHalf.Z + 0.15 then
 				local distance = (part.Position - targetRoot.Position).Magnitude
 				if distance < bestDistance then
-					ragebotRaycastParams.FilterDescendantsInstances = { character, enemyCharacter, part }
 					local direction = targetRoot.Position - part.Position
-					local rayOk, obstruction = pcall(function()
-						return workspace:Raycast(part.Position, direction, ragebotRaycastParams)
+					local rayOk, blocked = pcall(function()
+						local exclusions = { character, enemyCharacter, part }
+						for _ = 1, 32 do
+							ragebotRaycastParams.FilterDescendantsInstances = exclusions
+							local hit = workspace:Raycast(part.Position, direction, ragebotRaycastParams)
+							if not hit then return false end
+							local hitPart = hit.Instance
+							if not hitPart:IsA("BasePart")
+								or (hitPart.Transparency == 0 and hitPart.LocalTransparencyModifier == 0) then
+								return true
+							end
+							table.insert(exclusions, hitPart)
+						end
+						return true
 					end)
-					if rayOk and not obstruction then
+					if rayOk and not blocked then
 						bestPart, bestDistance = part, distance
 					end
 				end
@@ -3355,14 +3366,16 @@ local function ragebotStep()
 		ragebotZeroVelocity(root)
 	else
 		if state.ragebot.hideDuringAttack then
+			-- Re-query and rank eligible cover parts every attack frame.
 			local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			ragebotSetNoclip(movedToPart, character)
-
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			ragebotTeleportAboveEnemy(root, targetRoot)
 			ragebotSetNoclip(false)
 		end
+		-- Keep the camera tracking the target in both attack positioning modes.
+		ragebotAimAt(targetRoot)
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		local mouseHoldStartAt = ragebotPhaseEndsAt - (attackInterval * 0.8)
 		ragebotSetMouseHeld(now >= mouseHoldStartAt)
