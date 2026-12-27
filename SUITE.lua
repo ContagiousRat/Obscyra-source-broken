@@ -3176,21 +3176,12 @@ end
 
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Only consider parts belonging to this enemy; choose the qualifying part
-	-- whose center is nearest to the enemy's HumanoidRootPart.
-	local enemyCharacter = targetRoot.Parent
-	local bestPart, bestDistance = nil, math.huge
-	for _, part in ipairs(enemyCharacter:GetDescendants()) do
-		if part:IsA("BasePart") and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local distance = (part.Position - targetRoot.Position).Magnitude
-			if distance < bestDistance then
-				bestPart, bestDistance = part, distance
-			end
-		end
-	end
-	if not bestPart or not bestPart.Parent then return false end
+	-- Search nearby world parts around the enemy. ragebotFindHidePart checks
+	-- every returned part's center and accepts only parts at least 5x5x5.
+	local part = ragebotFindHidePart(root, character, targetRoot.Position)
+	if not part or not part.Parent then return false end
 	return pcall(function()
-		root.CFrame = CFrame.new(bestPart.Position) * root.CFrame.Rotation
+		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -3315,10 +3306,7 @@ local function ragebotStep()
 		if state.ragebot.hideDuringAttack then
 			local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			ragebotSetNoclip(movedToPart, character)
-			if not movedToPart then
-				-- Fall back to the normal attack position if no qualifying part is nearby.
-				ragebotTeleportAboveEnemy(root, targetRoot)
-			end
+
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			ragebotTeleportAboveEnemy(root, targetRoot)
