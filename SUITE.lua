@@ -3203,6 +3203,8 @@ local function weaponApplyWrap(fromName, toName)
 	return true
 end
 
+local weaponTryApplySavedConfig, weaponRefreshUi, weaponSavedConfig, weaponAutoApplyPending
+
 local function weaponChangerRescan()
 	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
 	local assets = scripts and scripts:FindFirstChild("Assets")
@@ -3328,10 +3330,8 @@ local function saveWeaponConfig()
 	return true, "Weapon cosmetics saved independently."
 end
 local function loadWeaponConfig()
-	if not HASlocal weaponSavedConfig = nil
-local weaponAutoApplyPending = false
-local weaponTryApplySavedConfig
-local weaponRefreshUi
+	if not HASweaponSavedConfig = nil
+weaponAutoApplyPending = false
 
 weaponTryApplySavedConfig = function()
 	local data = weaponSavedConfig
@@ -3800,9 +3800,14 @@ do
 			weaponChanger.selectedWeapon = value
 			local options = weaponChanger.skinsByWeapon[value] or {}
 			if not table.find(options, weaponChanger.selectedSkin) then weaponChanger.selectedSkin = options[1] or "" end
+			if weaponChanger.selectedSkin ~= "" then weaponApplySkin(value, weaponChanger.selectedSkin) end
 		end)
 	addDynamicDropdown(skinSection, "Skin", function() return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {} end,
-		function() return weaponChanger.selectedSkin end, function(value) weaponChanger.selectedSkin = value end)
+		function() return weaponChanger.selectedSkin end, function(value)
+			weaponChanger.selectedSkin = value
+			weaponApplySkin(weaponChanger.selectedWeapon, value)
+			skinStatus.Text = weaponChanger.skinStatus
+		end)
 	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
 	local wrapStatus
 	addButton(skinSection, "Rescan weapon assets", false, function()
@@ -3827,18 +3832,24 @@ do
 
 	local wrapSection = makeSection(visualsWeaponsContent, "WRAP CHANGER")
 	addDynamicDropdown(wrapSection, "Replace this wrap", function()
-		weaponChangerRescan()
 		return weaponChanger.wraps
 	end, function() return weaponChanger.selectedWrapFrom end, function(value)
 		weaponChanger.selectedWrapFrom = value
+		if weaponChanger.selectedWrapTo ~= "" then weaponApplyWrap(value, weaponChanger.selectedWrapTo) end
+		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end)
 	addDynamicDropdown(wrapSection, "With this wrap", function()
-		weaponChangerRescan()
 		return weaponChanger.wraps
 	end, function() return weaponChanger.selectedWrapTo end, function(value)
 		weaponChanger.selectedWrapTo = value
+		if weaponChanger.selectedWrapFrom ~= "" then weaponApplyWrap(weaponChanger.selectedWrapFrom, value) end
+		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end)
 	wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
+	weaponRefreshUi = function()
+		if skinStatus then skinStatus.Text = weaponChanger.skinStatus end
+		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
+	end
 	addButton(wrapSection, "Refresh wrap list", false, function()
 		weaponChanger.cosmetics = nil
 		weaponChangerRescan()
@@ -3868,6 +3879,26 @@ do
 		refreshAll()
 	end)
 end
+
+
+-- Keep the catalogs fresh as Roblox streams weapon assets after startup/respawn.
+-- The saved cosmetics are loaded once, then retried automatically as matching
+-- model/controller definitions become available.
+task.spawn(function()
+	task.wait(2)
+	if HAS_FS then
+		local loaded, message = loadWeaponConfig()
+		if not loaded and message ~= "No saved weapon cosmetics config found." then
+			warn("[SUITE] Weapon config autoload: " .. tostring(message))
+		end
+	end
+	while not unloadStarted and hookAlive do
+		local ok, err = pcall(weaponChangerRescan)
+		if not ok then warn("[SUITE] Weapon rescan failed: " .. tostring(err)) end
+		if weaponAutoApplyPending then pcall(weaponTryApplySavedConfig) end
+		task.wait(8)
+	end
+end)
 
 -- Settings
 do
