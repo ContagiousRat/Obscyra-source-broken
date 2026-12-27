@@ -175,6 +175,7 @@ local state = {
 
 local theme = THEMES[state.settings.themeIndex]
 local connections = {}
+local rapidFireRestore = function() end
 local gui, window = nil, nil
 local menuKeyButton
 local themeBindings = {}
@@ -321,6 +322,7 @@ end
 ---------------------------------------------------------------------------
 
 local function unload()
+	pcall(rapidFireRestore)
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
 	if stopFlight then pcall(stopFlight) end
 	if restoreNoclipParts then pcall(restoreNoclipParts) end
@@ -3004,105 +3006,112 @@ end
 -- Rapid fire
 ---------------------------------------------------------------------------
 
--- RIVALS uses a custom ClientFighter/Gun system rather than Roblox Tools.
--- Resolve the live ClientFighter from a Gun instance, then use its native
--- Input("StartShooting") dispatcher. This enters the game's normal Gun
--- StartShooting path (ammo, equip and cooldown checks included); no input
--- events or mouse clicks are synthesized.
+-- RIVALS has a native hold-repeat setting on each ItemLibrary entry.
+-- Override only StartShooting's disabled (false) setting while Rapid Fire
+-- is enabled and the physical left mouse button is held. The game then
+-- repeats its own attack input at this delay; no synthetic mouse events
+-- and no manual fire calls are used.
 local rapidFireHeld = false
-local rapidFireAccumulator = 0
-local rapidFireClientFighter = nil
-local rapidFireGunModule = nil
-local rapidFireNextScan = 0
+local rapidFirePatches = {}
+local rapidFireLibrary = nil
+local rapidFireNextPatchScan = 0
 
-local function rapidFireResolveClientFighter()
-	if type(getgc) ~= "function" then
-		return nil
+local function rapidFireRepeatDelay()
+	local rapid = state.rapidFire
+	if rapid.enabled
+		and rapidFireHeld
+		and state.windowFocused
+		and not (window and window.Visible)
+		and UserInputService:GetFocusedTextBox() == nil
+		and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+		return math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
 	end
+	return nil
+end
 
-	if not rapidFireGunModule then
-		local ok, module = pcall(function()
-			return require(LocalPlayer.PlayerScripts.Modules.ItemTypes.Gun)
+local function rapidFireInstallPatches()
+	if type(rapidFireLibrary) ~= "table" then
+		local ok, library = pcall(function()
+			local replicatedStorage = game:GetService("ReplicatedStorage")
+			return require(replicatedStorage:WaitForChild("Modules"):WaitForChild("ItemLibrary"))
 		end)
-		if not ok or type(module) ~= "table" then
-			return nil
+		if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then
+			return false
 		end
-		rapidFireGunModule = module
+		rapidFireLibrary = library
 	end
 
-	local gunStartShooting = rawget(rapidFireGunModule, "StartShooting")
-	local ok, objects = pcall(getgc, true)
-	if not ok or type(objects) ~= "table" then
-		return nil
-	end
+	local wrap = type(newcclosure) == "function" and newcclosure or function(fn) return fn end
+	local installed = 0
 
-	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local mtOk, mt = pcall(getmetatable, object)
-			if mtOk and type(mt) == "table" then
-				local index = rawget(mt, "__index")
-				local isGun = index == rapidFireGunModule
-					or (type(index) == "table"
-						and type(gunStartShooting) == "function"
-						and rawget(index, "StartShooting") == gunStartShooting)
+	for _, info in pairs(rapidFireLibrary.Items) do
+		if type(info) == "table" then
+			local spamming = rawget(info, "InputSpammingEnabled")
+			if type(spamming) == "table"
+				and rawget(spamming, "StartShooting") == false
+				and not rapidFirePatches[spamming] then
 
-				if isGun
-					and rawget(object, "ClientFighter") ~= nil
-					and rawget(object, "Info") ~= nil
-					and rawget(object, "Shot") ~= nil then
-					local fighter = rawget(object, "ClientFighter")
-					local methodOk, inputMethod = pcall(function()
-						return fighter.Input
-					end)
-					if methodOk and type(inputMethod) == "function" then
-						return fighter
-					end
+				local previousMeta = getmetatable(spamming)
+				local storedValue = false
+				local patchMeta = {
+					__index = wrap(function(_, key)
+						if key == "StartShooting" then
+							return rapidFireRepeatDelay() or storedValue
+						end
+						if type(previousMeta) == "table" then
+							local previousIndex = rawget(previousMeta, "__index")
+							if type(previousIndex) == "function" then
+								return previousIndex(spamming, key)
+							elseif type(previousIndex) == "table" then
+								return previousIndex[key]
+							end
+						end
+						return nil
+					end),
+					__newindex = wrap(function(target, key, value)
+						if key == "StartShooting" then
+							storedValue = value
+						else
+							rawset(target, key, value)
+						end
+					end),
+				}
+
+				local ok = pcall(function()
+					rawset(spamming, "StartShooting", nil)
+					setmetatable(spamming, patchMeta)
+				end)
+				if ok then
+					rapidFirePatches[spamming] = {
+						previousMeta = previousMeta,
+						storedValue = function() return storedValue end,
+					}
+					installed += 1
+				else
+					pcall(rawset, spamming, "StartShooting", false)
 				end
 			end
 		end
 	end
 
-	return nil
+	return installed > 0 or next(rapidFirePatches) ~= nil
 end
 
-local function rapidFireStep(dt)
-	local rapid = state.rapidFire
-	local blocked = not rapid.enabled
-		or not rapidFireHeld
-		or not state.windowFocused
-		or (window and window.Visible)
-		or UserInputService:GetFocusedTextBox() ~= nil
-		or not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-
-	if blocked then
-		rapidFireAccumulator = 0
-		return
+rapidFireRestore = function()
+	for spamming, patch in pairs(rapidFirePatches) do
+		pcall(function()
+			setmetatable(spamming, patch.previousMeta)
+			rawset(spamming, "StartShooting", patch.storedValue())
+		end)
+		rapidFirePatches[spamming] = nil
 	end
+	rapidFireLibrary = nil
+end
 
-	if not rapidFireClientFighter or os.clock() >= rapidFireNextScan then
-		rapidFireNextScan = os.clock() + 0.75
-		rapidFireClientFighter = rapidFireResolveClientFighter()
-	end
-	if not rapidFireClientFighter then
-		rapidFireAccumulator = 0
-		return
-	end
-
-	local interval = math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
-	rapidFireAccumulator += math.clamp(dt, 0, 0.1)
-	if rapidFireAccumulator < interval then
-		return
-	end
-
-	-- Drop excess frame backlog rather than firing several times in one frame.
-	rapidFireAccumulator %= interval
-	local ok = pcall(function()
-		rapidFireClientFighter:Input("StartShooting")
-	end)
-	if not ok then
-		rapidFireClientFighter = nil
-		rapidFireAccumulator = 0
-		rapidFireNextScan = 0
+local function rapidFireStep()
+	if os.clock() >= rapidFireNextPatchScan then
+		rapidFireNextPatchScan = os.clock() + 1
+		rapidFireInstallPatches()
 	end
 end
 connect(RunService.Heartbeat, rapidFireStep)
