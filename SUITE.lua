@@ -3208,22 +3208,18 @@ end
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
-	local partSearchRadius = 100
+	local maxEnemyDistance = 15
 	local enemyPosition = targetRoot.Position
 
-	-- Select the closest eligible part from the player position immediately
-	-- after the 15-stud intro, then keep that destination for this whole phase.
+	-- Only use a hiding part when its center keeps the character within
+	-- 15 studs of the enemy. Otherwise stay 14 studs above the enemy.
 	local part = ragebotAttackPart
 	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
 		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 		and ragebotAttackPartFits(part)
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
-		and (part.Position - enemyPosition).Magnitude <= partSearchRadius) then
+		and (part.Position - enemyPosition).Magnitude <= maxEnemyDistance) then
 		ragebotAttackPart = nil
-		-- Scan all workspace descendants instead of relying on the overlap query,
-		-- which can omit eligible parts in streamed or complex map hierarchies.
-		-- Keep the 100-stud enemy-area limit and rank candidates from the local
-		-- player's position after the 15-stud intro teleport.
 		local ok, descendants = pcall(workspace.GetDescendants, workspace)
 		if not ok or type(descendants) ~= "table" then return false end
 		local nearestPart, nearestPlayerDistance = nil, math.huge
@@ -3235,18 +3231,26 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 				and ragebotAttackPartFits(candidate) then
 				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
 				local playerDistance = (candidate.Position - root.Position).Magnitude
-				if enemyDistance <= partSearchRadius and playerDistance < nearestPlayerDistance then
+				if enemyDistance <= maxEnemyDistance and playerDistance < nearestPlayerDistance then
 					nearestPart, nearestPlayerDistance = candidate, playerDistance
 				end
 			end
 		end
-		if not nearestPart then return false end
 		ragebotAttackPart = nearestPart
 		part = nearestPart
 	end
 
-	-- Reapply the same center and fitted body orientation every render frame.
-	if not part or not part.Parent then return false end
+	if not part then
+		local destination = enemyPosition + Vector3.new(0, 14, 0)
+		return pcall(function()
+			root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+
+	-- Keep teleporting to the selected part's center with the fitted
+	-- character orientation for the remainder of this attack phase.
 	return pcall(function()
 		root.CFrame = ragebotAttackPartCFrame(part)
 		root.AssemblyLinearVelocity = Vector3.zero
