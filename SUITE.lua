@@ -136,6 +136,7 @@ local state = {
 		hideIntervalMs = 0,
 		attackIntervalMs = 0,
 		distanceFromPlayer = 0,
+		hideDuringAttack = false,
 	},
 	movement = {
 		enabled = false,
@@ -2278,6 +2279,7 @@ do
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
+	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
 end
 
@@ -3166,6 +3168,18 @@ local function ragebotTeleportToHidePart(root, character)
 	end)
 end
 
+local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+	if not targetRoot or not targetRoot.Parent then return false end
+	-- Re-scan around the enemy every frame; choose the qualifying part with the nearest CENTER.
+	local part = ragebotFindHidePart(root, character, targetRoot.Position)
+	if not part or not part.Parent then return false end
+	return pcall(function()
+		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
 local function ragebotZeroVelocity(root)
 	if not root then return end
 	pcall(function()
@@ -3282,9 +3296,18 @@ local function ragebotStep()
 		ragebotTeleportToHidePart(root, character)
 		ragebotZeroVelocity(root)
 	else
-		-- Leave the hide part before restoring collisions for the attack phase.
-		ragebotTeleportAboveEnemy(root, targetRoot)
-		ragebotSetNoclip(false)
+		if state.ragebot.hideDuringAttack then
+			local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+			ragebotSetNoclip(movedToPart, character)
+			if not movedToPart then
+				-- Fall back to the normal attack position if no qualifying part is nearby.
+				ragebotTeleportAboveEnemy(root, targetRoot)
+			end
+		else
+			-- Leave the hide part before restoring collisions for the attack phase.
+			ragebotTeleportAboveEnemy(root, targetRoot)
+			ragebotSetNoclip(false)
+		end
 		ragebotSetMouseHeld(true)
 		ragebotZeroVelocity(root)
 	end
