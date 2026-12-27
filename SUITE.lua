@@ -3015,6 +3015,9 @@ local rapidFireHeld = false
 local rapidFirePatches = {}
 local rapidFireLibrary = nil
 local rapidFireNextPatchScan = 0
+local rapidFireGunModule = nil
+local rapidFireOriginalStartShooting = nil
+local rapidFireWrappedStartShooting = nil
 
 local function rapidFireRepeatDelay()
 	local rapid = state.rapidFire
@@ -3027,6 +3030,67 @@ local function rapidFireRepeatDelay()
 		return math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
 	end
 	return nil
+end
+
+local function rapidFireInstallGunCooldownHook()
+	if rapidFireOriginalStartShooting then
+		return true
+	end
+
+	local ok, gunModule = pcall(function()
+		return require(LocalPlayer.PlayerScripts.Modules.ItemTypes.Gun)
+	end)
+	if not ok or type(gunModule) ~= "table" then
+		return false
+	end
+
+	local original = rawget(gunModule, "StartShooting")
+	if type(original) ~= "function" then
+		return false
+	end
+
+	local wrap = type(newcclosure) == "function" and newcclosure or function(fn) return fn end
+	local replacement = wrap(function(item, ...)
+		local results = table.pack(original(item, ...))
+		local delay = rapidFireRepeatDelay()
+		if results[1] == true and delay then
+			pcall(function()
+				if item.ClientFighter and item.ClientFighter.IsLocalPlayer then
+					-- The game sets its normal weapon cooldown inside StartShooting.
+					-- Replace it after a successful shot so the next native hold-repeat
+					-- can pass CanQuickAttack at the configured Rapid Fire interval.
+					item._shoot_cooldown = tick() + delay
+				end
+			end)
+		end
+		return table.unpack(results, 1, results.n)
+	end)
+
+	local wasReadonly = false
+	if type(isreadonly) == "function" then
+		pcall(function() wasReadonly = isreadonly(gunModule) end)
+	end
+	local changedReadonly = false
+	if wasReadonly and type(setreadonly) == "function" then
+		local changed = pcall(setreadonly, gunModule, false)
+		changedReadonly = changed
+	end
+
+	local installed = pcall(function()
+		rawset(gunModule, "StartShooting", replacement)
+	end)
+
+	if changedReadonly then
+		pcall(setreadonly, gunModule, true)
+	end
+	if not installed then
+		return false
+	end
+
+	rapidFireGunModule = gunModule
+	rapidFireOriginalStartShooting = original
+	rapidFireWrappedStartShooting = replacement
+	return true
 end
 
 local function rapidFireInstallPatches()
@@ -3042,6 +3106,7 @@ local function rapidFireInstallPatches()
 	end
 
 	local wrap = type(newcclosure) == "function" and newcclosure or function(fn) return fn end
+	rapidFireInstallGunCooldownHook()
 	local installed = 0
 
 	for _, info in pairs(rapidFireLibrary.Items) do
@@ -3098,6 +3163,24 @@ local function rapidFireInstallPatches()
 end
 
 rapidFireRestore = function()
+	if rapidFireGunModule and rapidFireOriginalStartShooting
+		and rawget(rapidFireGunModule, "StartShooting") == rapidFireWrappedStartShooting then
+		local wasReadonly = false
+		if type(isreadonly) == "function" then
+			pcall(function() wasReadonly = isreadonly(rapidFireGunModule) end)
+		end
+		local changedReadonly = false
+		if wasReadonly and type(setreadonly) == "function" then
+			changedReadonly = pcall(setreadonly, rapidFireGunModule, false)
+		end
+		pcall(rawset, rapidFireGunModule, "StartShooting", rapidFireOriginalStartShooting)
+		if changedReadonly then
+			pcall(setreadonly, rapidFireGunModule, true)
+		end
+	end
+	rapidFireGunModule = nil
+	rapidFireOriginalStartShooting = nil
+	rapidFireWrappedStartShooting = nil
 	for spamming, patch in pairs(rapidFirePatches) do
 		pcall(function()
 			setmetatable(spamming, patch.previousMeta)
