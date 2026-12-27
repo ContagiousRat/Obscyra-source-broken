@@ -135,7 +135,7 @@ local state = {
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
 		hideIntervalMs = 0,
 		attackIntervalMs = 0,
-		distanceFromPlayer = 3,
+		distanceFromPlayer = 0,
 	},
 	movement = {
 		enabled = false,
@@ -1211,7 +1211,7 @@ local function loadConfig(name)
 	mergeSection(state.ragebot, data.ragebot)
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
-	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
+	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
@@ -3222,7 +3222,6 @@ local function ragebotStep()
 			ragebotOriginalCFrame = root.CFrame
 		end
 		ragebotEngaged = true
-		ragebotReturnedToOriginal = false
 		ragebotWasActive = true
 		ragebotPhase = "hide"
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
@@ -3373,7 +3372,7 @@ local function rapidFireInstallPatches()
 end
 
 local function rapidFireStep()
-	if not state.rapidFire.enabled then
+	if not state.rapidFire.enabled and not ragebotShooting then
 		if next(rapidFirePatches) ~= nil then rapidFireRestore() end
 		return
 	end
