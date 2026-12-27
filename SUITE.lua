@@ -2271,44 +2271,61 @@ end
 
 local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 30)
+	row.Size = UDim2.new(1, 0, 0, 36)
 	row.BackgroundTransparency = 1
 	row.LayoutOrder = nextOrder(parent)
 	row.Parent = parent
 
-	local label = makeLabel(row, labelText, 13, false, "Text")
-	label.Size = UDim2.new(1, -140, 1, 0)
+	local label = makeLabel(row, labelText, 12, true, "Text")
+	label.Size = UDim2.new(0.34, -8, 1, 0)
 
 	local chip = Instance.new("TextButton")
-	chip.Size = UDim2.fromOffset(130, 26)
-	chip.Position = UDim2.new(1, -130, 0.5, -13)
+	chip.Size = UDim2.new(0.66, 0, 0, 32)
+	chip.Position = UDim2.new(0.34, 8, 0.5, -16)
 	chip.AutoButtonColor = false
 	chip.BorderSizePixel = 0
 	chip.Font = Enum.Font.Gotham
 	chip.TextSize = 12
-	chip.TextXAlignment = Enum.TextXAlignment.Center
+	chip.TextXAlignment = Enum.TextXAlignment.Left
+	chip.TextTruncate = Enum.TextTruncate.AtEnd
 	chip.Parent = row
 	bindTheme(chip, "BackgroundColor3", "Element")
 	bindTheme(chip, "TextColor3", "Text")
-	addCorner(chip, 6)
+	addCorner(chip, 7)
 
 	local popup = Instance.new("Frame")
 	popup.Name = "TargetPartDropdown"
-	popup.Size = UDim2.fromOffset(190, 224)
+	popup.Size = UDim2.fromOffset(280, 292)
 	popup.Visible = false
 	popup.BorderSizePixel = 0
 	popup.ZIndex = 60
 	popup.Parent = gui
 	bindTheme(popup, "BackgroundColor3", "Panel")
-	addCorner(popup, 7)
+	addCorner(popup, 9)
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 1
 	stroke.Parent = popup
 	bindTheme(stroke, "Color", "Off")
 
+	local search = Instance.new("TextBox")
+	search.Size = UDim2.new(1, -16, 0, 32)
+	search.Position = UDim2.fromOffset(8, 8)
+	search.BorderSizePixel = 0
+	search.ClearTextOnFocus = false
+	search.PlaceholderText = "Search " .. string.lower(labelText) .. "..."
+	search.Text = ""
+	search.Font = Enum.Font.Gotham
+	search.TextSize = 12
+	search.TextXAlignment = Enum.TextXAlignment.Left
+	search.ZIndex = 62
+	search.Parent = popup
+	bindTheme(search, "BackgroundColor3", "Element")
+	bindTheme(search, "TextColor3", "Text")
+	addCorner(search, 6)
+
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -8, 1, -8)
-	scroll.Position = UDim2.fromOffset(4, 4)
+	scroll.Size = UDim2.new(1, -16, 1, -50)
+	scroll.Position = UDim2.fromOffset(8, 42)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 3
@@ -2316,49 +2333,73 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 	scroll.ZIndex = 61
 	scroll.Parent = popup
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 2)
+	layout.Padding = UDim.new(0, 3)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = scroll
 
 	local function refresh()
 		local selected = get()
-		chip.Text = selected ~= nil and tostring(selected) ~= "" and tostring(selected) or "Select..."
+		chip.Text = "  " .. (selected ~= nil and tostring(selected) ~= "" and tostring(selected) or "Select...")
 	end
 
 	local function rebuildOptions()
 		for _, child in ipairs(scroll:GetChildren()) do
-			if child:IsA("TextButton") then child:Destroy() end
+			if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
 		end
 		local options = optionsGetter() or {}
-		scroll.CanvasSize = UDim2.new(0, 0, 0, #options * 27)
-		for index, optionName in ipairs(options) do
-			local option = Instance.new("TextButton")
-			option.Size = UDim2.new(1, -2, 0, 25)
-			option.LayoutOrder = index
-			option.AutoButtonColor = false
-			option.BorderSizePixel = 0
-			option.Font = Enum.Font.Gotham
-			option.TextSize = 12
-			option.TextXAlignment = Enum.TextXAlignment.Left
-			option.Text = "  " .. tostring(optionName)
-			option.ZIndex = 62
-			option.Parent = scroll
-			bindTheme(option, "BackgroundColor3", "Panel")
-			bindTheme(option, "TextColor3", "Text")
-			addCorner(option, 5)
-			option.MouseButton1Click:Connect(function()
-				set(optionName)
-				popup.Visible = false
-				refresh()
-			end)
+		local filter = string.lower(search.Text or "")
+		local count = 0
+		for _, optionName in ipairs(options) do
+			local optionText = tostring(optionName)
+			if filter == "" or string.find(string.lower(optionText), filter, 1, true) then
+				count = count + 1
+				local selected = optionName == get()
+				local option = Instance.new("TextButton")
+				option.Size = UDim2.new(1, -2, 0, 30)
+				option.LayoutOrder = count
+				option.AutoButtonColor = true
+				option.BorderSizePixel = 0
+				option.Font = selected and Enum.Font.GothamBold or Enum.Font.Gotham
+				option.TextSize = 12
+				option.TextXAlignment = Enum.TextXAlignment.Left
+				option.TextTruncate = Enum.TextTruncate.AtEnd
+				option.Text = "  " .. optionText
+				option.ZIndex = 62
+				option.Parent = scroll
+				bindTheme(option, "BackgroundColor3", selected and "Accent" or "Element")
+				bindTheme(option, "TextColor3", "Text")
+				addCorner(option, 6)
+				option.MouseButton1Click:Connect(function()
+					set(optionName)
+					popup.Visible = false
+					search.Text = ""
+					refresh()
+				end)
+			end
 		end
+		if count == 0 then
+			local empty = Instance.new("TextLabel")
+			empty.Size = UDim2.new(1, -2, 0, 34)
+			empty.BackgroundTransparency = 1
+			empty.Font = Enum.Font.Gotham
+			empty.TextSize = 12
+			empty.Text = #options == 0 and "No options available" or "No matches"
+			empty.ZIndex = 62
+			empty.Parent = scroll
+			bindTheme(empty, "TextColor3", "SubText")
+		end
+		scroll.CanvasSize = UDim2.new(0, 0, 0, math.max(34, count * 33))
 	end
 
+	search:GetPropertyChangedSignal("Text"):Connect(rebuildOptions)
 	chip.MouseButton1Click:Connect(function()
 		for _, child in ipairs(gui:GetChildren()) do
 			if child.Name == "TargetPartDropdown" and child ~= popup then child.Visible = false end
 		end
-		if not popup.Visible then rebuildOptions() end
+		if not popup.Visible then
+			search.Text = ""
+			rebuildOptions()
+		end
 		local x = chip.AbsolutePosition.X - gui.AbsolutePosition.X
 		local y = chip.AbsolutePosition.Y - gui.AbsolutePosition.Y + chip.AbsoluteSize.Y + 4
 		if y + popup.AbsoluteSize.Y > gui.AbsoluteSize.Y then
@@ -2369,9 +2410,13 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 			math.clamp(y, 8, math.max(8, gui.AbsoluteSize.Y - popup.AbsoluteSize.Y - 8))
 		)
 		popup.Visible = not popup.Visible
+		if popup.Visible then search:CaptureFocus() end
 	end)
 
-	table.insert(refreshers, refresh)
+	table.insert(refreshers, function()
+		refresh()
+		if popup.Visible then rebuildOptions() end
+	end)
 	refresh()
 	return row
 end
