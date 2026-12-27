@@ -3314,7 +3314,9 @@ local function ragebotStep()
 			ragebotTeleportAboveEnemy(root, targetRoot)
 			ragebotSetNoclip(false)
 		end
-		ragebotSetMouseHeld(true)
+		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+		local mouseHoldStartAt = ragebotPhaseEndsAt - (attackInterval * 0.8)
+		ragebotSetMouseHeld(now >= mouseHoldStartAt)
 		ragebotZeroVelocity(root)
 	end
 end
