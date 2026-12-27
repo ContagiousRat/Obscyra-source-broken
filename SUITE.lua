@@ -3223,10 +3223,10 @@ local function weaponChangerRescan()
 	local weaponModels = viewmodels and viewmodels:FindFirstChild("Weapons")
 	weaponChanger.viewmodels, weaponChanger.weaponModels = viewmodels, weaponModels
 	local weapons, skins, byWeapon, byName = {}, {}, {}, {}
+	local weaponSet = {}
 	if not viewmodels or not weaponModels then
 		weaponChanger.skinStatus = "Waiting for weapon assets to replicate"
 	else
-		local weaponSet = {}
 		for _, model in ipairs(weaponModels:GetChildren()) do
 			if model.Name ~= "Unobtainable" and (model:IsA("Model") or model:IsA("Folder")) then
 				weapons[#weapons + 1] = model.Name
