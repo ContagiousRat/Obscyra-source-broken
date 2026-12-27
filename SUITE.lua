@@ -3525,7 +3525,7 @@ local function ragebotStep()
 				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, -8, math.sin(angle) * radius)
 			end
 			if ragebotVoidHidePosition then
-				ragbotSetNoclip(false, character)
+				ragebotSetNoclip(false, character)
 				pcall(function()
 					root.CFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
 					root.AssemblyLinearVelocity = Vector3.zero
