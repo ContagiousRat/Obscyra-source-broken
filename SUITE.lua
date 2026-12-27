@@ -5237,7 +5237,7 @@ local function ragebotStep()
 		if state.ragebot.voidhide then
 			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
-				local radius = math.sqrt(math.random()) * 500
+				local radius = math.sqrt(math.random()) * 2000
 				local origin = ragebotOriginalCFrame.Position
 				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 10000000, math.sin(angle) * radius)
 			end
