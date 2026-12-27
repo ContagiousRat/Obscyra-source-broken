@@ -133,8 +133,8 @@ local state = {
 	ragebot = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
-		voidTimeMs = 0,
-		attackTimeMs = 0,
+		hideIntervalMs = 0,
+		attackIntervalMs = 0,
 	},
 	movement = {
 		enabled = false,
@@ -1207,8 +1207,10 @@ local function loadConfig(name)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	mergeSection(state.ragebot, data.ragebot)
-	state.ragebot.voidTimeMs = math.clamp(tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackTimeMs = math.clamp(tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
+	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
+	state.ragebot.voidTimeMs = nil
+	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
 	-- movement section's serialization format changes.
 	local savedSlideMultiplier = data.slideMultiplier
@@ -2261,8 +2263,8 @@ do
 	local section = makeSection(combatPage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
-	addSlider(section, "Void time", 0, 5000, function() return state.ragebot.voidTimeMs end, function(v) state.ragebot.voidTimeMs = v end, " ms")
-	addSlider(section, "Attack time", 0, 5000, function() return state.ragebot.attackTimeMs end, function(v) state.ragebot.attackTimeMs = v end, " ms")
+	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
+	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
 end
 
 -- Visuals
@@ -3056,6 +3058,126 @@ local function slideMultiplierStep(dt)
 end
 
 ---------------------------------------------------------------------------
+-- Ragebot cycle
+---------------------------------------------------------------------------
+
+local ragebotPhase = "hide"
+local ragebotPhaseEndsAt = 0
+local ragebotWasActive = false
+local ragebotOverlapParams = OverlapParams.new()
+ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
+ragebotOverlapParams.RespectCanCollide = true
+ragebotOverlapParams.MaxParts = 0
+local ragebotRaycastParams = RaycastParams.new()
+ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+ragebotRaycastParams.RespectCanCollide = true
+
+local function ragebotFindHidePart(root, character)
+	ragebotOverlapParams = ragebotOverlapParams
+	ragebotOverlapParams.FilterDescendantsInstances = { character }
+	local ok, parts = pcall(function()
+		return workspace:GetPartBoundsInRadius(root.Position, 300, ragebotOverlapParams)
+	end)
+	if not ok or type(parts) ~= "table" then return nil end
+
+	ragebotRaycastParams.FilterDescendantsInstances = { character }
+	local bestPart, bestDistance = nil, math.huge
+	for _, part in ipairs(parts) do
+		if part:IsA("BasePart") and part.CanCollide
+			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
+			and not part:IsDescendantOf(character) then
+			local offset = part.Position - root.Position
+			local distance = offset.Magnitude
+			if distance < bestDistance then
+				local visible = distance < 0.05
+				if not visible then
+					local rayOk, result = pcall(function()
+						return workspace:Raycast(root.Position, offset, ragebotRaycastParams)
+					end)
+					visible = rayOk and result ~= nil and result.Instance == part
+				end
+				if visible then
+					bestPart, bestDistance = part, distance
+				end
+			end
+		end
+	end
+	return bestPart
+end
+
+local function ragebotTeleportToHidePart(root, character)
+	local part = ragebotFindHidePart(root, character)
+	if not part or not part.Parent then return false end
+	local ok = pcall(function()
+		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
+	end)
+	return ok
+end
+
+local function ragebotFindNearestEnemy(root)
+	local bestRoot, bestDistance = nil, math.huge
+	for _, player in ipairs(Players:GetPlayers()) do
+		if isValidTarget(player, state.combat.teamCheck) then
+			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if targetRoot and targetRoot:IsA("BasePart") then
+				local distance = (targetRoot.Position - root.Position).Magnitude
+				if distance < bestDistance then
+					bestRoot, bestDistance = targetRoot, distance
+				end
+			end
+		end
+	end
+	return bestRoot
+end
+
+local function ragebotTeleportAboveEnemy(root)
+	local targetRoot = ragebotFindNearestEnemy(root)
+	if not targetRoot or not targetRoot.Parent then return false end
+	local ok = pcall(function()
+		root.CFrame = CFrame.new(targetRoot.Position + Vector3.new(0, 3, 0)) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
+	end)
+	return ok
+end
+
+local function ragebotStep()
+	local active = state.ragebot.enabled and state.windowFocused
+		and bindActive(state.ragebot.bind) and not (window and window.Visible)
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
+
+	if not active then
+		ragebotWasActive = false
+		ragebotPhase = "hide"
+		ragebotPhaseEndsAt = 0
+		return
+	end
+
+	local now = os.clock()
+	if not ragebotWasActive then
+		ragebotWasActive = true
+		ragebotPhase = "hide"
+		ragebotTeleportToHidePart(root, character)
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		return
+	end
+
+	if now < ragebotPhaseEndsAt then return end
+	if ragebotPhase == "hide" then
+		ragebotPhase = "attack"
+		ragebotTeleportAboveEnemy(root)
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+	else
+		ragebotPhase = "hide"
+		ragebotTeleportToHidePart(root, character)
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+	end
+end
+
+---------------------------------------------------------------------------
 -- Rapid fire
 ---------------------------------------------------------------------------
 
@@ -3303,6 +3425,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep(dt)
 	visualsStep()
 	flightStep(dt)
+	ragebotStep()
 	noclipStep()
 	walkSpeedStep(dt)
 	slideMultiplierStep(dt)
