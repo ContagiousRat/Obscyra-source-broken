@@ -3203,8 +3203,6 @@ local function weaponApplyWrap(fromName, toName)
 	return true
 end
 
-local weaponTryApplySavedConfig, weaponRefreshUi, weaponSavedConfig, weaponAutoApplyPending
-
 local function weaponChangerRescan()
 	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
 	local assets = scripts and scripts:FindFirstChild("Assets")
@@ -3301,8 +3299,8 @@ local function weaponChangerRescan()
 	else
 		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 	end
-	if weaponTryApplySavedConfig then weaponTryApplySavedConfig() end
-	if weaponRefreshUi then pcall(weaponRefreshUi) end
+	if weaponChanger.weaponTryApplySavedConfig then weaponChanger.weaponTryApplySavedConfig() end
+	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 	return #weapons > 0
 end
 
@@ -3327,12 +3325,12 @@ local function saveWeaponConfig()
 	if not wrote then return false, "Could not save weapon config: " .. tostring(err) end
 	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
 	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
-	weaponSavedConfig = payload
+	weaponChanger.weaponSavedConfig = payload
 	return true, "Weapon cosmetics saved independently."
 end
 
-weaponTryApplySavedConfig = function()
-	local data = weaponSavedConfig
+weaponChanger.weaponTryApplySavedConfig = function()
+	local data = weaponChanger.weaponSavedConfig
 	if type(data) ~= "table" then return false end
 	local appliedAny = false
 	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
@@ -3361,7 +3359,7 @@ weaponTryApplySavedConfig = function()
 	local skinReady = wantedSkin == "" or (activeSkin and activeSkin.skinName == wantedSkin)
 	local activeWrap = weaponChanger.wrapApplied.__global
 	local wrapReady = wantedFrom == "" or wantedTo == "" or (activeWrap and activeWrap.fromName == wantedFrom and activeWrap.toName == wantedTo)
-	weaponAutoApplyPending = not skinReady or not wrapReady
+	weaponChanger.weaponAutoApplyPending = not skinReady or not wrapReady
 	return appliedAny
 end
 
@@ -3371,11 +3369,11 @@ local function loadWeaponConfig()
 	if not ok or type(raw) ~= "string" then return false, "No saved weapon cosmetics config found." end
 	local decoded, data = pcall(HttpService.JSONDecode, HttpService, raw)
 	if not decoded or type(data) ~= "table" then return false, "Weapon cosmetics config is corrupted." end
-	weaponSavedConfig = data
-	weaponAutoApplyPending = true
+	weaponChanger.weaponSavedConfig = data
+	weaponChanger.weaponAutoApplyPending = true
 	weaponChangerRescan()
-	weaponTryApplySavedConfig()
-	return true, weaponAutoApplyPending and "Weapon config loaded; waiting for assets to replicate." or "Weapon config loaded and applied."
+	weaponChanger.weaponTryApplySavedConfig()
+	return true, weaponChanger.weaponAutoApplyPending and "Weapon config loaded; waiting for assets to replicate." or "Weapon config loaded and applied."
 end
 
 
@@ -3827,7 +3825,7 @@ do
 		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end)
 	wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
-	weaponRefreshUi = function()
+	weaponChanger.weaponRefreshUi = function()
 		if skinStatus then skinStatus.Text = weaponChanger.skinStatus end
 		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end
@@ -3876,7 +3874,7 @@ task.spawn(function()
 	while not unloadStarted and hookAlive do
 		local ok, err = pcall(weaponChangerRescan)
 		if not ok then warn("[SUITE] Weapon rescan failed: " .. tostring(err)) end
-		if weaponAutoApplyPending then pcall(weaponTryApplySavedConfig) end
+		if weaponChanger.weaponAutoApplyPending then pcall(weaponChanger.weaponTryApplySavedConfig) end
 		task.wait(8)
 	end
 end)
