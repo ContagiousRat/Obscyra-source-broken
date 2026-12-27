@@ -1406,19 +1406,30 @@ end
 -- A card with a title. Rows are added to the returned frame.
 local function makeSection(page, title)
 	local card = Instance.new("Frame")
-	card.Size = UDim2.new(1, 0, 0, 0)
-	card.AutomaticSize = Enum.AutomaticSize.Y
+	-- Use explicit content sizing instead of nested AutomaticSize. Some Roblox
+	-- executor UI parents do not recalculate nested AutomaticSize frames until
+	-- an input event, which makes sections render at zero/partial height.
+	card.Size = UDim2.new(1, 0, 0, 36)
+	card.AutomaticSize = Enum.AutomaticSize.None
 	card.BorderSizePixel = 0
 	card.LayoutOrder = nextOrder(page)
 	card.Parent = page
 	bindTheme(card, "BackgroundColor3", "Panel")
 	addCorner(card, 8)
 	addPadding(card, 10, 12, 10, 12)
-	addList(card, 6)
+	local cardLayout = addList(card, 6)
+
+	local function updateCardHeight()
+		if not card.Parent then return end
+		local contentHeight = cardLayout.AbsoluteContentSize.Y + 20
+		card.Size = UDim2.new(1, 0, 0, math.max(36, contentHeight))
+	end
+	connect(cardLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updateCardHeight)
 
 	local header = makeLabel(card, string.upper(title), 11, true, "Accent")
 	header.Size = UDim2.new(1, 0, 0, 16)
 	header.LayoutOrder = nextOrder(card)
+	task.defer(updateCardHeight)
 	return card
 end
 
@@ -2062,6 +2073,7 @@ pageHolder.ClipsDescendants = true
 pageHolder.Parent = contentArea
 
 local pages = {}
+local pageLayouts = {}
 local tabButtons = {}
 local activeTab = nil
 
@@ -2080,15 +2092,18 @@ local function makePage(name)
 	page.Parent = pageHolder
 	addPadding(page, 0, 8, 8, 0)
 	local pageLayout = addList(page, 10)
+	pageLayouts[name] = pageLayout
 
-	-- Some executor/client combinations fail to update AutomaticCanvasSize
-	-- reliably on nested ScrollingFrames. Drive CanvasSize from the actual
-	-- content size so sections are never clipped into an apparently blank page.
+	-- Explicitly recalculate the scroll range after both the page and its
+	-- section cards have completed layout. Avoid relying on AutomaticCanvasSize.
 	local function updatePageCanvas()
 		if not page.Parent then return end
-		local contentHeight = pageLayout.AbsoluteContentSize.Y + 8
+		local contentHeight = pageLayout.AbsoluteContentSize.Y + 16
 		local viewportHeight = page.AbsoluteSize.Y
-		page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentHeight, viewportHeight))
+		local desiredHeight = math.max(contentHeight, viewportHeight)
+		if math.abs(page.CanvasSize.Y.Offset - desiredHeight) > 1 then
+			page.CanvasSize = UDim2.fromOffset(0, desiredHeight)
+		end
 	end
 	connect(pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updatePageCanvas)
 	connect(page:GetPropertyChangedSignal("AbsoluteSize"), updatePageCanvas)
@@ -2103,6 +2118,14 @@ local function showTab(name)
 	pageTitle.Text = name
 	for pageName, page in pairs(pages) do
 		page.Visible = pageName == name
+		local layout = pageLayouts[pageName]
+		if layout then
+			task.defer(function()
+				if not page.Parent then return end
+				local contentHeight = layout.AbsoluteContentSize.Y + 16
+				page.CanvasSize = UDim2.fromOffset(0, math.max(contentHeight, page.AbsoluteSize.Y))
+			end)
+		end
 	end
 	refreshAll()
 end
