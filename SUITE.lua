@@ -3154,7 +3154,12 @@ end
 local function weaponRestoreSkin(weaponName)
 	local record = weaponChanger.skinApplied[weaponName]
 	if not record then return false end
-	if record.baseModel and record.skinModel then weaponSwapModelContents(record.baseModel, record.skinModel) end
+	if record.baseModel and record.skinModel then
+		local swappedBack = weaponSwapModelContents(record.baseModel, record.skinModel)
+		if swappedBack and record.skinOriginalParent then
+			pcall(function() record.skinModel.Parent = record.skinOriginalParent end)
+		end
+	end
 	weaponRestoreDefinitionSwaps(record.definitions)
 	weaponRestoreCodeNames(record.codeNames)
 	weaponChanger.skinApplied[weaponName] = nil
@@ -3218,8 +3223,26 @@ local function weaponApplySkin(weaponName, skinName)
 
 	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
 	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
+	-- Some weapon bundles store a cosmetic model inside the base weapon model.
+	-- Detach it before swapping contents; swapping an ancestor with its own
+	-- descendant would otherwise try to reparent the model into itself.
+	local skinOriginalParent
+	local detachOk = pcall(function()
+		if skinModel:IsDescendantOf(baseModel) then
+			skinOriginalParent = skinModel.Parent
+			skinModel.Parent = weaponModels
+		end
+	end)
+	if not detachOk or not skinModel.Parent then
+		weaponRestoreDefinitionSwaps(definitions)
+		weaponRestoreCodeNames(codeNames)
+		if skinOriginalParent then pcall(function() skinModel.Parent = skinOriginalParent end) end
+		weaponChanger.skinStatus = "Could not detach the nested skin model"
+		return false
+	end
 	local swapped = weaponSwapModelContents(baseModel, skinModel)
 	if not swapped then
+		if skinOriginalParent then pcall(function() skinModel.Parent = skinOriginalParent end) end
 		weaponRestoreDefinitionSwaps(definitions)
 		weaponRestoreCodeNames(codeNames)
 		weaponChanger.skinStatus = "Could not swap the weapon model contents"
@@ -3229,6 +3252,7 @@ local function weaponApplySkin(weaponName, skinName)
 		skinName = skinName,
 		baseModel = baseModel,
 		skinModel = skinModel,
+		skinOriginalParent = skinOriginalParent,
 		definitions = definitions,
 		codeNames = codeNames,
 		baseKey = baseKey,
