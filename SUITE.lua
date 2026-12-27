@@ -188,6 +188,7 @@ local state = {
 local theme = THEMES[state.settings.themeIndex]
 local connections = {}
 local rapidFireRestore = function() end
+local rapidFireHeld = false
 local gui, window = nil, nil
 local modalShield
 local menuKeyButton
@@ -4222,9 +4223,9 @@ end
 -- Rapid fire
 ---------------------------------------------------------------------------
 
+do
 -- RIVALS native rapid fire: lower the weapon data cooldown and enable
 -- the game's own StartShooting hold-repeat path. No synthetic mouse events.
-local rapidFireHeld = false
 local rapidFirePatches = {}
 local rapidFireLibrary = nil
 local rapidFireNextPatchScan = 0
@@ -4270,7 +4271,7 @@ local function rapidFireWrite(target, key, value)
 	return true
 end
 
-local function rapidFireRestore()
+rapidFireRestore = function()
 	for target, fields in pairs(rapidFirePatches) do
 		for key, record in pairs(fields) do
 			-- Always restore the captured pre-Rapid-Fire value. The game may
@@ -4371,6 +4372,7 @@ local function rapidFireStep()
 	end
 end
 connect(RunService.Heartbeat, rapidFireStep)
+end -- Rapid-fire implementation scope
 
 connect(UserInputService.InputBegan, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
