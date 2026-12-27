@@ -4041,7 +4041,8 @@ end
 -- Legacy loader compatibility markers: SKIN CHANGER and WRAP CHANGER.
 -- Visuals > Cosmetics
 do
-	weaponChangerRescan()
+	-- Catalog discovery can traverse large asset trees and executor GC state.
+	-- Run it after the UI is visible, in the background startup worker below.
 
 	local skinSection = makeSection(playerWeaponsContent, "WEAPON SKINS")
 	addNote(skinSection, "Pick a weapon, then a skin. Each weapon remembers its own choice.", 34)
@@ -4201,15 +4202,22 @@ end
 -- walking the complete viewmodel tree and executor GC every few seconds.
 task.spawn(function()
 	task.wait(2)
+	local loadedConfig = false
 	if type(readfile) == "function" then
 		weaponEnsureConfigFolder()
 		local loaded, message = loadWeaponConfig()
+		loadedConfig = loaded == true
 		if not loaded and message ~= "No saved weapon cosmetics config found." then
 			warn("[SUITE] Weapon config autoload: " .. tostring(message))
 		end
 	end
-	local initialOk, initialErr = pcall(weaponChangerRescan)
-	if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
+	-- loadWeaponConfig already rescans and applies when a saved loadout exists.
+	-- Avoid doing the same full asset/GC discovery pass twice during startup.
+	if not loadedConfig then
+		local initialOk, initialErr = pcall(weaponChangerRescan)
+		if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
+	end
+	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 
 	local queued = false
 	local function queueWeaponRefresh()
