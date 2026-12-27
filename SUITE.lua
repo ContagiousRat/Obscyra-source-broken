@@ -3094,72 +3094,9 @@ local function rapidFireInstallGunCooldownHook()
 end
 
 local function rapidFireInstallPatches()
-	if type(rapidFireLibrary) ~= "table" then
-		local ok, library = pcall(function()
-			local replicatedStorage = game:GetService("ReplicatedStorage")
-			return require(replicatedStorage:WaitForChild("Modules"):WaitForChild("ItemLibrary"))
-		end)
-		if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then
-			return false
-		end
-		rapidFireLibrary = library
-	end
-
-	local wrap = type(newcclosure) == "function" and newcclosure or function(fn) return fn end
-	rapidFireInstallGunCooldownHook()
-	local installed = 0
-
-	for _, info in pairs(rapidFireLibrary.Items) do
-		if type(info) == "table" then
-			local spamming = rawget(info, "InputSpammingEnabled")
-			if type(spamming) == "table"
-				and rawget(spamming, "StartShooting") == false
-				and not rapidFirePatches[spamming] then
-
-				local previousMeta = getmetatable(spamming)
-				local storedValue = false
-				local patchMeta = {
-					__index = wrap(function(_, key)
-						if key == "StartShooting" then
-							return rapidFireRepeatDelay() or storedValue
-						end
-						if type(previousMeta) == "table" then
-							local previousIndex = rawget(previousMeta, "__index")
-							if type(previousIndex) == "function" then
-								return previousIndex(spamming, key)
-							elseif type(previousIndex) == "table" then
-								return previousIndex[key]
-							end
-						end
-						return nil
-					end),
-					__newindex = wrap(function(target, key, value)
-						if key == "StartShooting" then
-							storedValue = value
-						else
-							rawset(target, key, value)
-						end
-					end),
-				}
-
-				local ok = pcall(function()
-					rawset(spamming, "StartShooting", nil)
-					setmetatable(spamming, patchMeta)
-				end)
-				if ok then
-					rapidFirePatches[spamming] = {
-						previousMeta = previousMeta,
-						storedValue = function() return storedValue end,
-					}
-					installed += 1
-				else
-					pcall(rawset, spamming, "StartShooting", false)
-				end
-			end
-		end
-	end
-
-	return installed > 0 or next(rapidFirePatches) ~= nil
+	-- Disabled pending a verified native repeat implementation. The previous
+	-- ItemLibrary/Gun monkey-patches could interfere with ordinary weapon firing.
+	return false
 end
 
 rapidFireRestore = function()
