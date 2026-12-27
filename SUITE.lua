@@ -213,6 +213,162 @@ local function connect(signal, callback)
 	return connection
 end
 
+---------------------------------------------------------------------------
+-- Rapid fire
+---------------------------------------------------------------------------
+
+do
+-- RIVALS native rapid fire: lower the weapon data cooldown and enable
+-- the game's own StartShooting hold-repeat path. No synthetic mouse events.
+local rapidFirePatches = {}
+local rapidFireLibrary = nil
+local rapidFireNextPatchScan = 0
+
+local function rapidFireIntervalSeconds()
+	return math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100) / 1000
+end
+
+local function rapidFireWrite(target, key, value)
+	local fields = rapidFirePatches[target]
+	local record = fields and fields[key]
+	local original = record and record.original or rawget(target, key)
+	if rawget(target, key) == value then
+		if record then record.applied = value end
+		return true
+	end
+
+	local wasReadonly = false
+	if type(isreadonly) == "function" then
+		pcall(function() wasReadonly = isreadonly(target) end)
+	end
+	local changedReadonly = false
+	if wasReadonly then
+		if type(setreadonly) ~= "function" then return false end
+		changedReadonly = pcall(setreadonly, target, false)
+		if not changedReadonly then return false end
+	end
+
+	local ok = pcall(rawset, target, key, value)
+	if changedReadonly then pcall(setreadonly, target, true) end
+	if not ok then return false end
+
+	if not fields then
+		fields = {}
+		rapidFirePatches[target] = fields
+	end
+	if not record then
+		record = { original = original, applied = value }
+		fields[key] = record
+	else
+		record.applied = value
+	end
+	return true
+end
+
+rapidFireRestore = function()
+	for target, fields in pairs(rapidFirePatches) do
+		for key, record in pairs(fields) do
+			-- Always restore the captured pre-Rapid-Fire value. The game may
+			-- rewrite a patched cooldown while Rapid Fire is active; skipping
+			-- that field would leave it fast after the feature is disabled.
+			local restored = pcall(function()
+				local wasReadonly = false
+				if type(isreadonly) == "function" then
+					wasReadonly = isreadonly(target)
+				end
+				local changedReadonly = false
+				if wasReadonly then
+					if type(setreadonly) ~= "function" then
+						error("setreadonly is unavailable")
+					end
+					setreadonly(target, false)
+					changedReadonly = true
+				end
+				rawset(target, key, record.original)
+				if changedReadonly then
+					setreadonly(target, true)
+				end
+			end)
+			-- Keep failed records so Heartbeat can retry instead of losing
+			-- the original values and leaving the weapon permanently patched.
+			if restored then
+				fields[key] = nil
+			end
+		end
+		if next(fields) == nil then
+			rapidFirePatches[target] = nil
+		end
+	end
+	if next(rapidFirePatches) == nil then
+		rapidFireLibrary = nil
+	end
+end
+
+local function rapidFireInstallPatches()
+	if type(rapidFireLibrary) ~= "table" then
+		local ok, library = pcall(function()
+			return require(game:GetService("ReplicatedStorage"):WaitForChild("Modules"):WaitForChild("ItemLibrary"))
+		end)
+		if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then
+			return false
+		end
+		rapidFireLibrary = library
+	end
+
+	local interval = rapidFireIntervalSeconds()
+	local visited = {}
+	local stack = { { value = rapidFireLibrary.Items, depth = 0 } }
+	local changed = 0
+
+	while #stack > 0 do
+		local entry = table.remove(stack)
+		local current, depth = entry.value, entry.depth
+		if type(current) == "table" and not visited[current] and depth <= 10 then
+			visited[current] = true
+
+			local repeatTable = rawget(current, "InputSpammingEnabled")
+			if type(repeatTable) == "table" then
+				for _, repeatKey in ipairs({ "StartShooting", "StartAiming" }) do
+					local repeatValue = rawget(repeatTable, repeatKey)
+					if repeatValue == false or (type(repeatValue) == "number" and repeatValue >= 0 and repeatValue <= 60) then
+						if rapidFireWrite(repeatTable, repeatKey, 0) then changed += 1 end
+					end
+				end
+			end
+
+			for key, value in pairs(current) do
+				if type(key) == "string" and type(value) == "number"
+					and value > 0 and value <= 5
+					and key ~= "EquipCooldown"
+					and (key:sub(-8) == "Cooldown" or key == "AttackDelay") then
+					local fields = rapidFirePatches[current]
+					local record = fields and fields[key]
+					local original = record and record.original or value
+					local target = math.min(original, interval)
+					if rapidFireWrite(current, key, target) then changed += 1 end
+				elseif type(value) == "table" then
+					stack[#stack + 1] = { value = value, depth = depth + 1 }
+				end
+			end
+		end
+	end
+	return changed > 0 or next(rapidFirePatches) ~= nil
+end
+
+local function rapidFireStep()
+	if not state.rapidFire.enabled then
+		if next(rapidFirePatches) ~= nil then rapidFireRestore() end
+		return
+	end
+	if os.clock() >= rapidFireNextPatchScan then
+		rapidFireNextPatchScan = os.clock() + 0.25
+		rapidFireInstallPatches()
+	end
+end
+connect(RunService.Heartbeat, rapidFireStep)
+end -- Rapid-fire implementation scope
+
+
 local function refreshAll()
 	for _, fn in ipairs(refreshers) do
 		fn()
@@ -4219,160 +4375,7 @@ local function ragebotStep()
 	end
 end
 
----------------------------------------------------------------------------
--- Rapid fire
----------------------------------------------------------------------------
 
-do
--- RIVALS native rapid fire: lower the weapon data cooldown and enable
--- the game's own StartShooting hold-repeat path. No synthetic mouse events.
-local rapidFirePatches = {}
-local rapidFireLibrary = nil
-local rapidFireNextPatchScan = 0
-
-local function rapidFireIntervalSeconds()
-	return math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100) / 1000
-end
-
-local function rapidFireWrite(target, key, value)
-	local fields = rapidFirePatches[target]
-	local record = fields and fields[key]
-	local original = record and record.original or rawget(target, key)
-	if rawget(target, key) == value then
-		if record then record.applied = value end
-		return true
-	end
-
-	local wasReadonly = false
-	if type(isreadonly) == "function" then
-		pcall(function() wasReadonly = isreadonly(target) end)
-	end
-	local changedReadonly = false
-	if wasReadonly then
-		if type(setreadonly) ~= "function" then return false end
-		changedReadonly = pcall(setreadonly, target, false)
-		if not changedReadonly then return false end
-	end
-
-	local ok = pcall(rawset, target, key, value)
-	if changedReadonly then pcall(setreadonly, target, true) end
-	if not ok then return false end
-
-	if not fields then
-		fields = {}
-		rapidFirePatches[target] = fields
-	end
-	if not record then
-		record = { original = original, applied = value }
-		fields[key] = record
-	else
-		record.applied = value
-	end
-	return true
-end
-
-rapidFireRestore = function()
-	for target, fields in pairs(rapidFirePatches) do
-		for key, record in pairs(fields) do
-			-- Always restore the captured pre-Rapid-Fire value. The game may
-			-- rewrite a patched cooldown while Rapid Fire is active; skipping
-			-- that field would leave it fast after the feature is disabled.
-			local restored = pcall(function()
-				local wasReadonly = false
-				if type(isreadonly) == "function" then
-					wasReadonly = isreadonly(target)
-				end
-				local changedReadonly = false
-				if wasReadonly then
-					if type(setreadonly) ~= "function" then
-						error("setreadonly is unavailable")
-					end
-					setreadonly(target, false)
-					changedReadonly = true
-				end
-				rawset(target, key, record.original)
-				if changedReadonly then
-					setreadonly(target, true)
-				end
-			end)
-			-- Keep failed records so Heartbeat can retry instead of losing
-			-- the original values and leaving the weapon permanently patched.
-			if restored then
-				fields[key] = nil
-			end
-		end
-		if next(fields) == nil then
-			rapidFirePatches[target] = nil
-		end
-	end
-	if next(rapidFirePatches) == nil then
-		rapidFireLibrary = nil
-	end
-end
-
-local function rapidFireInstallPatches()
-	if type(rapidFireLibrary) ~= "table" then
-		local ok, library = pcall(function()
-			return require(game:GetService("ReplicatedStorage"):WaitForChild("Modules"):WaitForChild("ItemLibrary"))
-		end)
-		if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then
-			return false
-		end
-		rapidFireLibrary = library
-	end
-
-	local interval = rapidFireIntervalSeconds()
-	local visited = {}
-	local stack = { { value = rapidFireLibrary.Items, depth = 0 } }
-	local changed = 0
-
-	while #stack > 0 do
-		local entry = table.remove(stack)
-		local current, depth = entry.value, entry.depth
-		if type(current) == "table" and not visited[current] and depth <= 10 then
-			visited[current] = true
-
-			local repeatTable = rawget(current, "InputSpammingEnabled")
-			if type(repeatTable) == "table" then
-				for _, repeatKey in ipairs({ "StartShooting", "StartAiming" }) do
-					local repeatValue = rawget(repeatTable, repeatKey)
-					if repeatValue == false or (type(repeatValue) == "number" and repeatValue >= 0 and repeatValue <= 60) then
-						if rapidFireWrite(repeatTable, repeatKey, 0) then changed += 1 end
-					end
-				end
-			end
-
-			for key, value in pairs(current) do
-				if type(key) == "string" and type(value) == "number"
-					and value > 0 and value <= 5
-					and key ~= "EquipCooldown"
-					and (key:sub(-8) == "Cooldown" or key == "AttackDelay") then
-					local fields = rapidFirePatches[current]
-					local record = fields and fields[key]
-					local original = record and record.original or value
-					local target = math.min(original, interval)
-					if rapidFireWrite(current, key, target) then changed += 1 end
-				elseif type(value) == "table" then
-					stack[#stack + 1] = { value = value, depth = depth + 1 }
-				end
-			end
-		end
-	end
-	return changed > 0 or next(rapidFirePatches) ~= nil
-end
-
-local function rapidFireStep()
-	if not state.rapidFire.enabled then
-		if next(rapidFirePatches) ~= nil then rapidFireRestore() end
-		return
-	end
-	if os.clock() >= rapidFireNextPatchScan then
-		rapidFireNextPatchScan = os.clock() + 0.25
-		rapidFireInstallPatches()
-	end
-end
-connect(RunService.Heartbeat, rapidFireStep)
-end -- Rapid-fire implementation scope
 
 connect(UserInputService.InputBegan, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
