@@ -646,70 +646,82 @@ end
 -- Do not hook Workspace:Raycast: redirecting weapon/game raycasts can break hit registration.
 ---------------------------------------------------------------------------
 
-local hooksInstalled = false
-local hooksInstalling = false
+-- Keep one hook dispatcher for the lifetime of this executor session. Hooks cannot
+-- be removed, so re-execution must update this shared state instead of stacking hooks.
+local silentHookState = env.__SuiteSilentHookState
+if type(silentHookState) ~= "table" then
+	silentHookState = {
+		installed = false,
+		installing = false,
+		target = nil,
+		mouse = nil,
+	}
+	env.__SuiteSilentHookState = silentHookState
+end
+silentHookState.target = nil
+
 local wrap = (typeof(newcclosure) == "function") and newcclosure or function(fn) return fn end
 
 local function ensureSilentHooks()
-	if hooksInstalled or hooksInstalling or not HAS_HOOKS then
+	if silentHookState.installed or silentHookState.installing or not HAS_HOOKS then
 		return
 	end
 
-	-- Hook installation can trigger a costly one-time executor operation.
-	-- Keep it off the UI/input callback so enabling Silent Aim returns immediately.
-	hooksInstalling = true
+	-- Install asynchronously so enabling Silent Aim never blocks the UI callback.
+	silentHookState.installing = true
 	task.spawn(function()
 		local ok, hookError = pcall(function()
-			local mouse = LocalPlayer:GetMouse()
+			silentHookState.mouse = LocalPlayer:GetMouse()
 			local oldIndex
 			oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
-				if hookAlive and silentTarget and not checkcaller() then
-					if key == "ViewportSize" and self == Camera then
-						local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
-						if onScreen and targetScreen.Z > 0 then
-							local spoofedX = math.clamp(2 * targetScreen.X, 1, 32767)
-							local spoofedY = math.clamp(2 * targetScreen.Y, 1, 32767)
-							return Vector2.new(spoofedX, spoofedY)
-						end
-					end
-					if (key == "Hit" or key == "Target") and self == mouse then
-						if key == "Hit" then
-							return CFrame.new(silentTarget.Position)
-						end
-						return silentTarget
+				local target = silentHookState.target
+				if target and not checkcaller() and self == silentHookState.mouse then
+					if key == "Hit" then
+						return CFrame.new(target.Position)
+					elseif key == "Target" then
+						return target
 					end
 				end
 				return oldIndex(self, key)
 			end))
 		end)
 
-		hooksInstalling = false
+		silentHookState.installing = false
 		if ok then
-			hooksInstalled = true
+			silentHookState.installed = true
 		else
 			warn("[SUITE] Silent Aim hook installation failed: " .. tostring(hookError))
 		end
 	end)
 end
 
-local function silentStep()
+local silentScanAccumulator = 0
+local SILENT_SCAN_INTERVAL = 1 / 30
+
+local function silentStep(dt)
 	local silent = state.silent
 	if silent.enabled and state.windowFocused and bindActive(silent.bind) then
-		local radius = silent.fovEnabled and silent.fovRadius or math.huge
-		local lockedPlayer = silent.stickyAim and silentTargetPlayer or nil
-		silentTarget, silentTargetPlayer = findTarget(
-			radius,
-			silent.targetPartIndex,
-			silent.teamCheck,
-			lockedPlayer
-		)
+		silentScanAccumulator += math.clamp(tonumber(dt) or 0, 0, 0.1)
+		if silentScanAccumulator >= SILENT_SCAN_INTERVAL then
+			silentScanAccumulator %= SILENT_SCAN_INTERVAL
+			local radius = silent.fovEnabled and silent.fovRadius or math.huge
+			local lockedPlayer = silent.stickyAim and silentTargetPlayer or nil
+			silentTarget, silentTargetPlayer = findTarget(
+				radius,
+				silent.targetPartIndex,
+				silent.teamCheck,
+				lockedPlayer
+			)
+		end
 	else
+		silentScanAccumulator = 0
 		silentTarget = nil
 		silentTargetPlayer = nil
 	end
 	if not silentTarget then
 		silentTargetPlayer = nil
 	end
+	silentHookState.target = silentTarget
 	env.__SuiteSilentTarget = silentTarget
 end
 
@@ -3198,7 +3210,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	end
 
 	aimStep(dt)
-	silentStep()
+	silentStep(dt)
 	visualsStep()
 	flightStep(dt)
 	noclipStep()
