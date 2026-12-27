@@ -5249,7 +5249,7 @@ end)()
 
 -- Register the next teleport's startup immediately. Waiting for OnTeleport.Started
 -- can be too late for executors that snapshot their teleport queue before the event.
-(function()
+;(function()
 	local teleportSetupOk, teleportSetupError = pcall(function()
 		local teleportEnv = (getgenv and getgenv()) or _G
 		local queueFunction =
