@@ -188,6 +188,7 @@ local theme = THEMES[state.settings.themeIndex]
 local connections = {}
 local rapidFireRestore = function() end
 local gui, window = nil, nil
+local modalShield
 local menuKeyButton
 local themeBindings = {}
 local refreshers = {}
@@ -333,8 +334,13 @@ end
 -- Unload
 ---------------------------------------------------------------------------
 
+local unloadStarted = false
+
 local function unload()
-	-- Turn every feature off before tearing down the suite.
+	if unloadStarted then return end
+	unloadStarted = true
+
+	-- Disable all features before removing their UI and connections.
 	state.combat.enabled = false
 	state.silent.enabled = false
 	state.rapidFire.enabled = false
@@ -353,36 +359,40 @@ local function unload()
 	resetBind(state.movement.bind)
 	resetBind(state.movement.walkSpeedBind)
 	resetBind(state.movement.slideBind)
+	hookAlive = false
+
+	-- Destroy the ScreenGui first so a later cleanup error cannot leave it visible.
+	pcall(function() ContextActionService:UnbindAction("SuiteModalInputBlock") end)
+	if modalShield then pcall(function() modalShield.Visible = false end) end
+	local oldGui = gui
+	gui = nil
+	if oldGui then pcall(function() oldGui:Destroy() end) end
+
 	pcall(rapidFireRestore)
 	if ragebotCleanup then pcall(ragebotCleanup) end
-	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
 	if stopFlight then pcall(stopFlight) end
 	if restoreNoclipParts then pcall(restoreNoclipParts) end
+	pcall(restoreMouseAfterMenu)
 	silentTarget = nil
 	silentTargetPlayer = nil
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
 	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
-	ContextActionService:UnbindAction("SuiteModalInputBlock")
-	if modalShield then modalShield.Visible = false end
-	restoreMouseAfterMenu()
+
 	for _, connection in ipairs(connections) do
-		connection:Disconnect()
+		pcall(function() connection:Disconnect() end)
 	end
 	table.clear(connections)
 	for player in pairs(perPlayerDrawings) do
-		clearPlayerDrawings(player)
+		pcall(function() clearPlayerDrawings(player) end)
 	end
 	for character, highlight in pairs(chamsHighlights) do
 		pcall(function() highlight:Destroy() end)
 		chamsHighlights[character] = nil
 	end
-	destroyDrawing(fovCircleAim)
-	destroyDrawing(fovCircleSilent)
-	if gui then
-		gui:Destroy()
-		gui = nil
-	end
+	pcall(destroyDrawing, fovCircleAim)
+	pcall(destroyDrawing, fovCircleSilent)
+
 	if env.__SuiteUnload == unload then
 		env.__SuiteUnload = nil
 	end
@@ -2101,7 +2111,7 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 10000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 -- Full-screen modal shield: catches pointer/touch input outside the suite window.
-local modalShield = Instance.new("TextButton")
+modalShield = Instance.new("TextButton")
 modalShield.Name = "ModalInputShield"
 modalShield.Size = UDim2.fromScale(1, 1)
 modalShield.Position = UDim2.fromScale(0, 0)
