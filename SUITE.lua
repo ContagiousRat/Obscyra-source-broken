@@ -3312,65 +3312,12 @@ weaponsCleanup = function()
 end
 
 local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+
 local function saveWeaponConfig()
 	if not HAS_FS then return false, "This executor has no file functions." end
 	local folderOk, folderErr = pcall(function()
 		if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
 	end)
-	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
-	local payload = { version = 2, selectedWeapon = weaponChanger.selectedWeapon,
-		selectedSkin = weaponChanger.selectedSkin, selectedWrapFrom = weaponChanger.selectedWrapFrom,
-		selectedWrapTo = weaponChanger.selectedWrapTo }
-	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
-	if not ok then return false, "Could not encode weapon config." end
-	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
-	if not wrote then return false, "Could not save weapon config: " .. tostring(err) end
-	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
-	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
-	return true, "Weapon cosmetics saved independently."
-end
-local function loadWeaponConfig()
-	if not HASweaponSavedConfig = nil
-weaponAutoApplyPending = false
-
-weaponTryApplySavedConfig = function()
-	local data = weaponSavedConfig
-	if type(data) ~= "table" then return false end
-	local appliedAny = false
-	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
-	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
-	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
-	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
-	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
-	if wantedSkin ~= "" and weaponChanger.skinByName[wantedSkin] then
-		local info = weaponChanger.skinByName[wantedSkin]
-		if info.weapon == weaponChanger.selectedWeapon then
-			weaponChanger.selectedSkin = wantedSkin
-			if not weaponChanger.skinApplied[weaponChanger.selectedWeapon] or weaponChanger.skinApplied[weaponChanger.selectedWeapon].skinName ~= wantedSkin then
-				if weaponApplySkin(weaponChanger.selectedWeapon, wantedSkin) then appliedAny = true end
-			end
-		end
-	end
-	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
-		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
-		local active = weaponChanger.wrapApplied.__global
-		if not active or active.fromName ~= wantedFrom or active.toName ~= wantedTo then
-			if weaponApplyWrap(wantedFrom, wantedTo) then appliedAny = true end
-		end
-	end
-	if (weaponChanger.selectedSkin == "" or not weaponChanger.skinByName[weaponChanger.selectedSkin])
-		and #weaponChanger.skins > 0 then
-		weaponChanger.skinStatus = "Weapon assets loaded; choose a skin"
-	end
-	weaponAutoApplyPending = (wantedSkin ~= "" and not weaponChanger.skinApplied[weaponChanger.selectedWeapon])
-		or (wantedFrom ~= "" and wantedTo ~= "" and not weaponChanger.wrapApplied.__global)
-	return appliedAny
-end
-
-local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
-local function saveWeaponConfig()
-	if not HAS_FS then return false, "This executor has no file functions." end
-	local folderOk, folderErr = pcall(function() if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end end)
 	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
 	local payload = { version=2, selectedWeapon=weaponChanger.selectedWeapon, selectedSkin=weaponChanger.selectedSkin,
 		selectedWrapFrom=weaponChanger.selectedWrapFrom, selectedWrapTo=weaponChanger.selectedWrapTo }
@@ -3382,6 +3329,40 @@ local function saveWeaponConfig()
 	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
 	weaponSavedConfig = payload
 	return true, "Weapon cosmetics saved independently."
+end
+
+weaponTryApplySavedConfig = function()
+	local data = weaponSavedConfig
+	if type(data) ~= "table" then return false end
+	local appliedAny = false
+	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
+	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
+	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
+	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
+	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
+	if wantedSkin ~= "" then
+		local info = weaponChanger.skinByName[wantedSkin]
+		if info and info.weapon == weaponChanger.selectedWeapon then
+			weaponChanger.selectedSkin = wantedSkin
+			local active = weaponChanger.skinApplied[weaponChanger.selectedWeapon]
+			if not active or active.skinName ~= wantedSkin then
+				if weaponApplySkin(weaponChanger.selectedWeapon, wantedSkin) then appliedAny = true end
+			end
+		end
+	end
+	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
+		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
+		local active = weaponChanger.wrapApplied.__global
+		if not active or active.fromName ~= wantedFrom or active.toName ~= wantedTo then
+			if weaponApplyWrap(wantedFrom, wantedTo) then appliedAny = true end
+		end
+	end
+	local activeSkin = weaponChanger.skinApplied[weaponChanger.selectedWeapon]
+	local skinReady = wantedSkin == "" or (activeSkin and activeSkin.skinName == wantedSkin)
+	local activeWrap = weaponChanger.wrapApplied.__global
+	local wrapReady = wantedFrom == "" or wantedTo == "" or (activeWrap and activeWrap.fromName == wantedFrom and activeWrap.toName == wantedTo)
+	weaponAutoApplyPending = not skinReady or not wrapReady
+	return appliedAny
 end
 
 local function loadWeaponConfig()
@@ -3397,7 +3378,7 @@ local function loadWeaponConfig()
 	return true, weaponAutoApplyPending and "Weapon config loaded; waiting for assets to replicate." or "Weapon config loaded and applied."
 end
 
----------------------------------
+
 -- Window
 ---------------------------------------------------------------------------
 
