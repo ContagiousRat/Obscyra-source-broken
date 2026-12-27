@@ -3088,6 +3088,7 @@ end
 ---------------------------------------------------------------------------
 
 local ragebotPhase = "hide"
+local ragebotAttackIntroPending = false
 local ragebotPhaseEndsAt = 0
 local ragebotWasActive = false
 local ragebotEngaged = false
@@ -3269,6 +3270,7 @@ local function ragebotResetCycle()
 	ragebotWasActive = false
 	ragebotEngaged = false
 	ragebotPhase = "hide"
+	ragebotAttackIntroPending = false
 	ragebotPhaseEndsAt = 0
 	ragebotOriginalCFrame = nil
 	ragebotHidePart = nil
@@ -3323,6 +3325,7 @@ local function ragebotStep()
 	if now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
 			ragebotPhase = "attack"
+			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		else
 			ragebotPhase = "hide"
@@ -3343,9 +3346,21 @@ local function ragebotStep()
 		ragebotZeroVelocity(root)
 	else
 		if state.ragebot.hideDuringAttack then
-			-- Re-query and rank eligible cover parts every attack frame.
-			local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
-			ragebotSetNoclip(movedToPart, character)
+			if ragebotAttackIntroPending then
+				-- Briefly snap above the enemy on the first attack frame only.
+				local destination = targetRoot.Position + Vector3.new(0, 15, 0)
+				pcall(function()
+					root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
+					root.AssemblyLinearVelocity = Vector3.zero
+					root.AssemblyAngularVelocity = Vector3.zero
+				end)
+				ragebotSetNoclip(false, character)
+				ragebotAttackIntroPending = false
+			else
+				-- Stay inside the nearest in-range part for the rest of the attack interval.
+				local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+				ragebotSetNoclip(movedToPart, character)
+			end
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			ragebotTeleportAboveEnemy(root, targetRoot)
