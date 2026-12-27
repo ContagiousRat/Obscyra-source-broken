@@ -138,7 +138,7 @@ local state = {
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
 		shootAutomatically = true,
-		maxDistance = 10,
+		maxDistance = 1000,
 	},
 	movement = {
 		enabled = false,
@@ -1224,7 +1224,7 @@ local function loadConfig(name)
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
-	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
+	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 10000)
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
@@ -2286,10 +2286,9 @@ do
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	local maxDistanceSlider = addSlider(section, "Max distance", 5, 100, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
+	addSlider(section, "Max distance", 100, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
 	local function refreshRagebotDistanceSliders()
 		distanceSlider.Visible = not state.ragebot.hideDuringAttack
-		maxDistanceSlider.Visible = state.ragebot.hideDuringAttack
 	end
 	table.insert(refreshers, refreshRagebotDistanceSliders)
 	refreshRagebotDistanceSliders()
@@ -3187,7 +3186,7 @@ end
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
-	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
+	local partSearchRadius = 100
 	local enemyPosition = targetRoot.Position
 
 	-- Select the closest eligible part from the player position immediately
@@ -3197,10 +3196,10 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
-		and (part.Position - enemyPosition).Magnitude <= maxDistance) then
+		and (part.Position - enemyPosition).Magnitude <= partSearchRadius) then
 		ragebotAttackPart = nil
 		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
-		local ok, parts = pcall(workspace.GetPartBoundsInRadius, workspace, enemyPosition, maxDistance, ragebotOverlapParams)
+		local ok, parts = pcall(workspace.GetPartBoundsInRadius, workspace, enemyPosition, partSearchRadius, ragebotOverlapParams)
 		if not ok or type(parts) ~= "table" then return false end
 		local nearestPart, nearestPlayerDistance = nil, math.huge
 		for _, candidate in ipairs(parts) do
@@ -3211,7 +3210,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 				and candidate.Size.X >= 5 and candidate.Size.Y >= 5 and candidate.Size.Z >= 5 then
 				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
 				local playerDistance = (candidate.Position - root.Position).Magnitude
-				if enemyDistance <= maxDistance and playerDistance < nearestPlayerDistance then
+				if enemyDistance <= partSearchRadius and playerDistance < nearestPlayerDistance then
 					nearestPart, nearestPlayerDistance = candidate, playerDistance
 				end
 			end
@@ -3238,7 +3237,7 @@ local function ragebotZeroVelocity(root)
 end
 
 local function ragebotFindNearestEnemy(root)
-	local bestRoot, bestDistance = nil, 1000
+	local bestRoot, bestDistance = nil, math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 10000)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
