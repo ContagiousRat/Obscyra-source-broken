@@ -3073,7 +3073,6 @@ ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 ragebotRaycastParams.RespectCanCollide = true
 
 local function ragebotFindHidePart(root, character)
-	ragebotOverlapParams = ragebotOverlapParams
 	ragebotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(root.Position, 300, ragebotOverlapParams)
