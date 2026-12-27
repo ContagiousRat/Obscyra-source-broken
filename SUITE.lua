@@ -458,7 +458,11 @@ local function getPart(character, name)
 	return nil
 end
 
-aim part
+local function getAimPart(character, partIndex)
+	return getPart(character, TARGET_PARTS[partIndex] or "Head")
+		or getPart(character, "Head")
+		or getPart(character, "HumanoidRootPart")
+end
 
 local function crosshairPosition()
 	if menuUnlockActive or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
@@ -613,23 +617,39 @@ local function ensureSilentHooks()
 		return
 	end
 	hooksInstalled = true
+
+	-- Viewport spoof adapted from Obscyra's non-raycast approach.
+	-- This only changes Lua reads of Camera.ViewportSize for game callers;
+	-- it cannot write Roblox's native camera viewport or intercept raycasts.
+	-- Viewport spoof adapted from Obscyra's non-raycast approach.
+	-- This changes Lua reads of Camera.ViewportSize only; it cannot write the
+	-- native camera viewport or intercept raycasts.
 	local mouse = LocalPlayer:GetMouse()
 	local oldIndex
 	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
 		if hookAlive and silentTarget and not checkcaller() then
 			if key == "ViewportSize" and self == Camera then
+				local actualViewport = oldIndex(self, key)
 				local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
 				if onScreen and targetScreen.Z > 0 then
-					return Vector2.new(math.clamp(2 * targetScreen.X, 1, 32767), math.clamp(2 * targetScreen.Y, 1, 32767))
+					-- Viewport center is half the spoofed size, so use twice
+					-- the target's screen coordinates to place that center on target.
+					local spoofedX = math.clamp(2 * targetScreen.X, 1, 32767)
+					local spoofedY = math.clamp(2 * targetScreen.Y, 1, 32767)
+					return Vector2.new(spoofedX, spoofedY)
 				end
 			end
+			-- Retain legacy Mouse compatibility for games that read these properties.
 			if (key == "Hit" or key == "Target") and self == mouse then
-				if key == "Hit" then return CFrame.new(silentTarget.Position) end
+				if key == "Hit" then
+					return CFrame.new(silentTarget.Position)
+				end
 				return silentTarget
 			end
 		end
 		return oldIndex(self, key)
 	end))
+
 end
 
 local function silentStep()
@@ -637,12 +657,19 @@ local function silentStep()
 	if silent.enabled and state.windowFocused and bindActive(silent.bind) then
 		local radius = silent.fovEnabled and silent.fovRadius or math.huge
 		local lockedPlayer = silent.stickyAim and silentTargetPlayer or nil
-		silentTarget, silentTargetPlayer = findTarget(radius, silent.targetPartIndex, silent.teamCheck, lockedPlayer)
+		silentTarget, silentTargetPlayer = findTarget(
+			radius,
+			silent.targetPartIndex,
+			silent.teamCheck,
+			lockedPlayer
+		)
 	else
 		silentTarget = nil
 		silentTargetPlayer = nil
 	end
-	if not silentTarget then silentTargetPlayer = nil end
+	if not silentTarget then
+		silentTargetPlayer = nil
+	end
 	env.__SuiteSilentTarget = silentTarget
 end
 
@@ -1331,30 +1358,19 @@ end
 -- A card with a title. Rows are added to the returned frame.
 local function makeSection(page, title)
 	local card = Instance.new("Frame")
-	-- Use explicit content sizing instead of nested AutomaticSize. Some Roblox
-	-- executor UI parents do not recalculate nested AutomaticSize frames until
-	-- an input event, which makes sections render at zero/partial height.
-	card.Size = UDim2.new(1, 0, 0, 36)
-	card.AutomaticSize = Enum.AutomaticSize.None
+	card.Size = UDim2.new(1, 0, 0, 0)
+	card.AutomaticSize = Enum.AutomaticSize.Y
 	card.BorderSizePixel = 0
 	card.LayoutOrder = nextOrder(page)
 	card.Parent = page
 	bindTheme(card, "BackgroundColor3", "Panel")
 	addCorner(card, 8)
 	addPadding(card, 10, 12, 10, 12)
-	local cardLayout = addList(card, 6)
-
-	local function updateCardHeight()
-		if not card.Parent then return end
-		local contentHeight = cardLayout.AbsoluteContentSize.Y + 20
-		card.Size = UDim2.new(1, 0, 0, math.max(36, contentHeight))
-	end
-	connect(cardLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updateCardHeight)
+	addList(card, 6)
 
 	local header = makeLabel(card, string.upper(title), 11, true, "Accent")
 	header.Size = UDim2.new(1, 0, 0, 16)
 	header.LayoutOrder = nextOrder(card)
-	task.defer(updateCardHeight)
 	return card
 end
 
@@ -1730,8 +1746,10 @@ local function addCycle(parent, text, options, get, set)
 	row.BackgroundTransparency = 1
 	row.LayoutOrder = nextOrder(parent)
 	row.Parent = parent
+
 	local label = makeLabel(row, text, 13, false, "Text")
 	label.Size = UDim2.new(1, -130, 1, 0)
+
 	local chip = Instance.new("TextButton")
 	chip.Size = UDim2.fromOffset(120, 24)
 	chip.Position = UDim2.new(1, -120, 0.5, -12)
@@ -1743,7 +1761,10 @@ local function addCycle(parent, text, options, get, set)
 	bindTheme(chip, "BackgroundColor3", "Element")
 	bindTheme(chip, "TextColor3", "Text")
 	addCorner(chip, 6)
-	local function refresh() chip.Text = options[get()] end
+
+	local function refresh()
+		chip.Text = options[get()]
+	end
 	chip.MouseButton1Click:Connect(function()
 		set((get() % #options) + 1)
 		refresh()
@@ -1921,50 +1942,27 @@ pageTitle.Size = UDim2.new(1, -40, 0, 40)
 pageTitle.Position = UDim2.fromOffset(20, 4)
 
 local pageHolder = Instance.new("Frame")
-pageHolder.Name = "PageHolder"
 pageHolder.Size = UDim2.new(1, -24, 1, -52)
 pageHolder.Position = UDim2.fromOffset(12, 44)
 pageHolder.BackgroundTransparency = 1
-pageHolder.ClipsDescendants = true
 pageHolder.Parent = contentArea
 
 local pages = {}
-local pageLayouts = {}
 local tabButtons = {}
 local activeTab = nil
 
 local function makePage(name)
 	local page = Instance.new("ScrollingFrame")
-	page.Name = name .. "Page"
 	page.Size = UDim2.new(1, 0, 1, 0)
 	page.BackgroundTransparency = 1
 	page.BorderSizePixel = 0
 	page.ScrollBarThickness = 3
-	page.ScrollingDirection = Enum.ScrollingDirection.Y
-	page.CanvasPosition = Vector2.zero
-	page.AutomaticCanvasSize = Enum.AutomaticSize.None
-	page.CanvasSize = UDim2.new(0, 0, 0, 400)
+	page.CanvasSize = UDim2.new()
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	page.Visible = false
 	page.Parent = pageHolder
+	addList(page, 10)
 	addPadding(page, 0, 8, 8, 0)
-	local pageLayout = addList(page, 10)
-	pageLayouts[name] = pageLayout
-
-	-- Explicitly recalculate the scroll range after both the page and its
-	-- section cards have completed layout. Avoid relying on AutomaticCanvasSize.
-	local function updatePageCanvas()
-		if not page.Parent then return end
-		local contentHeight = pageLayout.AbsoluteContentSize.Y + 16
-		local viewportHeight = page.AbsoluteSize.Y
-		local desiredHeight = math.max(contentHeight, viewportHeight)
-		if math.abs(page.CanvasSize.Y.Offset - desiredHeight) > 1 then
-			page.CanvasSize = UDim2.fromOffset(0, desiredHeight)
-		end
-	end
-	connect(pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updatePageCanvas)
-	connect(page:GetPropertyChangedSignal("AbsoluteSize"), updatePageCanvas)
-	task.defer(updatePageCanvas)
-
 	pages[name] = page
 	return page
 end
@@ -1974,14 +1972,6 @@ local function showTab(name)
 	pageTitle.Text = name
 	for pageName, page in pairs(pages) do
 		page.Visible = pageName == name
-		local layout = pageLayouts[pageName]
-		if layout then
-			task.defer(function()
-				if not page.Parent then return end
-				local contentHeight = layout.AbsoluteContentSize.Y + 16
-				page.CanvasSize = UDim2.fromOffset(0, math.max(contentHeight, page.AbsoluteSize.Y))
-			end)
-		end
 	end
 	refreshAll()
 end
