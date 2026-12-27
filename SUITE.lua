@@ -3789,15 +3789,6 @@ do
 			weaponApplySkin(weaponChanger.selectedWeapon, value)
 			skinStatus.Text = weaponChanger.skinStatus
 		end)
-	addButton(skinSection, "Rescan weapon assets", false, function()
-		weaponChangerRescan()
-		skinStatus.Text = weaponChanger.skinStatus
-		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
-	end)
-	addButton(skinSection, "Apply skin", false, function()
-		weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
-		skinStatus.Text = weaponChanger.skinStatus
-	end)
 	addButton(skinSection, "Restore selected weapon", false, function()
 		weaponRestoreSkin(weaponChanger.selectedWeapon)
 		weaponChanger.skinStatus = "Restored " .. tostring(weaponChanger.selectedWeapon)
@@ -3829,15 +3820,6 @@ do
 		if skinStatus then skinStatus.Text = weaponChanger.skinStatus end
 		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end
-	addButton(wrapSection, "Refresh wrap list", false, function()
-		weaponChanger.cosmetics = nil
-		weaponChangerRescan()
-		wrapStatus.Text = weaponChanger.wrapStatus
-	end)
-	addButton(wrapSection, "Apply wrap replacement", false, function()
-		weaponApplyWrap(weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
-		wrapStatus.Text = weaponChanger.wrapStatus
-	end)
 	addButton(wrapSection, "Restore wrap replacement", false, function()
 		local restored = weaponRestoreWrap()
 		weaponChanger.wrapStatus = restored and "Wrap replacement restored" or "No active wrap replacement"
