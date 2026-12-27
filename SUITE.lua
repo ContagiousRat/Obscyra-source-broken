@@ -3652,8 +3652,8 @@ local playerWeaponsContent = Instance.new("Frame")
 playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
 playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
 playerWeaponsContent.BackgroundTransparency = 1
-playerWeaponsContent.LayoutOrder = nextOrder(playerPage)
-playerWeaponsContent.Parent = playerPage
+playerWeaponsContent.LayoutOrder = nextOrder(visualsPage)
+playerWeaponsContent.Parent = visualsPage
 addList(playerWeaponsContent, 10)
 
 -- Combat: Aimbot
@@ -3803,16 +3803,33 @@ end
 
 
 
--- Player > Weapons
+-- Visuals > Cosmetics
 do
 	weaponChangerRescan()
-	local skinSection = makeSection(playerWeaponsContent, "SKIN CHANGER")
-	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 42)
+
+	local skinSection = makeSection(playerWeaponsContent, "WEAPON SKINS")
+	addNote(skinSection, "Pick a weapon, then pick its skin. Changes apply immediately; each weapon keeps its own selection.", 42)
+	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 36)
 	local function refreshSkinStatus()
 		skinStatus.Text = weaponChanger.skinStatus
 	end
+	local function autoApplySelectedSkin()
+		local weaponName, skinName = weaponChanger.selectedWeapon, weaponChanger.selectedSkin
+		if weaponName == "" or skinName == "" then
+			weaponChanger.skinStatus = "Waiting for weapon and skin assets..."
+		else
+			weaponChanger.selectedSkins[weaponName] = skinName
+			local ok, result = pcall(weaponApplySkin, weaponName, skinName)
+			if not ok then
+				weaponChanger.skinStatus = "Apply error: " .. tostring(result)
+			elseif result then
+				weaponChanger.skinStatus = skinName .. " applied to " .. weaponName
+			end
+		end
+		refreshSkinStatus()
+	end
 
-	addDynamicDropdown(skinSection, "Weapon", function()
+	addDynamicDropdown(skinSection, "WEAPON", function()
 		return weaponChanger.weapons
 	end, function()
 		return weaponChanger.selectedWeapon
@@ -3826,9 +3843,10 @@ do
 			weaponChanger.selectedSkin = choices[1] or ""
 		end
 		refreshAll()
+		autoApplySelectedSkin()
 	end)
 
-	addDynamicDropdown(skinSection, "Skin", function()
+	addDynamicDropdown(skinSection, "SKIN", function()
 		return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
 	end, function()
 		return weaponChanger.selectedSkin
@@ -3837,94 +3855,83 @@ do
 		if weaponChanger.selectedWeapon ~= "" then
 			weaponChanger.selectedSkins[weaponChanger.selectedWeapon] = value
 		end
-		weaponChanger.skinStatus = "Selected " .. value .. " for " .. weaponChanger.selectedWeapon .. " • press Apply skin"
-		refreshSkinStatus()
+		autoApplySelectedSkin()
 	end)
 
-	addButton(skinSection, "Apply skin", false, function()
-		local weaponName, skinName = weaponChanger.selectedWeapon, weaponChanger.selectedSkin
-		if weaponName == "" or skinName == "" then
-			weaponChanger.skinStatus = "Choose a weapon and skin first"
-		else
-			weaponChanger.selectedSkins[weaponName] = skinName
-			local ok, result = pcall(weaponApplySkin, weaponName, skinName)
-			if not ok then
-				weaponChanger.skinStatus = "Apply error: " .. tostring(result)
-			elseif result then
-				weaponChanger.skinStatus = "Applied " .. skinName .. " → " .. weaponName
-			end
-		end
-		refreshSkinStatus()
-	end)
-	addButton(skinSection, "Restore selected weapon", false, function()
+	addButton(skinSection, "RESTORE THIS WEAPON", false, function()
 		local weaponName = weaponChanger.selectedWeapon
 		local restored = weaponRestoreSkin(weaponName)
 		weaponChanger.skinStatus = restored and ("Restored " .. weaponName) or ("No active skin on " .. weaponName)
 		refreshSkinStatus()
 	end)
-	addButton(skinSection, "Restore all skins", true, function()
+	addButton(skinSection, "RESTORE ALL WEAPONS", true, function()
 		weaponRestoreAllSkins()
-		weaponChanger.skinStatus = "Restored all active skin swaps"
+		weaponChanger.skinStatus = "All active weapon skins restored"
 		refreshSkinStatus()
 	end)
 
-	local wrapSection = makeSection(playerWeaponsContent, "WRAP CHANGER")
-	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 38)
-	addDynamicDropdown(wrapSection, "Original wrap", function()
+	local wrapSection = makeSection(playerWeaponsContent, "WRAP REPLACEMENT")
+	addNote(wrapSection, "Choose the original wrap and its replacement. The redirect updates automatically when either choice changes.", 42)
+	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 36)
+	local function refreshWrapStatus()
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end
+	local function autoApplyWrap()
+		local fromName, toName = weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo
+		if fromName == "" or toName == "" then
+			weaponChanger.wrapStatus = "Waiting for wrap definitions..."
+		else
+			local ok, result = pcall(weaponApplyWrap, fromName, toName)
+			if not ok then weaponChanger.wrapStatus = "Apply error: " .. tostring(result) end
+		end
+		refreshWrapStatus()
+	end
+	addDynamicDropdown(wrapSection, "REPLACE THIS WRAP", function()
 		return weaponChanger.wraps
 	end, function()
 		return weaponChanger.selectedWrapFrom
 	end, function(value)
 		weaponChanger.selectedWrapFrom = value
-		wrapStatus.Text = "Selected original wrap: " .. value
+		autoApplyWrap()
 	end)
-	addDynamicDropdown(wrapSection, "Replacement wrap", function()
+	addDynamicDropdown(wrapSection, "WITH THIS WRAP", function()
 		return weaponChanger.wraps
 	end, function()
 		return weaponChanger.selectedWrapTo
 	end, function(value)
 		weaponChanger.selectedWrapTo = value
-		wrapStatus.Text = "Selected replacement wrap: " .. value
+		autoApplyWrap()
 	end)
-	addButton(wrapSection, "Apply wrap replacement", false, function()
-		local ok, result = pcall(weaponApplyWrap, weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
-		if not ok then
-			weaponChanger.wrapStatus = "Apply error: " .. tostring(result)
-		end
-		wrapStatus.Text = weaponChanger.wrapStatus
-	end)
-	addButton(wrapSection, "Restore wrap replacement", false, function()
+	addButton(wrapSection, "RESTORE WRAP REPLACEMENT", false, function()
 		local restored = weaponRestoreWrap()
 		weaponChanger.wrapStatus = restored and "Wrap replacement restored" or "No active wrap replacement"
-		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshWrapStatus()
 	end)
 
-	local configSection = makeSection(playerWeaponsContent, "LOADOUT CONFIG")
-	local configStatus = addNote(configSection, "No loadout loaded yet.", 42)
-	addButton(configSection, "Save loadout", false, function()
+	local loadoutSection = makeSection(playerWeaponsContent, "LOADOUT")
+	local loadoutStatus = addNote(loadoutSection, "Saved selections auto-load and retry as assets stream in.", 36)
+	addButton(loadoutSection, "SAVE ALL SKIN PICKS", false, function()
 		local _, message = saveWeaponConfig()
-		configStatus.Text = message
+		loadoutStatus.Text = message
 	end)
-	addButton(configSection, "Load loadout", false, function()
+	addButton(loadoutSection, "RELOAD SAVED PICKS", false, function()
 		local _, message = loadWeaponConfig()
-		configStatus.Text = message
+		loadoutStatus.Text = message
 		refreshSkinStatus()
-		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshWrapStatus()
 		refreshAll()
 	end)
-	addButton(configSection, "Refresh weapon assets", false, function()
+	addButton(loadoutSection, "RESCAN NOW", false, function()
 		local ok, err = pcall(weaponChangerRescan)
-		if not ok then
-			weaponChanger.skinStatus = "Refresh failed: " .. tostring(err)
-		end
+		if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
 		refreshSkinStatus()
-		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshWrapStatus()
 		refreshAll()
 	end)
 
 	weaponChanger.weaponRefreshUi = function()
 		refreshSkinStatus()
-		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshWrapStatus()
 	end
 end
 
@@ -3945,7 +3952,7 @@ task.spawn(function()
 		local ok, err = pcall(weaponChangerRescan)
 		if not ok then warn("[SUITE] Weapon rescan failed: " .. tostring(err)) end
 		if weaponChanger.weaponAutoApplyPending then pcall(weaponChanger.weaponTryApplySavedConfig) end
-		task.wait(8)
+		task.wait(4)
 	end
 end)
 
