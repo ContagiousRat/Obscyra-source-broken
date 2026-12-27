@@ -3264,8 +3264,13 @@ local function weaponChangerRescan()
 			end
 		end
 		table.sort(weaponChanger.wraps)
-		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrap) then weaponChanger.selectedWrap = weaponChanger.wraps[1] or "" end
-		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps") or "No wraps found in ItemLibrary.Cosmetics"
+		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrapFrom) then
+			weaponChanger.selectedWrapFrom = weaponChanger.wraps[1] or ""
+		end
+		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrapTo) then
+			weaponChanger.selectedWrapTo = weaponChanger.wraps[2] or weaponChanger.wraps[1] or ""
+		end
+		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps from live catalog") or "No wraps found in ItemLibrary.Cosmetics"
 	else
 		weaponChanger.wrapStatus = "ItemLibrary.Cosmetics wrap catalog not found"
 	end
