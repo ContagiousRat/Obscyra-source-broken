@@ -3213,25 +3213,24 @@ local function weaponChangerRescan()
 	local viewmodels = assets and assets:FindFirstChild("ViewModels")
 	local weaponModels = viewmodels and viewmodels:FindFirstChild("Weapons")
 	weaponChanger.viewmodels, weaponChanger.weaponModels = viewmodels, weaponModels
-	weaponChanger.weapons, weaponChanger.skins, weaponChanger.skinsByWeapon, weaponChanger.skinByName = {}, {}, {}, {}
+	local weapons, skins, byWeapon, byName = {}, {}, {}, {}
 	if not viewmodels or not weaponModels then
-		weaponChanger.skinStatus = "Join a match to load weapon assets"
+		weaponChanger.skinStatus = "Waiting for weapon assets to replicate"
 	else
 		local weaponSet = {}
 		for _, model in ipairs(weaponModels:GetChildren()) do
 			if model.Name ~= "Unobtainable" and (model:IsA("Model") or model:IsA("Folder")) then
-				table.insert(weaponChanger.weapons, model.Name)
+				weapons[#weapons + 1] = model.Name
 				weaponSet[model.Name] = true
 			end
 		end
-		table.sort(weaponChanger.weapons)
-
+		table.sort(weapons)
 		local function inferWeapon(folderName, skinName)
 			if weaponSet[folderName] then return folderName end
 			local mapped = weaponSkinOwners[skinName]
 			if mapped and weaponSet[mapped] then return mapped end
 			local bestName, bestLength = nil, 0
-			for _, candidate in ipairs(weaponChanger.weapons) do
+			for _, candidate in ipairs(weapons) do
 				local suffix = " " .. candidate
 				if #skinName > #suffix and skinName:sub(-#suffix) == suffix and #candidate > bestLength then
 					bestName, bestLength = candidate, #candidate
@@ -3239,68 +3238,70 @@ local function weaponChangerRescan()
 			end
 			return bestName
 		end
-
-		-- Match the game's actual layout: ViewModels/<skin-group>/<skin>.
-		-- Skin folders are direct children of each top-level group; the group
-		-- name identifies the weapon for ordinary weapon folders.
-		for _, folder in ipairs(viewmodels:GetChildren()) do
-			if folder:IsA("Folder") and folder.Name ~= "Weapons"
-				and folder.Name ~= "WIP" and folder.Name ~= "Unobtainable" then
-				for _, node in ipairs(folder:GetChildren()) do
-					if (node:IsA("Model") or node:IsA("Folder"))
-						and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
-						and #node:GetDescendants() > 0 then
-						local owner = inferWeapon(folder.Name, node.Name)
-						if owner then
-							local current = weaponChanger.skinByName[node.Name]
-							-- Prefer the copy stored in its weapon's own folder if
-							-- the game also mirrors that skin under a shared folder.
-							if not current or folder.Name == owner then
-								weaponChanger.skinByName[node.Name] = {
-									name = node.Name, weapon = owner, folder = folder, model = node
-								}
-							end
+		-- Walk nested asset folders too; some skins are streamed in after the
+		-- initial ViewModels tree has replicated.
+		for _, node in ipairs(viewmodels:GetDescendants()) do
+			if (node:IsA("Model") or node:IsA("Folder"))
+				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
+				and #node:GetDescendants() > 0 then
+				local top = node
+				while top.Parent and top.Parent ~= viewmodels do top = top.Parent end
+				local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
+				if folderName ~= "Weapons" then
+					local owner = inferWeapon(folderName, node.Name)
+					if owner then
+						local current = byName[node.Name]
+						if not current or folderName == owner then
+							byName[node.Name] = { name=node.Name, weapon=owner, folder=top, model=node }
 						end
 					end
 				end
 			end
 		end
-		for name, info in pairs(weaponChanger.skinByName) do
-			table.insert(weaponChanger.skins, info)
-			weaponChanger.skinsByWeapon[info.weapon] = weaponChanger.skinsByWeapon[info.weapon] or {}
-			table.insert(weaponChanger.skinsByWeapon[info.weapon], name)
+		for name, info in pairs(byName) do
+			skins[#skins + 1] = info
+			byWeapon[info.weapon] = byWeapon[info.weapon] or {}
+			byWeapon[info.weapon][#byWeapon[info.weapon] + 1] = name
 		end
-		table.sort(weaponChanger.skins, function(a, b) return a.name < b.name end)
-		for _, names in pairs(weaponChanger.skinsByWeapon) do table.sort(names) end
-		if #weaponChanger.weapons > 0 then
-			if not weaponSet[weaponChanger.selectedWeapon] then weaponChanger.selectedWeapon = weaponChanger.weapons[1] end
-			local options = weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
-			if not table.find(options, weaponChanger.selectedSkin) then weaponChanger.selectedSkin = options[1] or "" end
-			weaponChanger.skinStatus = "Loaded " .. tostring(#weaponChanger.weapons) .. " weapons and " .. tostring(#weaponChanger.skins) .. " skins"
-		end
+		table.sort(skins, function(a,b) return a.name < b.name end)
+		for _, names in pairs(byWeapon) do table.sort(names) end
+		weaponChanger.skinStatus = "Loaded " .. #weapons .. " weapons and " .. #skins .. " skins"
+	end
+	weaponChanger.weapons, weaponChanger.skins = weapons, skins
+	weaponChanger.skinsByWeapon, weaponChanger.skinByName = byWeapon, byName
+	if #weapons > 0 and (weaponChanger.selectedWeapon == "" or not weaponSet[weaponChanger.selectedWeapon]) then
+		weaponChanger.selectedWeapon = weapons[1]
+	end
+	local selectedOptions = byWeapon[weaponChanger.selectedWeapon] or {}
+	if #selectedOptions > 0 and weaponChanger.selectedSkin ~= "" and not table.find(selectedOptions, weaponChanger.selectedSkin) then
+		-- Keep the saved selection while assets are still streaming in.
+		weaponChanger.selectedSkin = selectedOptions[1]
 	end
 
-	weaponChanger.inventory = weaponFindInventory()
+	weaponChanger.inventory = weaponFindInventory() or weaponChanger.inventory
+	-- WrapController discovery is comparatively expensive; the periodic caller
+	-- throttles this full rescan, rather than doing it inside dropdown getters.
 	weaponChanger.cosmetics = weaponFindCosmeticsTable()
-	weaponChanger.wraps = {}
+	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
 		for name, data in pairs(weaponChanger.cosmetics) do
 			if type(name) == "string" and type(data) == "table" and type(rawget(data, "WrapGroups")) == "table" then
-				table.insert(weaponChanger.wraps, name)
+				wraps[#wraps + 1] = name
 			end
 		end
-		table.sort(weaponChanger.wraps)
-		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrapFrom) then
-			weaponChanger.selectedWrapFrom = weaponChanger.wraps[1] or ""
-		end
-		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrapTo) then
-			weaponChanger.selectedWrapTo = weaponChanger.wraps[2] or weaponChanger.wraps[1] or ""
-		end
-		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps from WrapController") or "No WrapGroups entries found in live controller data"
-	else
-		weaponChanger.wrapStatus = "ItemLibrary.Cosmetics wrap catalog not found"
 	end
-	return #weaponChanger.weapons > 0
+	table.sort(wraps)
+	weaponChanger.wraps = wraps
+	if #wraps > 0 then
+		if weaponChanger.selectedWrapFrom == "" or not table.find(wraps, weaponChanger.selectedWrapFrom) then weaponChanger.selectedWrapFrom = wraps[1] end
+		if weaponChanger.selectedWrapTo == "" or not table.find(wraps, weaponChanger.selectedWrapTo) then weaponChanger.selectedWrapTo = wraps[math.min(2,#wraps)] or wraps[1] end
+		weaponChanger.wrapStatus = "Loaded " .. #wraps .. " wraps"
+	else
+		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
+	end
+	if weaponTryApplySavedConfig then weaponTryApplySavedConfig() end
+	if weaponRefreshUi then pcall(weaponRefreshUi) end
+	return #weapons > 0
 end
 
 weaponsCleanup = function()
@@ -3327,28 +3328,76 @@ local function saveWeaponConfig()
 	return true, "Weapon cosmetics saved independently."
 end
 local function loadWeaponConfig()
+	if not HASlocal weaponSavedConfig = nil
+local weaponAutoApplyPending = false
+local weaponTryApplySavedConfig
+local weaponRefreshUi
+
+weaponTryApplySavedConfig = function()
+	local data = weaponSavedConfig
+	if type(data) ~= "table" then return false end
+	local appliedAny = false
+	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
+	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
+	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
+	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
+	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
+	if wantedSkin ~= "" and weaponChanger.skinByName[wantedSkin] then
+		local info = weaponChanger.skinByName[wantedSkin]
+		if info.weapon == weaponChanger.selectedWeapon then
+			weaponChanger.selectedSkin = wantedSkin
+			if not weaponChanger.skinApplied[weaponChanger.selectedWeapon] or weaponChanger.skinApplied[weaponChanger.selectedWeapon].skinName ~= wantedSkin then
+				if weaponApplySkin(weaponChanger.selectedWeapon, wantedSkin) then appliedAny = true end
+			end
+		end
+	end
+	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
+		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
+		local active = weaponChanger.wrapApplied.__global
+		if not active or active.fromName ~= wantedFrom or active.toName ~= wantedTo then
+			if weaponApplyWrap(wantedFrom, wantedTo) then appliedAny = true end
+		end
+	end
+	if (weaponChanger.selectedSkin == "" or not weaponChanger.skinByName[weaponChanger.selectedSkin])
+		and #weaponChanger.skins > 0 then
+		weaponChanger.skinStatus = "Weapon assets loaded; choose a skin"
+	end
+	weaponAutoApplyPending = (wantedSkin ~= "" and not weaponChanger.skinApplied[weaponChanger.selectedWeapon])
+		or (wantedFrom ~= "" and wantedTo ~= "" and not weaponChanger.wrapApplied.__global)
+	return appliedAny
+end
+
+local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+local function saveWeaponConfig()
+	if not HAS_FS then return false, "This executor has no file functions." end
+	local folderOk, folderErr = pcall(function() if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end end)
+	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
+	local payload = { version=2, selectedWeapon=weaponChanger.selectedWeapon, selectedSkin=weaponChanger.selectedSkin,
+		selectedWrapFrom=weaponChanger.selectedWrapFrom, selectedWrapTo=weaponChanger.selectedWrapTo }
+	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+	if not ok then return false, "Could not encode weapon config." end
+	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
+	if not wrote then return false, "Could not save weapon config: " .. tostring(err) end
+	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
+	if not readOk or verify ~= encoded then return false, "Weapon config save could not be verified." end
+	weaponSavedConfig = payload
+	return true, "Weapon cosmetics saved independently."
+end
+
+local function loadWeaponConfig()
 	if not HAS_FS then return false, "This executor has no file functions." end
 	local ok, raw = pcall(readfile, WEAPON_CONFIG_PATH)
 	if not ok or type(raw) ~= "string" then return false, "No saved weapon cosmetics config found." end
 	local decoded, data = pcall(HttpService.JSONDecode, HttpService, raw)
 	if not decoded or type(data) ~= "table" then return false, "Weapon cosmetics config is corrupted." end
+	weaponSavedConfig = data
+	weaponAutoApplyPending = true
 	weaponChangerRescan()
-	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
-	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
-	local wantedWrapFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
-	local wantedWrapTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
-	if table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
-	local skins = weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
-	if table.find(skins, wantedSkin) then weaponChanger.selectedSkin = wantedSkin end
-	if table.find(weaponChanger.wraps, wantedWrapFrom) then weaponChanger.selectedWrapFrom = wantedWrapFrom end
-	if table.find(weaponChanger.wraps, wantedWrapTo) then weaponChanger.selectedWrapTo = wantedWrapTo end
-	local skinOk = weaponChanger.selectedSkin ~= "" and weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
-	local wrapOk = weaponChanger.selectedWrapFrom ~= "" and weaponChanger.selectedWrapTo ~= "" and weaponApplyWrap(weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
-	return true, "Weapon config loaded. Skin: " .. (skinOk and "applied" or "not applied") .. "; wrap swap: " .. (wrapOk and "applied" or "not applied") .. "."
+	weaponTryApplySavedConfig()
+	return true, weaponAutoApplyPending and "Weapon config loaded; waiting for assets to replicate." or "Weapon config loaded and applied."
 end
 
-
----------------------------------------------------------------------------
+---------------------------------
 -- Window
 ---------------------------------------------------------------------------
 
