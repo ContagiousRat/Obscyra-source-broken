@@ -3407,7 +3407,11 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	for weaponName, skinName in pairs(desiredSkins) do
 		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
 			local info = weaponChanger.skinByName[skinName]
-			if info and info.weapon == weaponName then
+			local weaponExists = table.find(weaponChanger.weapons, weaponName) ~= nil
+			-- The saved weapon is authoritative. Asset-folder inference can assign
+			-- cross-weapon cosmetics to the wrong category, so do not reject a
+			-- valid skin model solely because its inferred owner differs.
+			if info and info.model and weaponExists then
 				weaponChanger.selectedSkins[weaponName] = skinName
 				local active = weaponChanger.skinApplied[weaponName]
 				if not active or active.skinName ~= skinName then
