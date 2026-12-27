@@ -642,21 +642,20 @@ local function aimStep(dt)
 end
 
 ---------------------------------------------------------------------------
--- Viewport-based target selection with Mouse.Hit / Mouse.Target compatibility only.
--- Do not hook Workspace:Raycast: redirecting weapon/game raycasts can break hit registration.
+-- Viewport-based Silent Aim redirection.
+-- Only spoof Camera.ViewportSize while a valid target is selected.
 ---------------------------------------------------------------------------
 
--- Keep one hook dispatcher for the lifetime of this executor session. Hooks cannot
--- be removed, so re-execution must update this shared state instead of stacking hooks.
-local silentHookState = env.__SuiteSilentHookState
+-- Use a separate persistent dispatcher so this hook is installed once per
+-- executor session, including after script re-execution.
+local silentHookState = env.__SuiteSilentViewportHookState
 if type(silentHookState) ~= "table" then
 	silentHookState = {
 		installed = false,
 		installing = false,
 		target = nil,
-		mouse = nil,
 	}
-	env.__SuiteSilentHookState = silentHookState
+	env.__SuiteSilentViewportHookState = silentHookState
 end
 silentHookState.target = nil
 
@@ -667,19 +666,18 @@ local function ensureSilentHooks()
 		return
 	end
 
-	-- Install asynchronously so enabling Silent Aim never blocks the UI callback.
 	silentHookState.installing = true
 	task.spawn(function()
 		local ok, hookError = pcall(function()
-			silentHookState.mouse = LocalPlayer:GetMouse()
 			local oldIndex
 			oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
 				local target = silentHookState.target
-				if target and not checkcaller() and self == silentHookState.mouse then
-					if key == "Hit" then
-						return CFrame.new(target.Position)
-					elseif key == "Target" then
-						return target
+				if target and key == "ViewportSize" and self == Camera and not checkcaller() then
+					local targetScreen, onScreen = Camera:WorldToViewportPoint(target.Position)
+					if onScreen and targetScreen.Z > 0 then
+						local spoofedX = math.clamp(2 * targetScreen.X, 1, 32767)
+						local spoofedY = math.clamp(2 * targetScreen.Y, 1, 32767)
+						return Vector2.new(spoofedX, spoofedY)
 					end
 				end
 				return oldIndex(self, key)
@@ -690,7 +688,7 @@ local function ensureSilentHooks()
 		if ok then
 			silentHookState.installed = true
 		else
-			warn("[SUITE] Silent Aim hook installation failed: " .. tostring(hookError))
+			warn("[SUITE] Silent Aim viewport hook installation failed: " .. tostring(hookError))
 		end
 	end)
 end
