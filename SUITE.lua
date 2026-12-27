@@ -2917,13 +2917,23 @@ local function weaponFindCosmeticsTable()
 	-- definitions from the controller's closure, not from ItemLibrary.Cosmetics.
 	local replicated = game:GetService("ReplicatedStorage")
 	local modules = replicated:FindFirstChild("Modules")
-	local moduleRoots = { modules, replicated }
+	local playerScripts = LocalPlayer and LocalPlayer:FindFirstChild("PlayerScripts")
+	local playerModules = playerScripts and playerScripts:FindFirstChild("Modules")
+	-- Depending on the client build, WrapController is either replicated with
+	-- the shared modules or loaded from the local PlayerScripts module tree.
+	local moduleRoots = { modules, replicated, playerModules, playerScripts }
 	for _, root in ipairs(moduleRoots) do
 		if root then
 			for _, instance in ipairs(root:GetDescendants()) do
 				if instance:IsA("ModuleScript") and (instance.Name == "WrapController" or instance.Name == "ItemLibrary") then
 					local ok, exported = pcall(require, instance)
 					if ok then
+						-- Prefer the module's explicit Cosmetics export before
+						-- recursively inspecting controller closures/upvalues.
+						if type(exported) == "table" then
+							local direct = rawget(exported, "Cosmetics")
+							if isWrapCatalog(direct) then return direct end
+						end
 						local catalog = visit(exported, 0)
 						if catalog then return catalog end
 					end
