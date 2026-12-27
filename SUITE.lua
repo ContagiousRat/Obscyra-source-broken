@@ -3127,37 +3127,21 @@ end
 
 local function ragebotFindHidePart(root, character, searchPosition)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
-	ragebotOverlapParams.FilterDescendantsInstances = { character }
+	ragbotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(searchPosition, 300, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return nil end
 
-	ragebotRaycastParams.FilterDescendantsInstances = { character }
 	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide and part.Transparency < 1
 			and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local offset = part.Position - searchPosition
-			local distance = offset.Magnitude
+			local distance = (part.Position - searchPosition).Magnitude
 			if distance < bestDistance then
-				-- Test visibility from the saved starting position, not from
-				-- the enemy's location after the attack phase.
-				local localPosition = part.CFrame:PointToObjectSpace(searchPosition)
-				local halfSize = part.Size * 0.5
-				local inside = math.abs(localPosition.X) <= halfSize.X
-					and math.abs(localPosition.Y) <= halfSize.Y
-					and math.abs(localPosition.Z) <= halfSize.Z
-				local visible = inside or distance < 0.05
-				if not visible and distance > 0 then
-					local rayOk, result = pcall(function()
-						return workspace:Raycast(searchPosition, offset, ragebotRaycastParams)
-					end)
-					visible = rayOk and result ~= nil and result.Instance == part
-				end
-				if visible then bestPart, bestDistance = part, distance end
+				bestPart, bestDistance = part, distance
 			end
 		end
 	end
@@ -3171,13 +3155,20 @@ local function ragebotTeleportToHidePart(root, character)
 		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5) then
 		local searchPosition = ragebotOriginalCFrame and ragebotOriginalCFrame.Position or root.Position
 		part = ragebotFindHidePart(root, character, searchPosition)
-		ragebotHidePart = part
+		ragbotHidePart = part
 	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
-		-- Reapply the same hide destination every frame, including after the
-		-- attack phase has moved the character far from the starting area.
+		-- No containment test: force the cached hide destination every frame.
 		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+local function ragebotZeroVelocity(root)
+	if not root then return end
+	pcall(function()
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -3276,23 +3267,16 @@ local function ragebotStep()
 
 	if now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
-			ragebotPhase = "attack"
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
-		else
-			ragebotPhase = "hide"
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
-		end
-	end
-
-	if ragebotPhase == "hide" then
-		ragebotSetMouseHeld(false)
-		ragebotSetNoclip(true, character)
-		ragebotTeleportToHidePart(root, character)
+		ragbotSetMouseHeld(false)
+		ragbotSetNoclip(true, character)
+		ragbotTeleportToHidePart(root, character)
+		ragbotZeroVelocity(root)
 	else
 		-- Leave the hide part before restoring collisions for the attack phase.
-		ragebotTeleportAboveEnemy(root, targetRoot)
-		ragebotSetNoclip(false)
-		ragebotSetMouseHeld(true)
+		ragbotTeleportAboveEnemy(root, targetRoot)
+		ragbotSetNoclip(false)
+		ragbotSetMouseHeld(true)
+		ragbotZeroVelocity(root)
 	end
 end
 
