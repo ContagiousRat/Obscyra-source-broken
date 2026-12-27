@@ -1495,8 +1495,10 @@ local function listConfigs()
 	local names = {}
 	for _, path in ipairs(files) do
 		local fileName = path:match("([^/\\]+)%.json$")
-		-- The independent weapon cosmetics file is not a normal suite config.
-		if fileName and fileName ~= "weapon_cosmetics" then
+		-- Weapon loadouts are managed by the cosmetics page, never normal configs.
+		local lowerName = fileName and string.lower(fileName) or ""
+		local isWeaponLoadout = lowerName:find("weapon", 1, true) and lowerName:find("loadout", 1, true)
+		if fileName and not isWeaponLoadout and lowerName ~= "weapon_cosmetics" then
 			table.insert(names, fileName)
 		end
 	end
@@ -4023,14 +4025,13 @@ task.spawn(function()
 			if not scanOk then warn("[SUITE] Weapon asset refresh failed: " .. tostring(scanErr)) end
 		end)
 	end
-	local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-	local replicated = game:GetService("ReplicatedStorage")
-	if playerScripts then playerScripts.DescendantAdded:Connect(queueWeaponRefresh) end
-	if replicated then replicated.DescendantAdded:Connect(queueWeaponRefresh) end
+	-- Do not subscribe to broad DescendantAdded streams: active game systems
+	-- replicate constantly, and rescanning the full tree/getgc on each burst can
+	-- stall the client. Scan at startup or through the explicit RESCAN NOW button.
 
-	-- Only retry a saved loadout that is genuinely waiting for streamed assets.
+	-- Retry only pending saved cosmetics at a low cadence; no full rescan here.
 	while not unloadStarted and hookAlive do
-		task.wait(20)
+		task.wait(30)
 		if weaponChanger.weaponAutoApplyPending then
 			local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
 			if not applyOk then warn("[SUITE] Pending weapon loadout retry failed: " .. tostring(applyErr)) end
