@@ -4198,25 +4198,13 @@ do
 end
 
 
--- Scan once at startup, then react to streamed assets instead of repeatedly
--- walking the complete viewmodel tree and executor GC every few seconds.
+-- Discover cosmetics after startup; the saved picks are reloaded once,
+-- four seconds after the UI is first shown.
 task.spawn(function()
 	task.wait(2)
-	local loadedConfig = false
-	if type(readfile) == "function" then
-		weaponEnsureConfigFolder()
-		local loaded, message = loadWeaponConfig()
-		loadedConfig = loaded == true
-		if not loaded and message ~= "No saved weapon cosmetics config found." then
-			warn("[SUITE] Weapon config autoload: " .. tostring(message))
-		end
-	end
-	-- loadWeaponConfig already rescans and applies when a saved loadout exists.
-	-- Avoid doing the same full asset/GC discovery pass twice during startup.
-	if not loadedConfig then
-		local initialOk, initialErr = pcall(weaponChangerRescan)
-		if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
-	end
+	if type(readfile) == "function" then weaponEnsureConfigFolder() end
+	local initialOk, initialErr = pcall(weaponChangerRescan)
+	if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 
 	local queued = false
@@ -5606,6 +5594,20 @@ end
 		applyTheme()
 		if gui then gui.Enabled = true end
 		if window then setMenuVisible(true) end
+		-- The first visible open is the one-shot timer anchor. Do not reload
+		-- again on later menu toggles during this script session.
+		if not weaponChanger.savedPicksReloadScheduled then
+			weaponChanger.savedPicksReloadScheduled = true
+			task.delay(4, function()
+				if unloadStarted or not hookAlive then return end
+				local reloadOk, reloadMessage = pcall(loadWeaponConfig)
+				if not reloadOk then
+					warn("[SUITE] Delayed saved-picks reload failed: " .. tostring(reloadMessage))
+				elseif weaponChanger.weaponRefreshUi then
+					pcall(weaponChanger.weaponRefreshUi)
+				end
+			end)
+		end
 	end)
 	if uiStartupOk then
 		warn("[SUITE] UI startup complete.")
