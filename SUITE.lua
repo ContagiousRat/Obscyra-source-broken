@@ -3211,7 +3211,20 @@ end
 local function weaponRestoreWrap()
 	local record = weaponChanger.wrapApplied.__global
 	if not record then return false end
-	weaponRestoreDefinitionSwaps(record.records or {})
+	-- Restore only the source entry we redirected; the replacement wrap must
+	-- remain untouched and must not be redirected back to the source.
+	for index = #(record.records or {}), 1, -1 do
+		local item = record.records[index]
+		local target = item.target
+		if type(target) == "table" and rawget(target, item.from) == item.replacement then
+			local wasReadonly = false
+			if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(target) end) end
+			if not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, target, false)) then
+				pcall(rawset, target, item.from, item.original)
+				if wasReadonly then pcall(setreadonly, target, true) end
+			end
+		end
+	end
 	weaponChanger.wrapApplied.__global = nil
 	return true
 end
@@ -3250,11 +3263,34 @@ local function weaponApplyWrap(fromName, toName)
 		return false
 	end
 	weaponRestoreWrap()
-	-- Match Obscyra's redirect_defs approach: exchange named definition
-	-- entries in every live dictionary that owns both definitions.
-	local records = weaponFindDefinitionSwaps(fromName, toName, true)
+	-- One-way redirect: the selected source wrap now resolves to the selected
+	-- replacement. Do not exchange both entries, which would make the target
+	-- resolve back to the source and leave the requested cosmetic unchanged.
+	local objects = weaponGetGC()
+	local records, seen = {}, {}
+	if objects then
+		for _, object in ipairs(objects) do
+			if type(object) == "table" and not seen[object] then
+				seen[object] = true
+				local original = rawget(object, fromName)
+				local replacement = rawget(object, toName)
+				if type(original) == "table" and type(replacement) == "table"
+					and type(rawget(original, "WrapGroups")) == "table"
+					and type(rawget(replacement, "WrapGroups")) == "table" then
+					local wasReadonly = false
+					if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(object) end) end
+					local writable = not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, object, false))
+					if writable then
+						local ok = pcall(rawset, object, fromName, replacement)
+						if wasReadonly then pcall(setreadonly, object, true) end
+						if ok then records[#records + 1] = {target=object, from=fromName, original=original, replacement=replacement} end
+					end
+				end
+			end
+		end
+	end
 	if #records == 0 then
-		weaponChanger.wrapStatus = "Wrap definitions found, but no live definition dictionaries could be redirected"
+		weaponChanger.wrapStatus = "No live wrap definition maps contained both selected wraps"
 		return false
 	end
 	weaponChanger.wrapApplied.__global = {
