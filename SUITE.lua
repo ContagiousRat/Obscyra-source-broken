@@ -3157,11 +3157,15 @@ local function weaponRestoreWrap()
 end
 
 local function weaponApplyWrap(fromName, toName)
-	local cosmetics = weaponFindCosmeticsTable()
-	weaponChanger.cosmetics = cosmetics
+	-- Discovery can fail transiently while the game rebuilds controller closures.
+	-- Keep using the last valid catalog rather than dropping working wrap data.
+	local discovered = weaponFindCosmeticsTable()
+	if type(discovered) == "table" then
+		weaponChanger.cosmetics = discovered
+	end
+	local cosmetics = weaponChanger.cosmetics
 	if type(cosmetics) ~= "table" then
-		weaponChanger.wraps = {}
-		weaponChanger.wrapStatus = "WrapController definitions are not loaded yet; join a match and refresh"
+		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 		return false
 	end
 	local wraps = {}
@@ -3279,9 +3283,13 @@ local function weaponChangerRescan()
 	end
 
 	weaponChanger.inventory = weaponFindInventory() or weaponChanger.inventory
-	-- WrapController discovery is comparatively expensive; the periodic caller
-	-- throttles this full rescan, rather than doing it inside dropdown getters.
-	weaponChanger.cosmetics = weaponFindCosmeticsTable()
+	-- A failed discovery pass is transient in some match states. Never replace a
+	-- known-good catalog with nil, and never clear a previously loaded wrap list
+	-- just because WrapController's closures were momentarily unavailable.
+	local discoveredCosmetics = weaponFindCosmeticsTable()
+	if type(discoveredCosmetics) == "table" then
+		weaponChanger.cosmetics = discoveredCosmetics
+	end
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
 		for name, data in pairs(weaponChanger.cosmetics) do
@@ -3291,12 +3299,12 @@ local function weaponChangerRescan()
 		end
 	end
 	table.sort(wraps)
-	weaponChanger.wraps = wraps
 	if #wraps > 0 then
+		weaponChanger.wraps = wraps
 		if weaponChanger.selectedWrapFrom == "" or not table.find(wraps, weaponChanger.selectedWrapFrom) then weaponChanger.selectedWrapFrom = wraps[1] end
 		if weaponChanger.selectedWrapTo == "" or not table.find(wraps, weaponChanger.selectedWrapTo) then weaponChanger.selectedWrapTo = wraps[math.min(2,#wraps)] or wraps[1] end
 		weaponChanger.wrapStatus = "Loaded " .. #wraps .. " wraps"
-	else
+	elseif #weaponChanger.wraps == 0 then
 		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 	end
 	if weaponChanger.weaponTryApplySavedConfig then weaponChanger.weaponTryApplySavedConfig() end
