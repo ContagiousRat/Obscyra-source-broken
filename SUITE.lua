@@ -3177,13 +3177,41 @@ end
 
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Compare exact center-to-enemy distances for nearby world parts. Never
-	-- select either character's body parts as attack destinations.
+	-- Pick the qualifying part whose nearest interior point is closest to the enemy.
+	-- Clamp in the part's object space so the destination stays inside rotated walls.
 	local enemyCharacter = targetRoot.Parent
-	local part = ragebotFindHidePart(root, character, targetRoot.Position, nil, enemyCharacter)
-	if not part or not part.Parent then return false end
+	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+	local ok, parts = pcall(function()
+		return workspace:GetPartBoundsInRadius(targetRoot.Position, 300, ragebotOverlapParams)
+	end)
+	if not ok or type(parts) ~= "table" then return false end
+
+	local bestPart, bestPosition, bestDistance = nil, nil, math.huge
+	local rootClearance = math.max(root.Size.X, root.Size.Y, root.Size.Z) * 0.5
+	for _, part in ipairs(parts) do
+		if part:IsA("BasePart") and part.CanCollide
+			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
+			and not part:IsDescendantOf(character)
+			and not part:IsDescendantOf(enemyCharacter)
+			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
+			local localEnemy = part.CFrame:PointToObjectSpace(targetRoot.Position)
+			local half = part.Size * 0.5
+			local margin = math.min(rootClearance, math.min(half.X, math.min(half.Y, half.Z)) - 0.1)
+			local localPoint = Vector3.new(
+				math.clamp(localEnemy.X, -half.X + margin, half.X - margin),
+				math.clamp(localEnemy.Y, -half.Y + margin, half.Y - margin),
+				math.clamp(localEnemy.Z, -half.Z + margin, half.Z - margin)
+			)
+			local worldPoint = part.CFrame:PointToWorldSpace(localPoint)
+			local distance = (worldPoint - targetRoot.Position).Magnitude
+			if distance < bestDistance then
+				bestPart, bestPosition, bestDistance = part, worldPoint, distance
+			end
+		end
+	end
+	if not bestPart or not bestPosition then return false end
 	return pcall(function()
-		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+		root.CFrame = CFrame.new(bestPosition) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -3854,7 +3882,61 @@ end
 end
 ]====]
 
--- This is a fresh suite startup, whether manually executed or queued after teleport.
+-- Re-fetch the current master launcher on every manual re-execution as well as
+-- on teleport. The one-shot environment flag lets the freshly downloaded copy
+-- pass through this bootstrap exactly once instead of recursively downloading.
+local bootstrapEnv = (getgenv and getgenv()) or _G
+if not bootstrapEnv.__SuiteRemoteBootstrap then
+    bootstrapEnv.__SuiteRemoteBootstrap = true
+    local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
+    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+    local latestSource
+    local requestFunction =
+        (typeof(request) == "function" and request)
+        or (typeof(http_request) == "function" and http_request)
+        or (typeof(syn) == "table" and typeof(syn.request) == "function" and syn.request)
+    if requestFunction then
+        local ok, response = pcall(requestFunction, {
+            Url = latestUrl, Method = "GET",
+            Headers = { ["Cache-Control"] = "no-cache, no-store, max-age=0", ["Pragma"] = "no-cache" },
+        })
+        if ok and type(response) == "table" then
+            local status = tonumber(response.StatusCode or response.Status)
+            local body = response.Body or response.body
+            if (not status or (status >= 200 and status < 300))
+                and type(body) == "string" and #body > 10000
+                and body:find("local SUITE_SOURCE = [====[", 1, true) then
+                latestSource = body
+            end
+        end
+    end
+    if not latestSource then
+        local ok, body = pcall(function() return game:HttpGet(latestUrl, true) end)
+        if ok and type(body) == "string" and #body > 10000
+            and body:find("local SUITE_SOURCE = [====[", 1, true) then
+            latestSource = body
+        end
+    end
+    if latestSource then
+        local compiler = loadstring or load
+        local latestChunk, latestError = compiler(latestSource)
+        if type(latestChunk) == "function" then
+            local ran, runError = pcall(latestChunk)
+            bootstrapEnv.__SuiteRemoteBootstrap = nil
+            if not ran then warn("[SUITE] Latest GitHub version failed: " .. tostring(runError)) end
+            return
+        else
+            warn("[SUITE] Latest GitHub version did not compile: " .. tostring(latestError))
+        end
+    else
+        warn("[SUITE] Fresh GitHub download failed; starting embedded copy as fallback.")
+    end
+    bootstrapEnv.__SuiteRemoteBootstrap = nil
+else
+    bootstrapEnv.__SuiteRemoteBootstrap = nil
+end
+
+-- Embedded fallback, or the downloaded copy after it passes the bootstrap guard.
 local run = loadstring or load
 if type(run) ~= "function" then
     warn("[SUITE] Executor does not provide loadstring.")
