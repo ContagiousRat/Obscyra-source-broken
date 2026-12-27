@@ -1495,7 +1495,8 @@ local function listConfigs()
 	local names = {}
 	for _, path in ipairs(files) do
 		local fileName = path:match("([^/\\]+)%.json$")
-		if fileName then
+		-- The independent weapon cosmetics file is not a normal suite config.
+		if fileName and fileName ~= "weapon_cosmetics" then
 			table.insert(names, fileName)
 		end
 	end
@@ -2401,7 +2402,7 @@ end
 -- this Lua adaptation swaps the same live client templates and definition entries.
 local weaponChanger = {
 	weapons = {}, skins = {}, skinsByWeapon = {}, skinByName = {}, wraps = {},
-	selectedWeapon = "", selectedSkin = "", selectedWrap = "",
+	selectedWeapon = "", selectedSkin = "", selectedWrapFrom = "", selectedWrapTo = "",
 	skinApplied = {}, wrapApplied = {},
 	skinStatus = "Waiting for weapon assets", wrapStatus = "Waiting for wrap data",
 	viewmodels = nil, weaponModels = nil, cosmetics = nil, inventory = nil,
@@ -2854,30 +2855,35 @@ local function weaponFindInventory()
 end
 
 local function weaponFindCosmeticsTable()
-	local function hasWrapGroups(candidate)
+	local function isWrapCatalog(candidate)
 		if type(candidate) ~= "table" then return false end
 		for _, value in pairs(candidate) do
 			if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return true end
 		end
 		return false
 	end
-	local function findCatalog(candidate)
-		if type(candidate) ~= "table" then return nil end
-		local nested = rawget(candidate, "Cosmetics")
-		if hasWrapGroups(nested) then return nested end
-		if hasWrapGroups(candidate) then return candidate end
-		for _, value in pairs(candidate) do
-			if type(value) == "table" then
-				local childCosmetics = rawget(value, "Cosmetics")
-				if hasWrapGroups(childCosmetics) then return childCosmetics end
-				if hasWrapGroups(value) then return value end
+	local function findCatalog(root)
+		local seen = {}
+		local function visit(value, depth)
+			if type(value) ~= "table" or seen[value] or depth > 5 then return nil end
+			seen[value] = true
+			local direct = rawget(value, "Cosmetics")
+			if isWrapCatalog(direct) then return direct end
+			if isWrapCatalog(value) then return value end
+			for key, child in pairs(value) do
+				if type(key) == "string" and key == "Cosmetics" and isWrapCatalog(child) then return child end
+				if type(child) == "table" then
+					local found = visit(child, depth + 1)
+					if found then return found end
+				end
 			end
+			return nil
 		end
-		return nil
+		return visit(root, 0)
 	end
 
-	-- ItemLibrary's returned module table is the primary source. The previous
-	-- version discarded this return value and depended entirely on getgc().
+	-- Prefer the live ItemLibrary module result. Re-require is safe for an
+	-- already-loaded ModuleScript and avoids holding a stale table after reloads.
 	local modules = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
 	local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
 	if itemLibrary and itemLibrary:IsA("ModuleScript") then
@@ -2888,6 +2894,7 @@ local function weaponFindCosmeticsTable()
 		end
 	end
 
+	-- Fallback for builds that publish the cosmetics table through client GC.
 	local objects = weaponGetGC()
 	if objects then
 		for _, object in ipairs(objects) do
@@ -3097,72 +3104,76 @@ local function weaponApplySkin(weaponName, skinName)
 	return true
 end
 
-local function weaponRestoreWrap(weaponName)
-	local record = weaponChanger.wrapApplied[weaponName]
+local function weaponRestoreWrap()
+	local record = weaponChanger.wrapApplied.__global
 	if not record then return false end
 	local cosmetics = record.cosmetics
-	if type(cosmetics) == "table" and rawget(cosmetics, record.fromName) == record.originalTo
-		and rawget(cosmetics, record.toName) == record.originalFrom then
+	local currentFrom, currentTo = rawget(cosmetics, record.fromName), rawget(cosmetics, record.toName)
+	if currentFrom == record.originalTo and currentTo == record.originalFrom then
 		local wasReadonly = false
 		if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(cosmetics) end) end
-		if not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, cosmetics, false)) then
-			pcall(function()
+		local writable = not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, cosmetics, false))
+		if writable then
+			local restored = pcall(function()
 				rawset(cosmetics, record.fromName, record.originalFrom)
 				rawset(cosmetics, record.toName, record.originalTo)
 			end)
 			if wasReadonly then pcall(setreadonly, cosmetics, true) end
-		end
-	end
-	weaponChanger.wrapApplied[weaponName] = nil
-	return true
-end
-
-local function weaponRestoreAllWraps()
-	local names = {}
-	for name in pairs(weaponChanger.wrapApplied) do names[#names + 1] = name end
-	for _, name in ipairs(names) do weaponRestoreWrap(name) end
-end
-
-local function weaponApplyWrap(weaponName, wrapName)
-	local cosmetics = weaponChanger.cosmetics or weaponFindCosmeticsTable()
-	weaponChanger.cosmetics = cosmetics
-	if type(cosmetics) ~= "table" then
-		weaponChanger.wrapStatus = "Wrap library is not available in this game session"
-		return false
-	end
-	local fromName = weaponInventoryCosmetic(weaponName, "Wrap")
-	if fromName == "" then
-		weaponChanger.wrapStatus = "No wrap is equipped on " .. tostring(weaponName)
-		return false
-	end
-	if not wrapName or wrapName == "" or not rawget(cosmetics, wrapName) then
-		weaponChanger.wrapStatus = "Select a valid wrap"
-		return false
-	end
-	if fromName == wrapName then
-		weaponChanger.wrapStatus = weaponName .. " already uses " .. wrapName
-		return true
-	end
-	for _, entry in pairs(weaponChanger.inventory or {}) do
-		if type(entry) == "table" and rawget(entry, "Name") ~= weaponName then
-			local equipped = rawget(entry, "Wrap")
-			if type(equipped) == "table" and rawget(equipped, "Name") == wrapName then
-				weaponChanger.wrapStatus = wrapName .. " is equipped on another weapon"
+			if not restored then
+				weaponChanger.wrapStatus = "Could not restore wrap definitions"
 				return false
 			end
 		end
 	end
-	weaponRestoreWrap(weaponName)
-	local ok, originalFrom, originalTo = weaponSafeSwapTableValues(cosmetics, fromName, wrapName)
+	weaponChanger.wrapApplied.__global = nil
+	return true
+end
+
+local function weaponRestoreAllWraps()
+	weaponRestoreWrap()
+end
+
+local function weaponApplyWrap(fromName, toName)
+	-- Always reacquire the live table; the game can replace its ItemLibrary
+	-- cosmetics catalog during session initialization or a world reload.
+	local cosmetics = weaponFindCosmeticsTable()
+	weaponChanger.cosmetics = cosmetics
+	if type(cosmetics) ~= "table" then
+		weaponChanger.wraps = {}
+		weaponChanger.wrapStatus = "Live ItemLibrary.Cosmetics catalog is not available; refresh after joining a match"
+		return false
+	end
+	local wraps = {}
+	for name, data in pairs(cosmetics) do
+		if type(name) == "string" and type(data) == "table" and type(rawget(data, "WrapGroups")) == "table" then
+			table.insert(wraps, name)
+		end
+	end
+	table.sort(wraps)
+	weaponChanger.wraps = wraps
+	if not fromName or fromName == "" or not toName or toName == "" then
+		weaponChanger.wrapStatus = "Select the wrap to replace and its replacement"
+		return false
+	end
+	if not rawget(cosmetics, fromName) or not rawget(cosmetics, toName) then
+		weaponChanger.wrapStatus = "A selected wrap is no longer in the live catalog; refresh the list"
+		return false
+	end
+	if fromName == toName then
+		weaponChanger.wrapStatus = "Choose two different wraps"
+		return false
+	end
+	weaponRestoreWrap()
+	local ok, originalFrom, originalTo = weaponSafeSwapTableValues(cosmetics, fromName, toName)
 	if not ok then
 		weaponChanger.wrapStatus = "Could not swap wrap definitions"
 		return false
 	end
-	weaponChanger.wrapApplied[weaponName] = {
-		cosmetics = cosmetics, fromName = fromName, toName = wrapName,
+	weaponChanger.wrapApplied.__global = {
+		cosmetics = cosmetics, fromName = fromName, toName = toName,
 		originalFrom = originalFrom, originalTo = originalTo,
 	}
-	weaponChanger.wrapStatus = "Applied " .. wrapName .. " to " .. weaponName
+	weaponChanger.wrapStatus = fromName .. " now displays as " .. toName .. " across all weapons"
 	return true
 end
 
@@ -3273,8 +3284,9 @@ local function saveWeaponConfig()
 		if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
 	end)
 	if not folderOk then return false, "Could not create config folder: " .. tostring(folderErr) end
-	local payload = { version = 1, selectedWeapon = weaponChanger.selectedWeapon,
-		selectedSkin = weaponChanger.selectedSkin, selectedWrap = weaponChanger.selectedWrap }
+	local payload = { version = 2, selectedWeapon = weaponChanger.selectedWeapon,
+		selectedSkin = weaponChanger.selectedSkin, selectedWrapFrom = weaponChanger.selectedWrapFrom,
+		selectedWrapTo = weaponChanger.selectedWrapTo }
 	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not ok then return false, "Could not encode weapon config." end
 	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
@@ -3292,14 +3304,16 @@ local function loadWeaponConfig()
 	weaponChangerRescan()
 	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
 	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
-	local wantedWrap = type(data.selectedWrap) == "string" and data.selectedWrap or ""
+	local wantedWrapFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
+	local wantedWrapTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
 	if table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
 	local skins = weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
 	if table.find(skins, wantedSkin) then weaponChanger.selectedSkin = wantedSkin end
-	if table.find(weaponChanger.wraps, wantedWrap) then weaponChanger.selectedWrap = wantedWrap end
+	if table.find(weaponChanger.wraps, wantedWrapFrom) then weaponChanger.selectedWrapFrom = wantedWrapFrom end
+	if table.find(weaponChanger.wraps, wantedWrapTo) then weaponChanger.selectedWrapTo = wantedWrapTo end
 	local skinOk = weaponChanger.selectedSkin ~= "" and weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
-	local wrapOk = weaponChanger.selectedWrap ~= "" and weaponApplyWrap(weaponChanger.selectedWeapon, weaponChanger.selectedWrap)
-	return true, "Weapon config loaded. Skin: " .. (skinOk and "applied" or "not applied") .. "; wrap: " .. (wrapOk and "applied" or "not applied") .. "."
+	local wrapOk = weaponChanger.selectedWrapFrom ~= "" and weaponChanger.selectedWrapTo ~= "" and weaponApplyWrap(weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
+	return true, "Weapon config loaded. Skin: " .. (skinOk and "applied" or "not applied") .. "; wrap swap: " .. (wrapOk and "applied" or "not applied") .. "."
 end
 
 
@@ -3732,23 +3746,31 @@ do
 	end)
 
 	local wrapSection = makeSection(visualsWeaponsContent, "WRAP CHANGER")
-	addDynamicDropdown(wrapSection, "Weapon", function() return weaponChanger.weapons end,
-		function() return weaponChanger.selectedWeapon end, function(value) weaponChanger.selectedWeapon = value end)
-	addDynamicDropdown(wrapSection, "Wrap", function() return weaponChanger.wraps end,
-		function() return weaponChanger.selectedWrap end, function(value) weaponChanger.selectedWrap = value end)
+	addDynamicDropdown(wrapSection, "Replace this wrap", function()
+		weaponChangerRescan()
+		return weaponChanger.wraps
+	end, function() return weaponChanger.selectedWrapFrom end, function(value)
+		weaponChanger.selectedWrapFrom = value
+	end)
+	addDynamicDropdown(wrapSection, "With this wrap", function()
+		weaponChangerRescan()
+		return weaponChanger.wraps
+	end, function() return weaponChanger.selectedWrapTo end, function(value)
+		weaponChanger.selectedWrapTo = value
+	end)
 	wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
-	addButton(wrapSection, "Apply wrap", false, function()
-		weaponApplyWrap(weaponChanger.selectedWeapon, weaponChanger.selectedWrap)
+	addButton(wrapSection, "Refresh wrap list", false, function()
+		weaponChanger.cosmetics = nil
+		weaponChangerRescan()
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end)
-	addButton(wrapSection, "Restore selected weapon", false, function()
-		weaponRestoreWrap(weaponChanger.selectedWeapon)
-		weaponChanger.wrapStatus = "Restored wrap on " .. tostring(weaponChanger.selectedWeapon)
+	addButton(wrapSection, "Apply wrap replacement", false, function()
+		weaponApplyWrap(weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end)
-	addButton(wrapSection, "Restore all wraps", false, function()
-		weaponRestoreAllWraps()
-		weaponChanger.wrapStatus = "All wrap changes restored"
+	addButton(wrapSection, "Restore wrap replacement", false, function()
+		local restored = weaponRestoreWrap()
+		weaponChanger.wrapStatus = restored and "Wrap replacement restored" or "No active wrap replacement"
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end)
 
