@@ -3431,7 +3431,7 @@ local function weaponChangerRescan()
 		for name, info in pairs(byName) do
 			skins[#skins + 1] = info
 			byWeapon[info.weapon] = byWeapon[info.weapon] or {}
-			byWeapon[info.weapon][#byWeapon[info.weapon] + 1] = name
+			byWeapon[info.weapon][#byWeapon[info.weapon] + 1] = info.name
 		end
 		table.sort(skins, function(a,b) return a.name < b.name end)
 		for _, names in pairs(byWeapon) do table.sort(names) end
