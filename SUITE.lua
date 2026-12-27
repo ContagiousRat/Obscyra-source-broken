@@ -361,12 +361,41 @@ local function unload()
 	resetBind(state.movement.slideBind)
 	hookAlive = false
 
-	-- Destroy the ScreenGui first so a later cleanup error cannot leave it visible.
+	-- Remove every copy of the suite ScreenGui, including stale duplicate instances
+	-- left behind by an earlier executor run or parented under gethui/CoreGui.
 	pcall(function() ContextActionService:UnbindAction("SuiteModalInputBlock") end)
 	if modalShield then pcall(function() modalShield.Visible = false end) end
 	local oldGui = gui
 	gui = nil
+	local guiParents = {}
+	local function addGuiParent(parent)
+		if parent and not table.find(guiParents, parent) then
+			guiParents[#guiParents + 1] = parent
+		end
+	end
+	addGuiParent(oldGui and oldGui.Parent)
+	addGuiParent(Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui"))
+	pcall(function() addGuiParent(game:GetService("CoreGui")) end)
+	if type(gethui) == "function" then
+		pcall(function() addGuiParent(gethui()) end)
+	end
 	if oldGui then pcall(function() oldGui:Destroy() end) end
+	for _, parent in ipairs(guiParents) do
+		local descendants = {}
+		pcall(function() descendants = parent:GetDescendants() end)
+		for _, object in ipairs(descendants) do
+			if object:IsA("ScreenGui") and object.Name == "SuiteGui" then
+				pcall(function() object:Destroy() end)
+			end
+		end
+		local directChildren = {}
+		pcall(function() directChildren = parent:GetChildren() end)
+		for _, object in ipairs(directChildren) do
+			if object:IsA("ScreenGui") and object.Name == "SuiteGui" then
+				pcall(function() object:Destroy() end)
+			end
+		end
+	end
 
 	pcall(rapidFireRestore)
 	if ragebotCleanup then pcall(ragebotCleanup) end
@@ -2709,7 +2738,7 @@ do
 	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
 
 	local danger = makeSection(settingsPage, "Danger zone")
-	addButton(danger, "Unload everything", true, unload)
+	addButton(danger, "Unload everything", true, function() unload() end)
 end
 
 ---------------------------------------------------------------------------
