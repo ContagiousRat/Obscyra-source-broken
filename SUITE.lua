@@ -4117,8 +4117,24 @@ do
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end
 	local function autoApplyWrap()
-		weaponChanger.wrapStatus = "Selected " .. tostring(weaponChanger.selectedWrapFrom)
-			.. " → " .. tostring(weaponChanger.selectedWrapTo) .. ". Press ADD / UPDATE to apply."
+		local fromName, toName = weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo
+		if fromName == "" or toName == "" then
+			weaponChanger.wrapStatus = "Choose both wraps to apply the replacement automatically."
+			refreshWrapStatus()
+			return
+		end
+		if fromName == toName then
+			weaponChanger.wrapStatus = "Choose two different wraps."
+			refreshWrapStatus()
+			return
+		end
+		local ok, result = pcall(weaponApplyWrap, fromName, toName)
+		if not ok then
+			weaponChanger.wrapStatus = "Apply error: " .. tostring(result)
+		elseif result then
+			local saved, message = saveWeaponConfig()
+			if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
+		end
 		refreshWrapStatus()
 	end
 	addDynamicDropdown(wrapSection, "REPLACE THIS WRAP", function()
@@ -4136,16 +4152,6 @@ do
 	end, function(value)
 		weaponChanger.selectedWrapTo = value
 		autoApplyWrap()
-	end)
-	addButton(wrapSection, "ADD / UPDATE WRAP PAIR", true, function()
-		local fromName, toName = weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo
-		local ok, result = pcall(weaponApplyWrap, fromName, toName)
-		if not ok then weaponChanger.wrapStatus = "Apply error: " .. tostring(result) end
-		if ok and result then
-			local saved, message = saveWeaponConfig()
-			if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
-		end
-		refreshWrapStatus()
 	end)
 	addButton(wrapSection, "REMOVE SELECTED WRAP PAIR", false, function()
 		local fromName = weaponChanger.selectedWrapFrom
