@@ -2284,7 +2284,7 @@ do
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	local maxDistanceSlider = addSlider(section, "Max distance", 5, 100, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, " studs", 1)
+	local maxDistanceSlider = addSlider(section, "Max distance", 5, 100, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
 	local function refreshRagebotDistanceSliders()
 		distanceSlider.Visible = not state.ragebot.hideDuringAttack
 		maxDistanceSlider.Visible = state.ragebot.hideDuringAttack
