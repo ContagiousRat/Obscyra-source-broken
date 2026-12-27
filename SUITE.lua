@@ -2054,9 +2054,11 @@ pageTitle.Size = UDim2.new(1, -40, 0, 40)
 pageTitle.Position = UDim2.fromOffset(20, 4)
 
 local pageHolder = Instance.new("Frame")
+pageHolder.Name = "PageHolder"
 pageHolder.Size = UDim2.new(1, -24, 1, -52)
 pageHolder.Position = UDim2.fromOffset(12, 44)
 pageHolder.BackgroundTransparency = 1
+pageHolder.ClipsDescendants = true
 pageHolder.Parent = contentArea
 
 local pages = {}
@@ -2065,16 +2067,33 @@ local activeTab = nil
 
 local function makePage(name)
 	local page = Instance.new("ScrollingFrame")
+	page.Name = name .. "Page"
 	page.Size = UDim2.new(1, 0, 1, 0)
 	page.BackgroundTransparency = 1
 	page.BorderSizePixel = 0
 	page.ScrollBarThickness = 3
-	page.CanvasSize = UDim2.new()
-	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.ScrollingDirection = Enum.ScrollingDirection.Y
+	page.CanvasPosition = Vector2.zero
+	page.AutomaticCanvasSize = Enum.AutomaticSize.None
+	page.CanvasSize = UDim2.new(0, 0, 0, 400)
 	page.Visible = false
 	page.Parent = pageHolder
-	addList(page, 10)
 	addPadding(page, 0, 8, 8, 0)
+	local pageLayout = addList(page, 10)
+
+	-- Some executor/client combinations fail to update AutomaticCanvasSize
+	-- reliably on nested ScrollingFrames. Drive CanvasSize from the actual
+	-- content size so sections are never clipped into an apparently blank page.
+	local function updatePageCanvas()
+		if not page.Parent then return end
+		local contentHeight = pageLayout.AbsoluteContentSize.Y + 8
+		local viewportHeight = page.AbsoluteSize.Y
+		page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentHeight, viewportHeight))
+	end
+	connect(pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updatePageCanvas)
+	connect(page:GetPropertyChangedSignal("AbsoluteSize"), updatePageCanvas)
+	task.defer(updatePageCanvas)
+
 	pages[name] = page
 	return page
 end
