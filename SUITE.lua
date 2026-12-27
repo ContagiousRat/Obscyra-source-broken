@@ -3937,9 +3937,21 @@ if type(run) ~= "function" then
     warn("[SUITE] Executor does not provide loadstring.")
     return
 end
+warn("[SUITE] Launcher build: 426defe")
 local compiled, compileError = run(SUITE_SOURCE)
 if not compiled then
-    warn("[SUITE] Compile failed: " .. tostring(compileError))
+    local errorText = tostring(compileError)
+    local errorLine = tonumber(errorText:match(":(%d+):"))
+    if errorLine then
+        local currentLine = 0
+        for sourceLine in (SUITE_SOURCE .. "\n"):gmatch("(.-)\n") do
+            currentLine = currentLine + 1
+            if currentLine >= errorLine - 2 and currentLine <= errorLine + 2 then
+                warn("[SUITE] Embedded source " .. currentLine .. ": " .. sourceLine)
+            end
+        end
+    end
+    warn("[SUITE] Compile failed: " .. errorText)
     return
 end
 compiled()
