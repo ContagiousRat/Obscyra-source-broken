@@ -3116,17 +3116,12 @@ local function weaponApplySkin(weaponName, skinName)
 	end
 	weaponRestoreSkin(weaponName)
 
+	-- Always apply from the original weapon template. The inventory's Skin
+	-- field can describe the currently selected cosmetic, not the model that
+	-- should be used as the source for the next swap.
 	local weaponModels = weaponChanger.weaponModels
 	local baseModel = weaponModels and weaponModels:FindFirstChild(weaponName)
-	local currentSkin = weaponInventoryCosmetic(weaponName, "Skin")
 	local baseKey = weaponName
-	if currentSkin ~= "" then
-		local currentInfo = weaponChanger.skinByName[currentSkin]
-		if currentInfo and currentInfo.model and currentInfo.model.Parent then
-			baseModel = currentInfo.model
-			baseKey = currentSkin
-		end
-	end
 	local skinModel = skinInfo.model
 	if not baseModel or not baseModel.Parent or not skinModel or not skinModel.Parent then
 		weaponChanger.skinStatus = "Weapon or skin model is no longer available; refresh"
