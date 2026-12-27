@@ -3325,14 +3325,32 @@ local function weaponChangerRescan()
 			end
 		end
 		table.sort(weapons)
-		local function inferWeapon(folderName, skinName)
+		local function inferWeapon(folderName, skinName, node)
 			if weaponSet[folderName] then return folderName end
+			-- Some game builds nest cosmetic models under the weapon's own
+			-- folder instead of placing them beside the Weapons directory.
+			local ancestor = node and node.Parent
+			while ancestor and ancestor ~= viewmodels do
+				if weaponSet[ancestor.Name] then return ancestor.Name end
+				ancestor = ancestor.Parent
+			end
 			local mapped = weaponSkinOwners[skinName]
+			if not mapped then
+				local loweredName = string.lower(skinName)
+				for knownName, knownWeapon in pairs(weaponSkinOwners) do
+					if string.lower(knownName) == loweredName then
+						mapped = knownWeapon
+						break
+					end
+				end
+			end
 			if mapped and weaponSet[mapped] then return mapped end
+			local loweredSkinName = string.lower(skinName)
 			local bestName, bestLength = nil, 0
 			for _, candidate in ipairs(weapons) do
 				local suffix = " " .. candidate
-				if #skinName > #suffix and skinName:sub(-#suffix) == suffix and #candidate > bestLength then
+				local loweredSuffix = string.lower(suffix)
+				if #skinName > #suffix and loweredSkinName:sub(-#loweredSuffix) == loweredSuffix and #candidate > bestLength then
 					bestName, bestLength = candidate, #candidate
 				end
 			end
@@ -3347,8 +3365,9 @@ local function weaponChangerRescan()
 				local top = node
 				while top.Parent and top.Parent ~= viewmodels do top = top.Parent end
 				local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
-				if folderName ~= "Weapons" then
-					local owner = inferWeapon(folderName, node.Name)
+				-- Do not list the base weapon models themselves as cosmetic skins.
+				if not weaponSet[node.Name] then
+					local owner = inferWeapon(folderName, node.Name, node)
 					if owner then
 						local current = byName[node.Name]
 						if not current or folderName == owner then
