@@ -1443,7 +1443,7 @@ local function loadConfig(name)
 		state.ragebot.bind.toggled = false
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
 	state.ragebot.voidTimeMs = nil
@@ -3802,7 +3802,7 @@ do
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
-	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
+	addSlider(section, "Attack interval", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
@@ -4886,6 +4886,8 @@ local function ragebotSetClickSpam(enabled)
 		if ragebotClickSpamActive then return end
 		ragebotClickSpamActive = true
 		task.spawn(function()
+			-- Leave the first 40ms of each attack phase clear for latency compensation.
+			task.wait(0.040)
 			while ragebotClickSpamActive and ragebotRoundActive
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
 				and ragebotPhase == "attack" do
@@ -5189,7 +5191,7 @@ local function ragebotStep()
 			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			ragebotAttackIntroUntil = now + 0.001
 			ragebotAttackPart = nil
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		else
 			ragebotPhase = "hide"
 			ragebotVoidHidePosition = nil
