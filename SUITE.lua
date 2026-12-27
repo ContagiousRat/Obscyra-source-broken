@@ -140,6 +140,7 @@ local state = {
 		hideDuringAttack = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
+		serverOnly = true,
 	},
 	movement = {
 		enabled = false,
@@ -2295,7 +2296,7 @@ do
 	addSlider(section, "Interval", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
 end
 
--- Combat: Ragebot (UI placeholder only)
+-- Combat: Ragebot
 do
 	local section = makeSection(combatPage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
@@ -2304,6 +2305,7 @@ do
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
+	addToggle(section, "Server-side only (client unchanged)", function() return state.ragebot.serverOnly end, function(v) state.ragebot.serverOnly = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
 	addSlider(section, "Max distance", 100, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
 	local function refreshRagebotDistanceSliders()
@@ -3155,6 +3157,92 @@ local ragebotRaycastParams = RaycastParams.new()
 ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 ragebotRaycastParams.RespectCanCollide = true
 
+-- Server-side-only mode: the real character teleports (the server sees that),
+-- while the local camera is pointed at an anchored clone left at the original spot.
+local ragebotCameraProxy = nil
+local ragebotBodyHidden = false
+local ragebotProxyWarned = false
+
+local function ragebotAttachCameraProxy(character)
+	if ragebotCameraProxy and ragebotCameraProxy.Parent then return true end
+	local ok, result = pcall(function()
+		local wasArchivable = character.Archivable
+		character.Archivable = true
+		local copy = character:Clone()
+		character.Archivable = wasArchivable
+		if not copy then error("Clone returned nil") end
+		for _, descendant in ipairs(copy:GetDescendants()) do
+			if descendant:IsA("LuaSourceContainer") then
+				descendant:Destroy()
+			elseif descendant:IsA("BasePart") then
+				descendant.Anchored = true
+				descendant.CanCollide = false
+				descendant.CanQuery = false
+				descendant.CanTouch = false
+			end
+		end
+		local proxyHumanoid = copy:FindFirstChildOfClass("Humanoid")
+		if not proxyHumanoid or not copy:FindFirstChild("HumanoidRootPart") then
+			copy:Destroy()
+			error("Clone has no Humanoid/HumanoidRootPart")
+		end
+		proxyHumanoid.WalkSpeed = 0
+		proxyHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		proxyHumanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		copy.Name = "SuiteCameraProxy"
+		copy.Parent = workspace
+		return copy
+	end)
+	if not ok then
+		if not ragebotProxyWarned then
+			ragebotProxyWarned = true
+			warn("[SUITE] Server-side-only ragebot could not create the camera proxy: " .. tostring(result))
+		end
+		return false
+	end
+	ragebotCameraProxy = result
+	return true
+end
+
+-- Called every active frame in server-side-only mode.
+local function ragebotEnforceServerOnly(character)
+	if not ragebotAttachCameraProxy(character) then return false end
+	local proxyHumanoid = ragebotCameraProxy:FindFirstChildOfClass("Humanoid")
+	if proxyHumanoid and Camera and Camera.CameraSubject ~= proxyHumanoid then
+		Camera.CameraSubject = proxyHumanoid
+	end
+	ragebotBodyHidden = true
+	for _, descendant in ipairs(character:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			pcall(function() descendant.LocalTransparencyModifier = 1 end)
+		end
+	end
+	return true
+end
+
+local function ragebotDetachCameraProxy()
+	if not ragebotCameraProxy and not ragebotBodyHidden then return end
+	local proxy = ragebotCameraProxy
+	ragebotCameraProxy = nil
+	local character = LocalPlayer.Character
+	if character then
+		if ragebotBodyHidden then
+			for _, descendant in ipairs(character:GetDescendants()) do
+				if descendant:IsA("BasePart") then
+					pcall(function() descendant.LocalTransparencyModifier = 0 end)
+				end
+			end
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid and Camera then
+			pcall(function() Camera.CameraSubject = humanoid end)
+		end
+	end
+	ragebotBodyHidden = false
+	ragebotProxyWarned = false
+	if proxy then pcall(function() proxy:Destroy() end) end
+end
+
 local function ragebotSetMouseHeld(held)
 	if ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
@@ -3327,11 +3415,25 @@ local function ragebotFindNearestEnemy(root)
 	return bestRoot
 end
 
-local function ragebotAimAt(targetRoot)
-	if not targetRoot or not targetRoot.Parent or not Camera then return end
+local function ragebotAimAt(targetRoot, root)
+	if not targetRoot or not targetRoot.Parent then return end
 	local character = targetRoot.Parent
-	local aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
-	if aimPart then
+	local partIndex = state.combat.targetPartIndex
+	if state.ragebot.serverOnly and partIndex == 1 then
+		-- "Closest" projects through the camera, which is not at the teleported position.
+		partIndex = 2 -- Head
+	end
+	local aimPart = getAimPart(character, partIndex, nil) or targetRoot
+	if state.ragebot.serverOnly then
+		if not root then return end
+		local from, to = root.Position, aimPart.Position
+		local flat = Vector3.new(to.X, from.Y, to.Z)
+		if (flat - from).Magnitude > 0.05 then
+			pcall(function() root.CFrame = CFrame.lookAt(from, flat) end)
+		end
+		return
+	end
+	if Camera then
 		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
 	end
 end
@@ -3344,11 +3446,23 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 		root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
-	if ok then ragebotAimAt(targetRoot) end
+	if ok then ragebotAimAt(targetRoot, root) end
 	return ok
 end
 
 local function ragebotResetCycle()
+	if state.ragebot.serverOnly and ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
+		local character = LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root then
+			pcall(function()
+				root.CFrame = ragebotOriginalCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+	end
+	ragebotDetachCameraProxy()
 	ragebotSetMouseHeld(false)
 	ragebotSetNoclip(false)
 	ragebotWasActive = false
@@ -3390,6 +3504,7 @@ local function ragebotStep()
 			end)
 			ragebotReturnedToOriginal = true
 		end
+		ragebotDetachCameraProxy()
 		ragebotWasActive = false
 		ragebotPhase = "hide"
 		ragebotPhaseEndsAt = 0
@@ -3398,14 +3513,22 @@ local function ragebotStep()
 
 	local now = os.clock()
 	if not ragebotWasActive then
-		if not ragebotOriginalCFrame then
+		if not ragebotOriginalCFrame or ragebotReturnedToOriginal then
 			ragebotOriginalCFrame = root.CFrame
+			ragebotReturnedToOriginal = false
 		end
 		ragebotLastHealth = humanoid.Health
 		ragebotEngaged = true
 		ragebotWasActive = true
 		ragebotPhase = "hide"
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+	end
+
+	if state.ragebot.serverOnly then
+		-- Must succeed before any teleport. Fail closed.
+		if not ragebotEnforceServerOnly(character) then return end
+	elseif ragebotCameraProxy or ragebotBodyHidden then
+		ragebotDetachCameraProxy()
 	end
 
 	if now >= ragebotPhaseEndsAt then
@@ -3453,8 +3576,11 @@ local function ragebotStep()
 			ragebotTeleportAboveEnemy(root, targetRoot)
 			ragebotSetNoclip(false)
 		end
-		-- Keep the camera tracking the target in both attack positioning modes.
-		ragebotAimAt(targetRoot)
+		-- In server-side-only mode this turns the root, not the camera. The part-fit
+		-- orientation (hideDuringAttack) is left alone so it isn't overwritten.
+		if not (state.ragebot.serverOnly and state.ragebot.hideDuringAttack) then
+			ragebotAimAt(targetRoot, root)
+		end
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		local mouseHoldStartAt = ragebotPhaseEndsAt - attackInterval + 0.010
 		if state.ragebot.shootAutomatically then
