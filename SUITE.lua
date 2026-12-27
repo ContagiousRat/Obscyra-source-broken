@@ -1209,6 +1209,13 @@ local function loadConfig(name)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	mergeSection(state.ragebot, data.ragebot)
+	-- Treat the saved Enabled value as authoritative. Missing Ragebot data in
+	-- older configs means disabled, rather than retaining the previous session's state.
+	state.ragebot.enabled = type(data.ragebot) == "table" and data.ragebot.enabled == true
+	if not state.ragebot.enabled then
+		state.ragebot.bind.holding = false
+		state.ragebot.bind.toggled = false
+	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
@@ -1237,6 +1244,7 @@ local function loadConfig(name)
 		ensureSilentHooks()
 	end
 	refreshChams()
+	refreshAll()
 	return true, "Loaded \"" .. name .. "\"."
 end
 
