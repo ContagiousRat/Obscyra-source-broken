@@ -3237,9 +3237,9 @@ local function weaponApplySkin(weaponName, skinName)
 	return true
 end
 
-local function weaponRestoreWrap()
-	local record = weaponChanger.wrapApplied.__global
-	if not record then return false end
+local function weaponRestoreWrap(fromName)
+	local function restoreRecord(record)
+		if not record then return false end
 	-- Restore only the source entry we redirected; the replacement wrap must
 	-- remain untouched and must not be redirected back to the source.
 	for index = #(record.records or {}), 1, -1 do
@@ -3254,8 +3254,25 @@ local function weaponRestoreWrap()
 			end
 		end
 	end
-	weaponChanger.wrapApplied.__global = nil
 	return true
+	end
+	if fromName then
+		local restored = restoreRecord(weaponChanger.wrapApplied[fromName])
+		weaponChanger.wrapApplied[fromName] = nil
+		return restored
+	end
+	local restoredAny = false
+	for sourceName, record in pairs(weaponChanger.wrapApplied) do
+		if type(record) == "table" then
+			restoredAny = restoreRecord(record) or restoredAny
+			weaponChanger.wrapApplied[sourceName] = nil
+		end
+	end
+	return restoredAny
+end
+
+local function weaponRestoreAllWraps()
+	return weaponRestoreWrap()
 end
 
 local function weaponApplyWrap(fromName, toName)
@@ -3292,7 +3309,7 @@ local function weaponApplyWrap(fromName, toName)
 		weaponChanger.wrapStatus = "Choose two different wraps"
 		return false
 	end
-	weaponRestoreWrap()
+	weaponRestoreWrap(fromName)
 	-- One-way redirect: the selected source wrap now resolves to the selected
 	-- replacement. Do not exchange both entries, which would make the target
 	-- resolve back to the source and leave the requested cosmetic unchanged.
@@ -3326,7 +3343,7 @@ local function weaponApplyWrap(fromName, toName)
 		weaponChanger.wrapStatus = "No live wrap definition maps contained both selected wraps"
 		return false
 	end
-	weaponChanger.wrapApplied.__global = {
+	weaponChanger.wrapApplied[fromName] = {
 		records = records,
 		fromName = fromName,
 		toName = toName,
@@ -3489,11 +3506,18 @@ local function weaponBuildLoadout()
 		selectedWeapon = tostring(weaponChanger.selectedWeapon or ""),
 		selectedSkin = tostring(weaponChanger.selectedSkin or ""),
 		skins = {},
+		wraps = {},
 		wrap = {
 			from = tostring(weaponChanger.selectedWrapFrom or ""),
 			to = tostring(weaponChanger.selectedWrapTo or ""),
 		},
 	}
+	for sourceName, record in pairs(weaponChanger.wrapApplied or {}) do
+		if type(sourceName) == "string" and type(record) == "table"
+			and type(record.toName) == "string" and record.toName ~= "" then
+			payload.wraps[sourceName] = record.toName
+		end
+	end
 	for weaponName, skinName in pairs(weaponChanger.selectedSkins or {}) do
 		if type(weaponName) == "string" and weaponName ~= ""
 			and type(skinName) == "string" and skinName ~= "" then
@@ -3529,9 +3553,9 @@ local function saveWeaponConfig()
 	weaponChanger.weaponSavedConfig = payload
 	local count = 0
 	for _ in pairs(payload.skins) do count += 1 end
-	local wrapsSaved = payload.wrap.from ~= "" and payload.wrap.to ~= ""
+	local wrapsSaved = next(payload.wraps) ~= nil or (payload.wrap.from ~= "" and payload.wrap.to ~= "")
 	return true, "Saved and verified " .. tostring(count) .. " skin choice(s) and "
-		.. (wrapsSaved and "wrap replacement" or "wrap settings") .. " • " .. WEAPON_CONFIG_PATH
+		.. (wrapsSaved and tostring((function() local n=0 for _ in pairs(payload.wraps) do n+=1 end return n end)()) .. " wrap replacement(s)" or "wrap settings") .. " • " .. WEAPON_CONFIG_PATH
 end
 
 weaponChanger.weaponTryApplySavedConfig = function()
@@ -3575,16 +3599,21 @@ weaponChanger.weaponTryApplySavedConfig = function()
 		weaponChanger.selectedWeapon = weaponChanger.weapons[1]
 		weaponChanger.selectedSkin = weaponChanger.selectedSkins[weaponChanger.selectedWeapon] or ""
 	end
-	local wrap = type(data.wrap) == "table" and data.wrap or {}
-	local fromName = type(wrap.from) == "string" and wrap.from or ""
-	local toName = type(wrap.to) == "string" and wrap.to or ""
+	local savedWraps = type(data.wraps) == "table" and data.wraps or {}
+	-- Backward compatibility with version-2 configs that stored a single pair.
+	local legacyWrap = type(data.wrap) == "table" and data.wrap or {}
+	if next(savedWraps) == nil and type(legacyWrap.from) == "string"
+		and type(legacyWrap.to) == "string" and legacyWrap.from ~= "" and legacyWrap.to ~= "" then
+		savedWraps[legacyWrap.from] = legacyWrap.to
+	end
 	local wrapOk = true
-	if fromName ~= "" and toName ~= "" then
-		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = fromName, toName
-		if not (weaponChanger.wrapApplied.__global
-			and weaponChanger.wrapApplied.__global.fromName == fromName
-			and weaponChanger.wrapApplied.__global.toName == toName) then
-			wrapOk = weaponApplyWrap(fromName, toName) == true
+	for fromName, toName in pairs(savedWraps) do
+		if type(fromName) == "string" and type(toName) == "string" and fromName ~= "" and toName ~= "" then
+			weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = fromName, toName
+			local active = weaponChanger.wrapApplied[fromName]
+			if not (active and active.toName == toName) and weaponApplyWrap(fromName, toName) ~= true then
+				wrapOk = false
+			end
 		end
 	end
 	weaponChanger.weaponAutoApplyPending = pending > 0 or not wrapOk
@@ -4030,15 +4059,8 @@ do
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end
 	local function autoApplyWrap()
-		local fromName, toName = weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo
-		if fromName == "" or toName == "" then
-			weaponChanger.wrapStatus = "Waiting for wrap definitions..."
-		else
-			local ok, result = pcall(weaponApplyWrap, fromName, toName)
-			if not ok then weaponChanger.wrapStatus = "Apply error: " .. tostring(result) end
-		end
-		local saved, message = saveWeaponConfig()
-		if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
+		weaponChanger.wrapStatus = "Selected " .. tostring(weaponChanger.selectedWrapFrom)
+			.. " → " .. tostring(weaponChanger.selectedWrapTo) .. ". Press ADD / UPDATE to apply."
 		refreshWrapStatus()
 	end
 	addDynamicDropdown(wrapSection, "REPLACE THIS WRAP", function()
@@ -4057,9 +4079,29 @@ do
 		weaponChanger.selectedWrapTo = value
 		autoApplyWrap()
 	end)
-	addButton(wrapSection, "RESTORE WRAP REPLACEMENT", false, function()
-		local restored = weaponRestoreWrap()
-		weaponChanger.wrapStatus = restored and "Wrap replacement restored" or "No active wrap replacement"
+	addButton(wrapSection, "ADD / UPDATE WRAP PAIR", true, function()
+		local fromName, toName = weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo
+		local ok, result = pcall(weaponApplyWrap, fromName, toName)
+		if not ok then weaponChanger.wrapStatus = "Apply error: " .. tostring(result) end
+		if ok and result then
+			local saved, message = saveWeaponConfig()
+			if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
+		end
+		refreshWrapStatus()
+	end)
+	addButton(wrapSection, "REMOVE SELECTED WRAP PAIR", false, function()
+		local fromName = weaponChanger.selectedWrapFrom
+		local restored = weaponRestoreWrap(fromName)
+		local saved, message = saveWeaponConfig()
+		weaponChanger.wrapStatus = restored and ("Removed replacement for " .. fromName) or ("No active replacement for " .. fromName)
+		if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
+		refreshWrapStatus()
+	end)
+	addButton(wrapSection, "RESTORE ALL WRAP PAIRS", false, function()
+		local restored = weaponRestoreAllWraps()
+		local saved, message = saveWeaponConfig()
+		weaponChanger.wrapStatus = restored and "All wrap replacements restored" or "No active wrap replacements"
+		if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
 		refreshWrapStatus()
 	end)
 
