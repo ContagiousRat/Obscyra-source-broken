@@ -2256,7 +2256,6 @@ do
 	local section = makeSection(combatPage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
-	addNote(section, "Placeholder only — RAGEBOT has no functionality.", 24)
 end
 
 -- Visuals
