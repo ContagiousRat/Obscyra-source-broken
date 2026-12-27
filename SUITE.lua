@@ -3183,6 +3183,28 @@ local function ragebotTeleportToHidePart(root, character)
 	end)
 end
 
+local function ragebotAttackPartFits(part)
+	if not part or not part:IsA("BasePart") then return false end
+	local dimensions = { part.Size.X, part.Size.Y, part.Size.Z }
+	table.sort(dimensions, function(a, b) return a > b end)
+	return dimensions[1] >= 5 and dimensions[2] >= 4 and dimensions[3] >= 1
+end
+
+local function ragebotAttackPartCFrame(part)
+	-- Stand the avatar along the part's longest axis, with its width along
+	-- the middle axis and its depth along the thinnest axis.
+	local axes = {
+		{ size = part.Size.X, direction = part.CFrame.RightVector },
+		{ size = part.Size.Y, direction = part.CFrame.UpVector },
+		{ size = part.Size.Z, direction = -part.CFrame.LookVector },
+	}
+	table.sort(axes, function(a, b) return a.size > b.size end)
+	local up = axes[1].direction
+	local right = axes[2].direction
+	local back = right:Cross(up).Unit
+	return CFrame.fromMatrix(part.Position, right, up, back)
+end
+
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
@@ -3194,7 +3216,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	local part = ragebotAttackPart
 	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
 		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
-		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5
+		and ragebotAttackPartFits(part)
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
 		and (part.Position - enemyPosition).Magnitude <= partSearchRadius) then
 		ragebotAttackPart = nil
@@ -3207,7 +3229,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 				and candidate.Transparency < 1 and candidate.LocalTransparencyModifier < 1
 				and not candidate:IsDescendantOf(character)
 				and not candidate:IsDescendantOf(enemyCharacter)
-				and candidate.Size.X >= 5 and candidate.Size.Y >= 5 and candidate.Size.Z >= 5 then
+				and ragebotAttackPartFits(candidate) then
 				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
 				local playerDistance = (candidate.Position - root.Position).Magnitude
 				if enemyDistance <= partSearchRadius and playerDistance < nearestPlayerDistance then
@@ -3220,10 +3242,10 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		part = nearestPart
 	end
 
-	-- Reapply the same part center every render frame for the rest of the phase.
+	-- Reapply the same center and fitted body orientation every render frame.
 	if not part or not part.Parent then return false end
 	return pcall(function()
-		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+		root.CFrame = ragebotAttackPartCFrame(part)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
