@@ -3406,7 +3406,7 @@ local function ragebotStep()
 		-- Keep the camera tracking the target in both attack positioning modes.
 		ragebotAimAt(targetRoot)
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
-		local mouseHoldStartAt = ragebotPhaseEndsAt - (attackInterval * 0.8)
+		local mouseHoldStartAt = ragebotPhaseEndsAt - attackInterval + 0.010
 		if state.ragebot.shootAutomatically then
 			ragebotSetMouseHeld(now >= mouseHoldStartAt)
 		else
