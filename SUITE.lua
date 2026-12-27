@@ -2407,6 +2407,433 @@ local weaponChanger = {
 	viewmodels = nil, weaponModels = nil, cosmetics = nil, inventory = nil,
 }
 
+local weaponSkinOwners = {
+	["10B Visits"] = "Assault Rifle",
+	["AK-47"] = "Assault Rifle",
+	["AKEY-47"] = "Assault Rifle",
+	["Aces"] = "Daggers",
+	["Advanced Satchel"] = "Satchel",
+	["Air Horn"] = "War Horn",
+	["Anchor"] = "Scythe",
+	["Apex Pistols"] = "Energy Pistols",
+	["Apex Rifle"] = "Energy Rifle",
+	["Aqua Burst"] = "Burst Rifle",
+	["Arcade Claw"] = "Grappler",
+	["Arcane Warper"] = "Warper",
+	["Arch Crossbow"] = "Crossbow",
+	["Arch Katana"] = "Katana",
+	["Arch Molotov"] = "Molotov",
+	["Arch Uzi"] = "Uzi",
+	["Augmented Rifle"] = "Assault Rifle",
+	["Bag o' Money"] = "Satchel",
+	["Balance"] = "Smoke Grenade",
+	["Balisong"] = "Knife",
+	["Balloon Axe"] = "Battle Axe",
+	["Balloon Bow"] = "Bow",
+	["Balloon Launcher"] = "Grenade Launcher",
+	["Balloon Shorty"] = "Shorty",
+	["Balloon Shotgun"] = "Shotgun",
+	["Ban Axe"] = "Battle Axe",
+	["Ban Hammer"] = "Maul",
+	["Banana Flare"] = "Flare Gun",
+	["Bat Bow"] = "Bow",
+	["Bat Daggers"] = "Daggers",
+	["Bat Scythe"] = "Scythe",
+	["Beach Ball"] = "Smoke Grenade",
+	["Beloved Bow"] = "Bow",
+	["Birthday Candle"] = "Knife",
+	["Blaster"] = "Handgun",
+	["Blobsaw"] = "Chainsaw",
+	["Boba Gun"] = "Paintball Gun",
+	["Boneblade"] = "Gunblade",
+	["Boneclaw Horn"] = "War Horn",
+	["Boneclaw Revolver"] = "Revolver",
+	["Boneclaw Rifle"] = "Assault Rifle",
+	["Boneclaw Spray"] = "Spray",
+	["Boneshot"] = "Slingshot",
+	["Bounce House"] = "Jump Pad",
+	["Box of Chocolates"] = "Medkit",
+	["Boxing Gloves"] = "Fists",
+	["Brain Gun"] = "Paintball Gun",
+	["Brass Knuckles"] = "Fists",
+	["Briefcase"] = "Medkit",
+	["Broken Hearts"] = "Daggers",
+	["Broken Surfboard"] = "Riot Shield",
+	["Broomstick"] = "Shotgun",
+	["Bubble Distortion"] = "Distortion",
+	["Bubble Ray"] = "Freeze Ray",
+	["Bubble Shorty"] = "Shorty",
+	["Bubbler"] = "Warper",
+	["Bubblethrower"] = "Flamethrower",
+	["Bucket of Candy"] = "Medkit",
+	["Bug Net"] = "Scythe",
+	["Bullpup Burst"] = "Burst Rifle",
+	["Buzzsaw"] = "Chainsaw",
+	["Cactus Shotgun"] = "Shotgun",
+	["Caladbolg"] = "Knife",
+	["Camera"] = "Flashbang",
+	["Campfire Crossbow"] = "Crossbow",
+	["Campfire Sniper"] = "Sniper",
+	["Campfire Spray"] = "Spray",
+	["Candy Cane"] = "Knife",
+	["Cannon Shorty"] = "Shorty",
+	["Cerulean Axe"] = "Battle Axe",
+	["Chancla"] = "Knife",
+	["Chark Kebab"] = "Spear",
+	["Clown Hammer"] = "Maul",
+	["Coconut Launcher"] = "Grenade Launcher",
+	["Coffee"] = "Molotov",
+	["Compound Bow"] = "Bow",
+	["Cookies"] = "Daggers",
+	["Cooler"] = "Freeze Ray",
+	["Crab Claws"] = "Fists",
+	["Crossbone"] = "Crossbow",
+	["Crude Gunblade"] = "Gunblade",
+	["Cruise Revolver"] = "Revolver",
+	["Cryo Scythe"] = "Scythe",
+	["Crystal Daggers"] = "Daggers",
+	["Crystal Katana"] = "Katana",
+	["Crystal Scythe"] = "Scythe",
+	["Cuddle Bomb"] = "Grenade",
+	["Cupcake Launcher"] = "RPG",
+	["Cutlass"] = "Katana",
+	["Cyber Distortion"] = "Distortion",
+	["Cyber Warpstone"] = "Warpstone",
+	["DIY Tripmine"] = "Subspace Tripmine",
+	["Demon Shorty"] = "Shorty",
+	["Demon Uzi"] = "Uzi",
+	["Desert Eagle"] = "Revolver",
+	["Dev-in-the-Box"] = "Subspace Tripmine",
+	["Disco Ball"] = "Flashbang",
+	["Don't Press"] = "Subspace Tripmine",
+	["Door"] = "Riot Shield",
+	["Dream Bow"] = "Bow",
+	["Drum Gun"] = "Assault Rifle",
+	["Ducky Uzi"] = "Uzi",
+	["Dynamite"] = "Grenade",
+	["Dynamite Gun"] = "Flare Gun",
+	["Electro Rifle"] = "Burst Rifle",
+	["Electro Uzi"] = "Uzi",
+	["Electropunk Distortion"] = "Distortion",
+	["Electropunk Warper"] = "Warper",
+	["Electropunk Warpstone"] = "Warpstone",
+	["Elf's Gunblade"] = "Gunblade",
+	["Emoji Cloud"] = "Smoke Grenade",
+	["Energy Shield"] = "Riot Shield",
+	["Enerkey Pistols"] = "Energy Pistols",
+	["Enerkey Rifle"] = "Energy Rifle",
+	["Event Horizon"] = "Sniper",
+	["Evil Trident"] = "Katana",
+	["Excalibur"] = "Maul",
+	["Exogourd"] = "Exogun",
+	["Experiment D15"] = "Distortion",
+	["Experiment W4"] = "Warper",
+	["Extinguisher"] = "Flamethrower",
+	["Eyeball"] = "Smoke Grenade",
+	["Eyething Sniper"] = "Sniper",
+	["Festive Buzzsaw"] = "Chainsaw",
+	["Festive Fists"] = "Fists",
+	["Fighter Jet"] = "Minigun",
+	["Firework Gun"] = "Flare Gun",
+	["Firework Launcher"] = "RPG",
+	["Fishing Rod"] = "Grappler",
+	["Fist"] = "Fists",
+	["Fists of Hurt"] = "Fists",
+	["Fizz Bomb"] = "Grenade",
+	["Fork"] = "Spear",
+	["Frost Warper"] = "Warper",
+	["Frostbite Bow"] = "Bow",
+	["Frostbite Crossbow"] = "Crossbow",
+	["Frozen Grenade"] = "Grenade",
+	["Garden Shovel"] = "Trowel",
+	["Gearnade Launcher"] = "Grenade Launcher",
+	["Genie Lamp"] = "Grappler",
+	["Giant Pencil"] = "Spear",
+	["Giant Popsicle"] = "Maul",
+	["Gingerbread Augmented Rifle"] = "Assault Rifle",
+	["Gingerbread Handgun"] = "Handgun",
+	["Gingerbread Sniper"] = "Sniper",
+	["Glitter Warper"] = "Warper",
+	["Glitterthrower"] = "Flamethrower",
+	["Glorious Assault Rifle"] = "Assault Rifle",
+	["Glorious Battle Axe"] = "Battle Axe",
+	["Glorious Bow"] = "Bow",
+	["Glorious Burst Rifle"] = "Burst Rifle",
+	["Glorious Chainsaw"] = "Chainsaw",
+	["Glorious Crossbow"] = "Crossbow",
+	["Glorious Daggers"] = "Daggers",
+	["Glorious Distortion"] = "Distortion",
+	["Glorious Energy Pistols"] = "Energy Pistols",
+	["Glorious Energy Rifle"] = "Energy Rifle",
+	["Glorious Exogun"] = "Exogun",
+	["Glorious Fists"] = "Fists",
+	["Glorious Flamethrower"] = "Flamethrower",
+	["Glorious Flare Gun"] = "Flare Gun",
+	["Glorious Flashbang"] = "Flashbang",
+	["Glorious Freeze Ray"] = "Freeze Ray",
+	["Glorious Grappler"] = "Grappler",
+	["Glorious Grenade"] = "Grenade",
+	["Glorious Grenade Launcher"] = "Grenade Launcher",
+	["Glorious Gunblade"] = "Gunblade",
+	["Glorious Handgun"] = "Handgun",
+	["Glorious Jump Pad"] = "Jump Pad",
+	["Glorious Katana"] = "Katana",
+	["Glorious Knife"] = "Knife",
+	["Glorious Maul"] = "Maul",
+	["Glorious Medkit"] = "Medkit",
+	["Glorious Minigun"] = "Minigun",
+	["Glorious Molotov"] = "Molotov",
+	["Glorious Paintball Gun"] = "Paintball Gun",
+	["Glorious Permafrost"] = "Permafrost",
+	["Glorious RPG"] = "RPG",
+	["Glorious Revolver"] = "Revolver",
+	["Glorious Riot Shield"] = "Riot Shield",
+	["Glorious Satchel"] = "Satchel",
+	["Glorious Scythe"] = "Scythe",
+	["Glorious Shorty"] = "Shorty",
+	["Glorious Shotgun"] = "Shotgun",
+	["Glorious Slingshot"] = "Slingshot",
+	["Glorious Smoke Grenade"] = "Smoke Grenade",
+	["Glorious Sniper"] = "Sniper",
+	["Glorious Spear"] = "Spear",
+	["Glorious Spray"] = "Spray",
+	["Glorious Subspace Tripmine"] = "Subspace Tripmine",
+	["Glorious Trowel"] = "Trowel",
+	["Glorious Uzi"] = "Uzi",
+	["Glorious War Horn"] = "War Horn",
+	["Glorious Warper"] = "Warper",
+	["Glorious Warpstone"] = "Warpstone",
+	["Glorious Wildcat"] = "Wildcat",
+	["Goalpost"] = "Slingshot",
+	["Gum Ray"] = "Freeze Ray",
+	["Gumball Handgun"] = "Handgun",
+	["Gunsaw"] = "Gunblade",
+	["Hacker Pistols"] = "Energy Pistols",
+	["Hacker Rifle"] = "Energy Rifle",
+	["Hand Gun"] = "Handgun",
+	["Handsaws"] = "Chainsaw",
+	["Harp"] = "Slingshot",
+	["Harpoon Crossbow"] = "Crossbow",
+	["Hazard Sign"] = "Subspace Tripmine",
+	["Hot Coals"] = "Molotov",
+	["Hotel Bell"] = "Warper",
+	["Hourglass"] = "Smoke Grenade",
+	["Hydro Pistols"] = "Energy Pistols",
+	["Hydro Rifle"] = "Energy Rifle",
+	["Hyper Gunblade"] = "Gunblade",
+	["Hyper Shotgun"] = "Shotgun",
+	["Hyper Sniper"] = "Sniper",
+	["Hyperlaser Guns"] = "Energy Pistols",
+	["Ice Cream"] = "Medkit",
+	["Ice Maul"] = "Maul",
+	["Ice Permafrost"] = "Permafrost",
+	["Jack O'Thrower"] = "Flamethrower",
+	["Jingle Grenade"] = "Grenade",
+	["Jolly Man"] = "Jump Pad",
+	["Karambit"] = "Knife",
+	["Ketchup Gun"] = "Paintball Gun",
+	["Key Bow"] = "Bow",
+	["Key Spray"] = "Spray",
+	["Keyblade"] = "Gunblade",
+	["Keylisong"] = "Knife",
+	["Keynade"] = "Grenade",
+	["Keynais"] = "Daggers",
+	["Keyper"] = "Sniper",
+	["Keyrambit"] = "Knife",
+	["Keyshot"] = "Slingshot",
+	["Keyst Rifle"] = "Burst Rifle",
+	["Keytana"] = "Katana",
+	["Keythe"] = "Scythe",
+	["Keythrower"] = "Flamethrower",
+	["Keyttle Axe"] = "Battle Axe",
+	["Keyvolver"] = "Revolver",
+	["Keyzi"] = "Uzi",
+	["Kraken Sniper"] = "Sniper",
+	["Lamethrower"] = "Flamethrower",
+	["Laptop"] = "Medkit",
+	["Lasergun 3000"] = "Minigun",
+	["Lasso"] = "Grappler",
+	["Lava Lamp"] = "Molotov",
+	["Lemonade Gun"] = "Paintball Gun",
+	["Lifeguard Grappler"] = "Grappler",
+	["Lifeguard Satchel"] = "Satchel",
+	["Lifeguard Whistle"] = "War Horn",
+	["Light Fifty"] = "Sniper",
+	["Lightbulb"] = "Flashbang",
+	["Lightning Bolt"] = "Katana",
+	["Linked Sword"] = "Katana",
+	["Lovely Shorty"] = "Shorty",
+	["Lovely Spray"] = "Spray",
+	["Lucky Horseshoe"] = "Slingshot",
+	["Machete"] = "Knife",
+	["Magma Distortion"] = "Distortion",
+	["Mammoth Horn"] = "War Horn",
+	["Masterpiece"] = "Riot Shield",
+	["Medkitty"] = "Medkit",
+	["Mega Drill"] = "Chainsaw",
+	["Megaphone"] = "War Horn",
+	["Midnight Festive Exogun"] = "Exogun",
+	["Milk & Cookies"] = "Medkit",
+	["Mimic Axe"] = "Battle Axe",
+	["Money Gun"] = "Uzi",
+	["Nail Gun"] = "Spray",
+	["New Year Energy Pistols"] = "Energy Pistols",
+	["New Year Energy Rifle"] = "Energy Rifle",
+	["New Year Katana"] = "Katana",
+	["Nordic Axe"] = "Battle Axe",
+	["Not So Shorty"] = "Shorty",
+	["Notebook Satchel"] = "Satchel",
+	["Nuke Launcher"] = "RPG",
+	["Paintballoon Gun"] = "Paintball Gun",
+	["Paintbrush"] = "Trowel",
+	["Palm Bow"] = "Bow",
+	["Palm Scythe"] = "Scythe",
+	["Palmshot"] = "Slingshot",
+	["Paper Planes"] = "Daggers",
+	["Pearl Exogun"] = "Exogun",
+	["Pearl Rifle"] = "Assault Rifle",
+	["Pencil"] = "Knife",
+	["Pencil Launcher"] = "RPG",
+	["Peppergun"] = "Revolver",
+	["Peppermint Sheriff"] = "Revolver",
+	["Permafrost.rbxm"] = "Permafrost",
+	["Permasand"] = "Permafrost",
+	["Phoenix Rifle"] = "Assault Rifle",
+	["Pine Burst"] = "Burst Rifle",
+	["Pine Spray"] = "Spray",
+	["Pine Uzi"] = "Uzi",
+	["Pirate Hook"] = "Fists",
+	["Pixel Burst"] = "Burst Rifle",
+	["Pixel Crossbow"] = "Crossbow",
+	["Pixel Flamethrower"] = "Flamethrower",
+	["Pixel Flashbang"] = "Flashbang",
+	["Pixel Handgun"] = "Handgun",
+	["Pixel Katana"] = "Katana",
+	["Pixel Minigun"] = "Minigun",
+	["Pixel Sniper"] = "Sniper",
+	["Pizza Box"] = "Satchel",
+	["Plasma Distortion"] = "Distortion",
+	["Plasma Wildcat"] = "Wildcat",
+	["Plastic Flamingo"] = "Scythe",
+	["Plastic Shovel"] = "Trowel",
+	["Plunger"] = "Spear",
+	["Pocket Volcano"] = "Flare Gun",
+	["Pot o' Keys"] = "Subspace Tripmine",
+	["Potion Satchel"] = "Satchel",
+	["Pumpkin Carver"] = "Trowel",
+	["Pumpkin Claws"] = "Fists",
+	["Pumpkin Handgun"] = "Handgun",
+	["Pumpkin Launcher"] = "RPG",
+	["Pumpkin Minigun"] = "Minigun",
+	["RPKEY"] = "RPG",
+	["Rainbowthrower"] = "Flamethrower",
+	["Raven Bow"] = "Bow",
+	["Ray Gun"] = "Exogun",
+	["Reindeer Slingshot"] = "Slingshot",
+	["Repulsor"] = "Exogun",
+	["Riptide Katana"] = "Katana",
+	["Rocket Launcher"] = "RPG",
+	["Saber"] = "Katana",
+	["Sakura Scythe"] = "Scythe",
+	["Sand Bullpup Burst"] = "Burst Rifle",
+	["Sandgun"] = "Handgun",
+	["Sandwich"] = "Medkit",
+	["Scooper"] = "Trowel",
+	["Scythe of Death"] = "Scythe",
+	["Shady Chicken Sandwich"] = "Jump Pad",
+	["Shark Minigun"] = "Minigun",
+	["Shark Shotgun"] = "Shotgun",
+	["Shark Tooth"] = "Knife",
+	["Sharkbite"] = "Gunblade",
+	["Sharksaw"] = "Chainsaw",
+	["Sheriff"] = "Revolver",
+	["Shining Star"] = "Flashbang",
+	["Ship In A Bottle"] = "Molotov",
+	["Shotkey"] = "Shotgun",
+	["Shurikens"] = "Daggers",
+	["Singularity"] = "Exogun",
+	["Skull Launcher"] = "Grenade Launcher",
+	["Skullbang"] = "Flashbang",
+	["Sled"] = "Riot Shield",
+	["Sleigh Maul"] = "Maul",
+	["Sleighstortion"] = "Distortion",
+	["Slime Gun"] = "Paintball Gun",
+	["Snow Shovel"] = "Trowel",
+	["Snowball Gun"] = "Paintball Gun",
+	["Snowball Launcher"] = "Grenade Launcher",
+	["Snowblower"] = "Flamethrower",
+	["Snowglobe"] = "Smoke Grenade",
+	["Snowman Permafrost"] = "Permafrost",
+	["Sol"] = "Flashbang",
+	["Sol Pistols"] = "Energy Pistols",
+	["Sol Rifle"] = "Energy Rifle",
+	["Soul Grenade"] = "Grenade",
+	["Soul Pistols"] = "Energy Pistols",
+	["Soul Rifle"] = "Energy Rifle",
+	["Spaceship Launcher"] = "RPG",
+	["Spectral Burst"] = "Burst Rifle",
+	["Spider Ray"] = "Freeze Ray",
+	["Spider Web"] = "Jump Pad",
+	["Spray Bottle"] = "Spray",
+	["Spring"] = "Subspace Tripmine",
+	["Spy Gloves"] = "Fists",
+	["Squid Launcher"] = "RPG",
+	["Starfish"] = "Daggers",
+	["Starforge Maul"] = "Maul",
+	["Starforge Permafrost"] = "Permafrost",
+	["Stealth Handgun"] = "Handgun",
+	["Stellar Katana"] = "Katana",
+	["Stick"] = "Slingshot",
+	["Street Sign"] = "Battle Axe",
+	["Studio Light"] = "Spear",
+	["Sundae Launcher"] = "RPG",
+	["Suspicious Gift"] = "Satchel",
+	["Swashbuckler"] = "Grenade Launcher",
+	["Swordfish"] = "Katana",
+	["Teleport Disc"] = "Warpstone",
+	["Temporal Permafrost"] = "Permafrost",
+	["Temporal Ray"] = "Freeze Ray",
+	["The Shred"] = "Battle Axe",
+	["Thunderpike"] = "Spear",
+	["Tiki Axe"] = "Battle Axe",
+	["Toaster"] = "Daggers",
+	["Tombstone Shield"] = "Riot Shield",
+	["Too Shorty"] = "Shorty",
+	["Torch"] = "Molotov",
+	["Towerstone Handgun"] = "Handgun",
+	["Trampoline"] = "Jump Pad",
+	["Trick or Treat"] = "Subspace Tripmine",
+	["Trophy Knife"] = "Knife",
+	["Trumpet"] = "War Horn",
+	["Unstable Warpstone"] = "Warpstone",
+	["Uranium Launcher"] = "Grenade Launcher",
+	["Vexed Candle"] = "Molotov",
+	["Vexed Flare Gun"] = "Flare Gun",
+	["Violin Crossbow"] = "Crossbow",
+	["Void Pistols"] = "Energy Pistols",
+	["Void Rifle"] = "Energy Rifle",
+	["Warp Handgun"] = "Handgun",
+	["Warp Juice"] = "Warpstone",
+	["Warpbone"] = "Warpstone",
+	["Warpeye"] = "Warpstone",
+	["Warpstar"] = "Warpstone",
+	["Water Balloon"] = "Grenade",
+	["Water Uzi"] = "Uzi",
+	["Whoopee Cushion"] = "Grenade",
+	["Wondergun"] = "Exogun",
+	["Wrapped Flare Gun"] = "Flare Gun",
+	["Wrapped Freeze Ray"] = "Freeze Ray",
+	["Wrapped Minigun"] = "Minigun",
+	["Wrapped Shorty"] = "Shorty",
+	["Wrapped Shotgun"] = "Shotgun",
+	["Shadow Wildcat"] = "Wildcat",
+	["Mimic Wildcat"] = "Wildcat",
+	["Towerstone Wildcat"] = "Wildcat",
+	["Towerstone Fists"] = "Fists",
+	["Spider Crossbow"] = "Crossbow",
+	["Cursed Daggers"] = "Daggers",
+}
+
 local function weaponGetGC()
 	if type(getgc) ~= "function" then return nil end
 	local ok, objects = pcall(getgc, true)
@@ -2427,23 +2854,46 @@ local function weaponFindInventory()
 end
 
 local function weaponFindCosmeticsTable()
-	pcall(function()
-		local modules = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
-		local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
-		if itemLibrary and itemLibrary:IsA("ModuleScript") then require(itemLibrary) end
-	end)
-	local objects = weaponGetGC()
-	if not objects then return nil end
-	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local nested = rawget(object, "Cosmetics")
-			if type(nested) == "table" then
-				for _, value in pairs(nested) do
-					if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return nested end
-				end
+	local function hasWrapGroups(candidate)
+		if type(candidate) ~= "table" then return false end
+		for _, value in pairs(candidate) do
+			if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return true end
+		end
+		return false
+	end
+	local function findCatalog(candidate)
+		if type(candidate) ~= "table" then return nil end
+		local nested = rawget(candidate, "Cosmetics")
+		if hasWrapGroups(nested) then return nested end
+		if hasWrapGroups(candidate) then return candidate end
+		for _, value in pairs(candidate) do
+			if type(value) == "table" then
+				local childCosmetics = rawget(value, "Cosmetics")
+				if hasWrapGroups(childCosmetics) then return childCosmetics end
+				if hasWrapGroups(value) then return value end
 			end
-			for _, value in pairs(object) do
-				if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return object end
+		end
+		return nil
+	end
+
+	-- ItemLibrary's returned module table is the primary source. The previous
+	-- version discarded this return value and depended entirely on getgc().
+	local modules = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
+	local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
+	if itemLibrary and itemLibrary:IsA("ModuleScript") then
+		local ok, library = pcall(require, itemLibrary)
+		if ok then
+			local catalog = findCatalog(library)
+			if catalog then return catalog end
+		end
+	end
+
+	local objects = weaponGetGC()
+	if objects then
+		for _, object in ipairs(objects) do
+			if type(object) == "table" then
+				local catalog = findCatalog(object)
+				if catalog then return catalog end
 			end
 		end
 	end
@@ -2738,45 +3188,42 @@ local function weaponChangerRescan()
 			end
 		end
 		table.sort(weaponChanger.weapons)
-		local function inferWeapon(node)
-			local ancestor = node.Parent
-			while ancestor and ancestor ~= viewmodels do
-				if weaponSet[ancestor.Name] then return ancestor.Name end
-				ancestor = ancestor.Parent
-			end
+
+		local function inferWeapon(folderName, skinName)
+			if weaponSet[folderName] then return folderName end
+			local mapped = weaponSkinOwners[skinName]
+			if mapped and weaponSet[mapped] then return mapped end
 			local bestName, bestLength = nil, 0
-			local lowerName = string.lower(node.Name)
 			for _, candidate in ipairs(weaponChanger.weapons) do
-				local lowerWeapon = string.lower(candidate)
-				if #candidate > bestLength then
-					local prefix = lowerName:sub(1, #lowerWeapon)
-					local suffix = lowerName:sub(-#lowerWeapon)
-					if prefix == lowerWeapon or suffix == lowerWeapon then
-						bestName, bestLength = candidate, #candidate
-					end
+				local suffix = " " .. candidate
+				if #skinName > #suffix and skinName:sub(-#suffix) == suffix and #candidate > bestLength then
+					bestName, bestLength = candidate, #candidate
 				end
 			end
 			return bestName
 		end
-		-- Recursively inspect nested asset groups; skin assets are not always direct children.
-		for _, node in ipairs(viewmodels:GetDescendants()) do
-			if node ~= weaponModels and not node:IsDescendantOf(weaponModels)
-				and (node:IsA("Model") or node:IsA("Folder"))
-				and node.Name ~= "WIP" and node.Name ~= "Unobtainable" then
-				local owner = inferWeapon(node)
-				if owner then
-					local hasGeometry = false
-					if node:IsA("Model") then
-						hasGeometry = #node:GetDescendants() > 0
-					else
-						for _, child in ipairs(node:GetDescendants()) do
-							if child:IsA("BasePart") then hasGeometry = true break end
+
+		-- Match the game's actual layout: ViewModels/<skin-group>/<skin>.
+		-- Skin folders are direct children of each top-level group; the group
+		-- name identifies the weapon for ordinary weapon folders.
+		for _, folder in ipairs(viewmodels:GetChildren()) do
+			if folder:IsA("Folder") and folder.Name ~= "Weapons"
+				and folder.Name ~= "WIP" and folder.Name ~= "Unobtainable" then
+				for _, node in ipairs(folder:GetChildren()) do
+					if (node:IsA("Model") or node:IsA("Folder"))
+						and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
+						and #node:GetDescendants() > 0 then
+						local owner = inferWeapon(folder.Name, node.Name)
+						if owner then
+							local current = weaponChanger.skinByName[node.Name]
+							-- Prefer the copy stored in its weapon's own folder if
+							-- the game also mirrors that skin under a shared folder.
+							if not current or folder.Name == owner then
+								weaponChanger.skinByName[node.Name] = {
+									name = node.Name, weapon = owner, folder = folder, model = node
+								}
+							end
 						end
-					end
-					if hasGeometry and not weaponChanger.skinByName[node.Name] then
-						weaponChanger.skinByName[node.Name] = {
-							name = node.Name, weapon = owner, folder = node.Parent, model = node
-						}
 					end
 				end
 			end
@@ -2795,6 +3242,7 @@ local function weaponChangerRescan()
 			weaponChanger.skinStatus = "Loaded " .. tostring(#weaponChanger.weapons) .. " weapons and " .. tostring(#weaponChanger.skins) .. " skins"
 		end
 	end
+
 	weaponChanger.inventory = weaponFindInventory()
 	weaponChanger.cosmetics = weaponFindCosmeticsTable()
 	weaponChanger.wraps = {}
@@ -2806,12 +3254,13 @@ local function weaponChangerRescan()
 		end
 		table.sort(weaponChanger.wraps)
 		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrap) then weaponChanger.selectedWrap = weaponChanger.wraps[1] or "" end
-		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps") or "No wraps found"
+		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps") or "No wraps found in ItemLibrary.Cosmetics"
 	else
-		weaponChanger.wrapStatus = "Wrap data is not loaded"
+		weaponChanger.wrapStatus = "ItemLibrary.Cosmetics wrap catalog not found"
 	end
 	return #weaponChanger.weapons > 0
 end
+
 weaponsCleanup = function()
 	weaponRestoreAllSkins()
 	weaponRestoreAllWraps()
