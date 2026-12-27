@@ -336,6 +336,7 @@ end
 ---------------------------------------------------------------------------
 
 local unloadStarted = false
+local weaponsCleanup
 
 local function unload()
 	if unloadStarted then return end
@@ -399,6 +400,7 @@ local function unload()
 	end
 
 	pcall(rapidFireRestore)
+	if weaponsCleanup then pcall(weaponsCleanup) end
 	if ragebotCleanup then pcall(ragebotCleanup) end
 	if stopFlight then pcall(stopFlight) end
 	if restoreNoclipParts then pcall(restoreNoclipParts) end
@@ -2109,6 +2111,113 @@ local function addNote(parent, text, height)
 	return note
 end
 
+local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 30)
+	row.BackgroundTransparency = 1
+	row.LayoutOrder = nextOrder(parent)
+	row.Parent = parent
+
+	local label = makeLabel(row, labelText, 13, false, "Text")
+	label.Size = UDim2.new(1, -140, 1, 0)
+
+	local chip = Instance.new("TextButton")
+	chip.Size = UDim2.fromOffset(130, 26)
+	chip.Position = UDim2.new(1, -130, 0.5, -13)
+	chip.AutoButtonColor = false
+	chip.BorderSizePixel = 0
+	chip.Font = Enum.Font.Gotham
+	chip.TextSize = 12
+	chip.TextXAlignment = Enum.TextXAlignment.Center
+	chip.Parent = row
+	bindTheme(chip, "BackgroundColor3", "Element")
+	bindTheme(chip, "TextColor3", "Text")
+	addCorner(chip, 6)
+
+	local popup = Instance.new("Frame")
+	popup.Name = "TargetPartDropdown"
+	popup.Size = UDim2.fromOffset(190, 224)
+	popup.Visible = false
+	popup.BorderSizePixel = 0
+	popup.ZIndex = 60
+	popup.Parent = gui
+	bindTheme(popup, "BackgroundColor3", "Panel")
+	addCorner(popup, 7)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 1
+	stroke.Parent = popup
+	bindTheme(stroke, "Color", "Off")
+
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = UDim2.new(1, -8, 1, -8)
+	scroll.Position = UDim2.fromOffset(4, 4)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 3
+	scroll.CanvasSize = UDim2.new()
+	scroll.ZIndex = 61
+	scroll.Parent = popup
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 2)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = scroll
+
+	local function refresh()
+		local selected = get()
+		chip.Text = selected ~= nil and tostring(selected) ~= "" and tostring(selected) or "Select..."
+	end
+
+	local function rebuildOptions()
+		for _, child in ipairs(scroll:GetChildren()) do
+			if child:IsA("TextButton") then child:Destroy() end
+		end
+		local options = optionsGetter() or {}
+		scroll.CanvasSize = UDim2.new(0, 0, 0, #options * 27)
+		for index, optionName in ipairs(options) do
+			local option = Instance.new("TextButton")
+			option.Size = UDim2.new(1, -2, 0, 25)
+			option.LayoutOrder = index
+			option.AutoButtonColor = false
+			option.BorderSizePixel = 0
+			option.Font = Enum.Font.Gotham
+			option.TextSize = 12
+			option.TextXAlignment = Enum.TextXAlignment.Left
+			option.Text = "  " .. tostring(optionName)
+			option.ZIndex = 62
+			option.Parent = scroll
+			bindTheme(option, "BackgroundColor3", "Panel")
+			bindTheme(option, "TextColor3", "Text")
+			addCorner(option, 5)
+			option.MouseButton1Click:Connect(function()
+				set(optionName)
+				popup.Visible = false
+				refresh()
+			end)
+		end
+	end
+
+	chip.MouseButton1Click:Connect(function()
+		for _, child in ipairs(gui:GetChildren()) do
+			if child.Name == "TargetPartDropdown" and child ~= popup then child.Visible = false end
+		end
+		if not popup.Visible then rebuildOptions() end
+		local x = chip.AbsolutePosition.X - gui.AbsolutePosition.X
+		local y = chip.AbsolutePosition.Y - gui.AbsolutePosition.Y + chip.AbsoluteSize.Y + 4
+		if y + popup.AbsoluteSize.Y > gui.AbsoluteSize.Y then
+			y = chip.AbsolutePosition.Y - gui.AbsolutePosition.Y - popup.AbsoluteSize.Y - 4
+		end
+		popup.Position = UDim2.fromOffset(
+			math.clamp(x + chip.AbsoluteSize.X - popup.AbsoluteSize.X, 8, math.max(8, gui.AbsoluteSize.X - popup.AbsoluteSize.X - 8)),
+			math.clamp(y, 8, math.max(8, gui.AbsoluteSize.Y - popup.AbsoluteSize.Y - 8))
+		)
+		popup.Visible = not popup.Visible
+	end)
+
+	table.insert(refreshers, refresh)
+	refresh()
+	return row
+end
+
 local function addButton(parent, text, danger, callback)
 	local button = Instance.new("TextButton")
 	button.Size = UDim2.new(1, 0, 0, 28)
@@ -2128,6 +2237,401 @@ local function addButton(parent, text, danger, callback)
 	addCorner(button, 6)
 	button.MouseButton1Click:Connect(callback)
 	return button
+end
+
+
+-- Client-side weapon cosmetics. The source project uses native memory writes;
+-- this Lua adaptation swaps the same live client templates and definition entries.
+local weaponChanger = {
+	weapons = {}, skins = {}, skinsByWeapon = {}, skinByName = {}, wraps = {},
+	selectedWeapon = "", selectedSkin = "", selectedWrap = "",
+	skinApplied = {}, wrapApplied = {},
+	skinStatus = "Waiting for weapon assets", wrapStatus = "Waiting for wrap data",
+	viewmodels = nil, weaponModels = nil, cosmetics = nil, inventory = nil,
+}
+
+local function weaponGetGC()
+	if type(getgc) ~= "function" then return nil end
+	local ok, objects = pcall(getgc, true)
+	if not ok or type(objects) ~= "table" then ok, objects = pcall(getgc) end
+	return ok and type(objects) == "table" and objects or nil
+end
+
+local function weaponFindInventory()
+	local objects = weaponGetGC()
+	if not objects then return nil end
+	for _, object in ipairs(objects) do
+		if type(object) == "table" then
+			local inventory = rawget(object, "WeaponInventory")
+			if type(inventory) == "table" then return inventory end
+		end
+	end
+	return nil
+end
+
+local function weaponFindCosmeticsTable()
+	local objects = weaponGetGC()
+	if not objects then return nil end
+	for _, object in ipairs(objects) do
+		if type(object) == "table" then
+			local nested = rawget(object, "Cosmetics")
+			if type(nested) == "table" then
+				for _, value in pairs(nested) do
+					if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return nested end
+				end
+			end
+			for _, value in pairs(object) do
+				if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return object end
+			end
+		end
+	end
+	return nil
+end
+
+local function weaponInventoryEntry(weaponName)
+	local inventory = weaponChanger.inventory or weaponFindInventory()
+	weaponChanger.inventory = inventory
+	if type(inventory) ~= "table" then return nil end
+	for _, entry in pairs(inventory) do
+		if type(entry) == "table" and rawget(entry, "Name") == weaponName then return entry end
+	end
+	return nil
+end
+
+local function weaponInventoryCosmetic(weaponName, key)
+	local entry = weaponInventoryEntry(weaponName)
+	local value = entry and rawget(entry, key)
+	if type(value) == "table" then return tostring(rawget(value, "Name") or "") end
+	return ""
+end
+
+local function weaponSafeSwapTableValues(target, firstKey, secondKey)
+	if type(target) ~= "table" then return false end
+	local firstValue, secondValue = rawget(target, firstKey), rawget(target, secondKey)
+	if firstValue == nil or secondValue == nil then return false end
+	local wasReadonly = false
+	if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(target) end) end
+	if wasReadonly then
+		if type(setreadonly) ~= "function" or not pcall(setreadonly, target, false) then return false end
+	end
+	local ok = pcall(function()
+		rawset(target, firstKey, secondValue)
+		rawset(target, secondKey, firstValue)
+	end)
+	if wasReadonly then pcall(setreadonly, target, true) end
+	return ok, firstValue, secondValue
+end
+
+local function weaponFindDefinitionSwaps(fromName, toName)
+	local objects = weaponGetGC()
+	local records, seen = {}, {}
+	if not objects then return records end
+	for _, object in ipairs(objects) do
+		if type(object) == "table" and not seen[object] then
+			seen[object] = true
+			local fromValue, toValue = rawget(object, fromName), rawget(object, toName)
+			if type(fromValue) == "table" and type(toValue) == "table"
+				and (rawget(fromValue, "Image") ~= nil or rawget(toValue, "Image") ~= nil) then
+				local ok = weaponSafeSwapTableValues(object, fromName, toName)
+				if ok then
+					table.insert(records, { target = object, from = fromName, to = toName, originalFrom = fromValue, originalTo = toValue })
+				end
+			end
+		end
+	end
+	return records
+end
+
+local function weaponRestoreDefinitionSwaps(records)
+	for index = #(records or {}), 1, -1 do
+		local record = records[index]
+		local target = record.target
+		if type(target) == "table" and rawget(target, record.from) == record.originalTo
+			and rawget(target, record.to) == record.originalFrom then
+			local wasReadonly = false
+			if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(target) end) end
+			if not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, target, false)) then
+				pcall(function()
+					rawset(target, record.from, record.originalFrom)
+					rawset(target, record.to, record.originalTo)
+				end)
+				if wasReadonly then pcall(setreadonly, target, true) end
+			end
+		end
+	end
+end
+
+local function weaponSwapModelContents(first, second)
+	if not first or not second or first == second or not first.Parent or not second.Parent then return false end
+	local firstChildren, secondChildren = first:GetChildren(), second:GetChildren()
+	local firstPrimary, secondPrimary
+	local firstScale, secondScale
+	pcall(function() firstPrimary = first.PrimaryPart end)
+	pcall(function() secondPrimary = second.PrimaryPart end)
+	pcall(function() firstScale = first:GetScale() end)
+	pcall(function() secondScale = second:GetScale() end)
+	local ok = pcall(function()
+		for _, child in ipairs(firstChildren) do child.Parent = second end
+		for _, child in ipairs(secondChildren) do child.Parent = first end
+		if secondPrimary and secondPrimary:IsDescendantOf(first) then first.PrimaryPart = secondPrimary end
+		if firstPrimary and firstPrimary:IsDescendantOf(second) then second.PrimaryPart = firstPrimary end
+		if firstScale and secondScale then
+			first:ScaleTo(secondScale)
+			second:ScaleTo(firstScale)
+		end
+	end)
+	return ok
+end
+
+local function weaponFindCodeFolder(weaponName)
+	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	local modules = scripts and scripts:FindFirstChild("Modules")
+	local viewmodels = modules and modules:FindFirstChild("ViewModels")
+	if not viewmodels then return nil end
+	return viewmodels:FindFirstChild("Base" .. weaponName) or viewmodels:FindFirstChild(weaponName)
+end
+
+local function weaponSwapCodeNames(weaponName, fromName, toName)
+	local folder = weaponFindCodeFolder(weaponName)
+	if not folder then return nil end
+	local fromModule, toModule = folder:FindFirstChild(fromName), folder:FindFirstChild(toName)
+	if not fromModule or not toModule or fromModule == toModule then return nil end
+	local fromOriginal, toOriginal = fromModule.Name, toModule.Name
+	local ok = pcall(function()
+		fromModule.Name = "__SuiteCosmeticSwap"
+		toModule.Name = fromOriginal
+		fromModule.Name = toOriginal
+	end)
+	if not ok then
+		pcall(function() fromModule.Name = fromOriginal; toModule.Name = toOriginal end)
+		return nil
+	end
+	return { first = fromModule, second = toModule, firstName = fromOriginal, secondName = toOriginal }
+end
+
+local function weaponRestoreCodeNames(record)
+	if not record then return end
+	pcall(function()
+		record.first.Name = "__SuiteCosmeticRestore"
+		record.second.Name = record.secondName
+		record.first.Name = record.firstName
+	end)
+end
+
+local function weaponRestoreSkin(weaponName)
+	local record = weaponChanger.skinApplied[weaponName]
+	if not record then return false end
+	if record.baseModel and record.skinModel then weaponSwapModelContents(record.baseModel, record.skinModel) end
+	weaponRestoreDefinitionSwaps(record.definitions)
+	weaponRestoreCodeNames(record.codeNames)
+	weaponChanger.skinApplied[weaponName] = nil
+	return true
+end
+
+local function weaponRestoreAllSkins()
+	local names = {}
+	for name in pairs(weaponChanger.skinApplied) do names[#names + 1] = name end
+	for _, name in ipairs(names) do weaponRestoreSkin(name) end
+end
+
+local function weaponApplySkin(weaponName, skinName)
+	local skinInfo = weaponChanger.skinByName[skinName]
+	if not weaponName or weaponName == "" or not skinInfo then
+		weaponChanger.skinStatus = "Select a weapon and skin"
+		return false
+	end
+	local existing = weaponChanger.skinApplied[weaponName]
+	if existing and existing.skinName == skinName then
+		weaponChanger.skinStatus = skinName .. " is already applied"
+		return true
+	end
+	for otherWeapon, record in pairs(weaponChanger.skinApplied) do
+		if otherWeapon ~= weaponName and record.skinName == skinName then weaponRestoreSkin(otherWeapon) end
+	end
+	weaponRestoreSkin(weaponName)
+
+	local weaponModels = weaponChanger.weaponModels
+	local baseModel = weaponModels and weaponModels:FindFirstChild(weaponName)
+	local currentSkin = weaponInventoryCosmetic(weaponName, "Skin")
+	local baseKey = weaponName
+	if currentSkin ~= "" then
+		local currentInfo = weaponChanger.skinByName[currentSkin]
+		if currentInfo and currentInfo.model and currentInfo.model.Parent then
+			baseModel = currentInfo.model
+			baseKey = currentSkin
+		end
+	end
+	local skinModel = skinInfo.model
+	if not baseModel or not skinModel or not baseModel.Parent or not skinModel.Parent then
+		weaponChanger.skinStatus = "Weapon or skin template is not loaded"
+		return false
+	end
+
+	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
+	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
+	if not weaponSwapModelContents(baseModel, skinModel) then
+		weaponRestoreDefinitionSwaps(definitions)
+		weaponRestoreCodeNames(codeNames)
+		weaponChanger.skinStatus = "Could not swap the weapon model"
+		return false
+	end
+	weaponChanger.skinApplied[weaponName] = {
+		weaponName = weaponName, skinName = skinName,
+		baseModel = baseModel, skinModel = skinModel,
+		definitions = definitions, codeNames = codeNames,
+	}
+	weaponChanger.skinStatus = "Applied " .. skinName .. " to " .. weaponName .. " (respawn may be needed)"
+	return true
+end
+
+local function weaponRestoreWrap(weaponName)
+	local record = weaponChanger.wrapApplied[weaponName]
+	if not record then return false end
+	local cosmetics = record.cosmetics
+	if type(cosmetics) == "table" and rawget(cosmetics, record.fromName) == record.originalTo
+		and rawget(cosmetics, record.toName) == record.originalFrom then
+		local wasReadonly = false
+		if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(cosmetics) end) end
+		if not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, cosmetics, false)) then
+			pcall(function()
+				rawset(cosmetics, record.fromName, record.originalFrom)
+				rawset(cosmetics, record.toName, record.originalTo)
+			end)
+			if wasReadonly then pcall(setreadonly, cosmetics, true) end
+		end
+	end
+	weaponChanger.wrapApplied[weaponName] = nil
+	return true
+end
+
+local function weaponRestoreAllWraps()
+	local names = {}
+	for name in pairs(weaponChanger.wrapApplied) do names[#names + 1] = name end
+	for _, name in ipairs(names) do weaponRestoreWrap(name) end
+end
+
+local function weaponApplyWrap(weaponName, wrapName)
+	local cosmetics = weaponChanger.cosmetics or weaponFindCosmeticsTable()
+	weaponChanger.cosmetics = cosmetics
+	if type(cosmetics) ~= "table" then
+		weaponChanger.wrapStatus = "Wrap library is not available in this game session"
+		return false
+	end
+	local fromName = weaponInventoryCosmetic(weaponName, "Wrap")
+	if fromName == "" then
+		weaponChanger.wrapStatus = "No wrap is equipped on " .. tostring(weaponName)
+		return false
+	end
+	if not wrapName or wrapName == "" or not rawget(cosmetics, wrapName) then
+		weaponChanger.wrapStatus = "Select a valid wrap"
+		return false
+	end
+	if fromName == wrapName then
+		weaponChanger.wrapStatus = weaponName .. " already uses " .. wrapName
+		return true
+	end
+	for _, entry in pairs(weaponChanger.inventory or {}) do
+		if type(entry) == "table" and rawget(entry, "Name") ~= weaponName then
+			local equipped = rawget(entry, "Wrap")
+			if type(equipped) == "table" and rawget(equipped, "Name") == wrapName then
+				weaponChanger.wrapStatus = wrapName .. " is equipped on another weapon"
+				return false
+			end
+		end
+	end
+	weaponRestoreWrap(weaponName)
+	local ok, originalFrom, originalTo = weaponSafeSwapTableValues(cosmetics, fromName, wrapName)
+	if not ok then
+		weaponChanger.wrapStatus = "Could not swap wrap definitions"
+		return false
+	end
+	weaponChanger.wrapApplied[weaponName] = {
+		cosmetics = cosmetics, fromName = fromName, toName = wrapName,
+		originalFrom = originalFrom, originalTo = originalTo,
+	}
+	weaponChanger.wrapStatus = "Applied " .. wrapName .. " to " .. weaponName
+	return true
+end
+
+local function weaponChangerRescan()
+	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	local assets = scripts and scripts:FindFirstChild("Assets")
+	local viewmodels = assets and assets:FindFirstChild("ViewModels")
+	local weaponModels = viewmodels and viewmodels:FindFirstChild("Weapons")
+	weaponChanger.viewmodels, weaponChanger.weaponModels = viewmodels, weaponModels
+	weaponChanger.weapons, weaponChanger.skins, weaponChanger.skinsByWeapon, weaponChanger.skinByName = {}, {}, {}, {}
+	if not viewmodels or not weaponModels then
+		weaponChanger.skinStatus = "Join a match to load weapon assets"
+	else
+		local weaponSet = {}
+		for _, model in ipairs(weaponModels:GetChildren()) do
+			if model.Name ~= "Unobtainable" and (model:IsA("Model") or model:IsA("Folder")) then
+				table.insert(weaponChanger.weapons, model.Name)
+				weaponSet[model.Name] = true
+			end
+		end
+		table.sort(weaponChanger.weapons)
+		for _, folder in ipairs(viewmodels:GetChildren()) do
+			if folder:IsA("Folder") and folder.Name ~= "Weapons" and folder.Name ~= "WIP" and folder.Name ~= "Unobtainable" then
+				for _, model in ipairs(folder:GetChildren()) do
+					if model:IsA("Model") or model:IsA("Folder") then
+						local owner = weaponSet[folder.Name] and folder.Name or nil
+						if not owner then
+							local bestLength = 0
+							for _, candidate in ipairs(weaponChanger.weapons) do
+								if #candidate > bestLength and #model.Name > #candidate + 1
+									and model.Name:sub(-#candidate) == candidate
+									and model.Name:sub(-#candidate - 1, -#candidate - 1) == " " then
+									owner, bestLength = candidate, #candidate
+								end
+							end
+						end
+						if owner then
+							local info = { name = model.Name, weapon = owner, folder = folder, model = model }
+							if not weaponChanger.skinByName[model.Name] or folder.Name == owner then
+								weaponChanger.skinByName[model.Name] = info
+							end
+						end
+					end
+				end
+			end
+		end
+		for name, info in pairs(weaponChanger.skinByName) do
+			table.insert(weaponChanger.skins, info)
+			weaponChanger.skinsByWeapon[info.weapon] = weaponChanger.skinsByWeapon[info.weapon] or {}
+			table.insert(weaponChanger.skinsByWeapon[info.weapon], name)
+		end
+		table.sort(weaponChanger.skins, function(a, b) return a.name < b.name end)
+		for _, names in pairs(weaponChanger.skinsByWeapon) do table.sort(names) end
+		if #weaponChanger.weapons > 0 then
+			if not weaponSet[weaponChanger.selectedWeapon] then weaponChanger.selectedWeapon = weaponChanger.weapons[1] end
+			local options = weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
+			if not table.find(options, weaponChanger.selectedSkin) then weaponChanger.selectedSkin = options[1] or "" end
+			weaponChanger.skinStatus = "Loaded " .. tostring(#weaponChanger.weapons) .. " weapons and " .. tostring(#weaponChanger.skins) .. " skins"
+		end
+	end
+
+	weaponChanger.inventory = weaponFindInventory()
+	weaponChanger.cosmetics = weaponFindCosmeticsTable()
+	weaponChanger.wraps = {}
+	if type(weaponChanger.cosmetics) == "table" then
+		for name, data in pairs(weaponChanger.cosmetics) do
+			if type(name) == "string" and type(data) == "table" and type(rawget(data, "WrapGroups")) == "table" then
+				table.insert(weaponChanger.wraps, name)
+			end
+		end
+		table.sort(weaponChanger.wraps)
+		if not table.find(weaponChanger.wraps, weaponChanger.selectedWrap) then weaponChanger.selectedWrap = weaponChanger.wraps[1] or "" end
+		weaponChanger.wrapStatus = #weaponChanger.wraps > 0 and ("Loaded " .. tostring(#weaponChanger.wraps) .. " wraps") or "No wraps found"
+	else
+		weaponChanger.wrapStatus = "Wrap data is not loaded"
+	end
+	return #weaponChanger.weapons > 0
+end
+
+weaponsCleanup = function()
+	weaponRestoreAllSkins()
+	weaponRestoreAllWraps()
 end
 
 ---------------------------------------------------------------------------
@@ -2307,6 +2811,74 @@ local visualsPage = makePage("Visuals")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
+local playerTabs = Instance.new("Frame")
+playerTabs.Size = UDim2.new(1, 0, 0, 30)
+playerTabs.BackgroundTransparency = 1
+playerTabs.LayoutOrder = nextOrder(playerPage)
+playerTabs.Parent = playerPage
+local playerTabLayout = Instance.new("UIListLayout")
+playerTabLayout.FillDirection = Enum.FillDirection.Horizontal
+playerTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+playerTabLayout.Padding = UDim.new(0, 8)
+playerTabLayout.Parent = playerTabs
+
+local playerContent = Instance.new("Frame")
+playerContent.Size = UDim2.new(1, 0, 0, 0)
+playerContent.AutomaticSize = Enum.AutomaticSize.Y
+playerContent.BackgroundTransparency = 1
+playerContent.LayoutOrder = nextOrder(playerPage)
+playerContent.Parent = playerPage
+addList(playerContent, 0)
+
+local playerMovementContent = Instance.new("Frame")
+playerMovementContent.Size = UDim2.new(1, 0, 0, 0)
+playerMovementContent.AutomaticSize = Enum.AutomaticSize.Y
+playerMovementContent.BackgroundTransparency = 1
+playerMovementContent.Parent = playerContent
+addList(playerMovementContent, 10)
+
+local playerWeaponsContent = Instance.new("Frame")
+playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
+playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
+playerWeaponsContent.BackgroundTransparency = 1
+playerWeaponsContent.Visible = false
+playerWeaponsContent.Parent = playerContent
+addList(playerWeaponsContent, 10)
+
+local activePlayerSubtab = "Player"
+local playerSubtabButtons = {}
+local function setPlayerSubtab(name)
+	activePlayerSubtab = name
+	playerMovementContent.Visible = name == "Player"
+	playerWeaponsContent.Visible = name == "Weapons"
+	for tabName, button in pairs(playerSubtabButtons) do
+		local selected = tabName == name
+		button.BackgroundColor3 = selected and theme.Element or theme.Panel
+		button.TextColor3 = selected and theme.Accent or theme.SubText
+	end
+end
+for _, name in ipairs({ "Player", "Weapons" }) do
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(0.5, -4, 1, 0)
+	button.AutoButtonColor = false
+	button.BorderSizePixel = 0
+	button.Font = Enum.Font.GothamBold
+	button.TextSize = 12
+	button.Text = name
+	button.Parent = playerTabs
+	addCorner(button, 6)
+	button.MouseButton1Click:Connect(function() setPlayerSubtab(name) end)
+	playerSubtabButtons[name] = button
+end
+table.insert(refreshers, function()
+	for tabName, button in pairs(playerSubtabButtons) do
+		local selected = tabName == activePlayerSubtab
+		button.BackgroundColor3 = selected and theme.Element or theme.Panel
+		button.TextColor3 = selected and theme.Accent or theme.SubText
+	end
+end)
+setPlayerSubtab("Player")
+
 -- Combat: Aimbot
 do
 	local section = makeSection(combatPage, "Aimbot")
@@ -2401,7 +2973,7 @@ end
 -- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
 -- Player
  do
-	local section = makeSection(playerPage, "Fly")
+	local section = makeSection(playerMovementContent, "Fly")
 	addToggle(section, "Enabled", function() return state.movement.enabled end, function(v)
 		state.movement.enabled = v
 		resetBind(state.movement.bind)
@@ -2414,7 +2986,7 @@ end
 end
 
 do
-	local section = makeSection(playerPage, "WALKSPEED")
+	local section = makeSection(playerMovementContent, "WALKSPEED")
 	addToggle(section, "Enabled", function() return state.movement.walkSpeedEnabled end, function(v)
 		state.movement.walkSpeedEnabled = v
 		resetBind(state.movement.walkSpeedBind)
@@ -2427,7 +2999,7 @@ do
 end
 
 do
-	local section = makeSection(playerPage, "SLIDE MULTIPLIER")
+	local section = makeSection(playerMovementContent, "SLIDE MULTIPLIER")
 	addToggle(section, "Enabled", function() return state.movement.slideEnabled end, function(v)
 		state.movement.slideEnabled = v
 		resetBind(state.movement.slideBind)
@@ -2440,7 +3012,7 @@ do
 end
 
 do
-	local section = makeSection(playerPage, "NOCLIP")
+	local section = makeSection(playerMovementContent, "NOCLIP")
 	addToggle(section, "Enabled", function() return state.movement.noclipEnabled end, function(v)
 		state.movement.noclipEnabled = v
 		resetBind(state.movement.noclipBind)
@@ -2450,6 +3022,63 @@ do
 		end
 	end)
 	addKeybind(section, "Noclip key", state.movement.noclipBind)
+end
+
+
+
+-- Player > Weapons
+do
+	weaponChangerRescan()
+	local skinSection = makeSection(playerWeaponsContent, "SKIN CHANGER")
+	addDynamicDropdown(skinSection, "Weapon", function() return weaponChanger.weapons end,
+		function() return weaponChanger.selectedWeapon end, function(value)
+			weaponChanger.selectedWeapon = value
+			local options = weaponChanger.skinsByWeapon[value] or {}
+			if not table.find(options, weaponChanger.selectedSkin) then weaponChanger.selectedSkin = options[1] or "" end
+		end)
+	addDynamicDropdown(skinSection, "Skin", function() return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {} end,
+		function() return weaponChanger.selectedSkin end, function(value) weaponChanger.selectedSkin = value end)
+	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
+	addButton(skinSection, "Rescan weapon assets", false, function()
+		weaponChangerRescan()
+		skinStatus.Text = weaponChanger.skinStatus
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
+	addButton(skinSection, "Apply skin", false, function()
+		weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
+		skinStatus.Text = weaponChanger.skinStatus
+	end)
+	addButton(skinSection, "Restore selected weapon", false, function()
+		weaponRestoreSkin(weaponChanger.selectedWeapon)
+		weaponChanger.skinStatus = "Restored " .. tostring(weaponChanger.selectedWeapon)
+		skinStatus.Text = weaponChanger.skinStatus
+	end)
+	addButton(skinSection, "Restore all skins", false, function()
+		weaponRestoreAllSkins()
+		weaponChanger.skinStatus = "All skin changes restored"
+		skinStatus.Text = weaponChanger.skinStatus
+	end)
+
+	local wrapSection = makeSection(playerWeaponsContent, "WRAP CHANGER")
+	addDynamicDropdown(wrapSection, "Weapon", function() return weaponChanger.weapons end,
+		function() return weaponChanger.selectedWeapon end, function(value) weaponChanger.selectedWeapon = value end)
+	addDynamicDropdown(wrapSection, "Wrap", function() return weaponChanger.wraps end,
+		function() return weaponChanger.selectedWrap end, function(value) weaponChanger.selectedWrap = value end)
+	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
+	addButton(wrapSection, "Apply wrap", false, function()
+		weaponApplyWrap(weaponChanger.selectedWeapon, weaponChanger.selectedWrap)
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
+	addButton(wrapSection, "Restore selected weapon", false, function()
+		weaponRestoreWrap(weaponChanger.selectedWeapon)
+		weaponChanger.wrapStatus = "Restored wrap on " .. tostring(weaponChanger.selectedWeapon)
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
+	addButton(wrapSection, "Restore all wraps", false, function()
+		weaponRestoreAllWraps()
+		weaponChanger.wrapStatus = "All wrap changes restored"
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
 end
 
 -- Settings
