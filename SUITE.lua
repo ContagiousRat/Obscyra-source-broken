@@ -2403,7 +2403,7 @@ end
 local weaponChanger = {
 	weapons = {}, skins = {}, skinsByWeapon = {}, skinByName = {}, wraps = {},
 	selectedWeapon = "", selectedSkin = "", selectedWrapFrom = "", selectedWrapTo = "",
-	skinApplied = {}, wrapApplied = {},
+	selectedSkins = {}, skinApplied = {}, wrapApplied = {},
 	skinStatus = "Waiting for weapon assets", wrapStatus = "Waiting for wrap data",
 	viewmodels = nil, weaponModels = nil, cosmetics = nil, inventory = nil,
 }
@@ -3329,6 +3329,7 @@ end
 
 local WEAPON_CONFIG_PATH = "weapon_cosmetics.json"
 local LEGACY_WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
+local WEAPON_CONFIG_PATHS = { WEAPON_CONFIG_PATH, LEGACY_WEAPON_CONFIG_PATH }
 
 local function weaponHasFileReadWrite()
 	return type(readfile) == "function" and type(writefile) == "function"
@@ -3337,33 +3338,57 @@ end
 local function saveWeaponConfig()
 	if not weaponHasFileReadWrite() then return false, "Executor readfile/writefile support is required." end
 	local payload = {
-		version = 3,
+		version = 4,
 		selectedWeapon = weaponChanger.selectedWeapon,
 		selectedSkin = weaponChanger.selectedSkin,
 		selectedWrapFrom = weaponChanger.selectedWrapFrom,
 		selectedWrapTo = weaponChanger.selectedWrapTo,
 		appliedSkins = {},
+		selectedSkins = {},
 	}
-	-- Persist every weapon with an active skin, not just the last dropdown choice.
+	-- Keep the user's per-weapon dropdown choices even if a model swap could not
+	-- be applied in the current match. The apply journal is merged as a fallback.
+	for weaponName, skinName in pairs(weaponChanger.selectedSkins) do
+		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
+			payload.selectedSkins[weaponName] = skinName
+			payload.appliedSkins[weaponName] = skinName
+		end
+	end
 	for weaponName, record in pairs(weaponChanger.skinApplied) do
 		if type(weaponName) == "string" and type(record) == "table"
 			and type(record.skinName) == "string" and record.skinName ~= "" then
 			payload.appliedSkins[weaponName] = record.skinName
+			payload.selectedSkins[weaponName] = record.skinName
 		end
 	end
-	-- Include the current selection if its auto-apply is active but the apply
-	-- journal has not yet been populated by the next render/update pass.
 	if payload.selectedWeapon ~= "" and payload.selectedSkin ~= "" then
+		payload.selectedSkins[payload.selectedWeapon] = payload.selectedSkin
 		payload.appliedSkins[payload.selectedWeapon] = payload.selectedSkin
 	end
 	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not ok then return false, "Could not encode weapon config: " .. tostring(encoded) end
-	local wrote, err = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
-	if not wrote then return false, "Could not save " .. WEAPON_CONFIG_PATH .. ": " .. tostring(err) end
-	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
-	if not readOk or verify ~= encoded then return false, "Save was not verified; check executor file permissions." end
+	local savedPaths, errors = {}, {}
+	for _, path in ipairs(WEAPON_CONFIG_PATHS) do
+		local wrote, writeError = pcall(writefile, path, encoded)
+		if wrote then
+			local readOk, verify = pcall(readfile, path)
+			if readOk and verify == encoded then
+				savedPaths[#savedPaths + 1] = path
+			else
+				errors[#errors + 1] = path .. " (write verification failed)"
+			end
+		else
+			errors[#errors + 1] = path .. " (" .. tostring(writeError) .. ")"
+		end
+	end
+	if #savedPaths == 0 then
+		return false, "Save failed. " .. table.concat(errors, "; ")
+	end
 	weaponChanger.weaponSavedConfig = payload
-	return true, "Saved " .. tostring((function() local n=0 for _ in pairs(payload.appliedSkins) do n+=1 end return n end)()) .. " weapon skin(s) and wrap settings."
+	local count = 0
+	for _ in pairs(payload.appliedSkins) do count += 1 end
+	return true, "Saved " .. count .. " weapon skin selection(s) to " .. table.concat(savedPaths, " and ")
+		.. (#errors > 0 and (". Other path: " .. table.concat(errors, "; ")) or ".")
 end
 
 weaponChanger.weaponTryApplySavedConfig = function()
@@ -3374,7 +3399,11 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
 	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
 	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
-	local desiredSkins = type(data.appliedSkins) == "table" and data.appliedSkins or {}
+	local desiredSkins = {}
+	local savedSelections = type(data.selectedSkins) == "table" and data.selectedSkins or {}
+	local savedApplied = type(data.appliedSkins) == "table" and data.appliedSkins or {}
+	for name, skin in pairs(savedSelections) do desiredSkins[name] = skin end
+	for name, skin in pairs(savedApplied) do desiredSkins[name] = skin end
 	if wantedSkin ~= "" and wantedWeapon ~= "" and desiredSkins[wantedWeapon] == nil then
 		desiredSkins[wantedWeapon] = wantedSkin
 	end
@@ -3383,6 +3412,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
 			local info = weaponChanger.skinByName[skinName]
 			if info and info.weapon == weaponName then
+				weaponChanger.selectedSkins[weaponName] = skinName
 				local active = weaponChanger.skinApplied[weaponName]
 				if not active or active.skinName ~= skinName then
 					if weaponApplySkin(weaponName, skinName) then appliedAny = true end
@@ -3829,12 +3859,23 @@ do
 		function() return weaponChanger.selectedWeapon end, function(value)
 			weaponChanger.selectedWeapon = value
 			local options = weaponChanger.skinsByWeapon[value] or {}
-			if not table.find(options, weaponChanger.selectedSkin) then weaponChanger.selectedSkin = options[1] or "" end
-			if weaponChanger.selectedSkin ~= "" then weaponApplySkin(value, weaponChanger.selectedSkin) end
+			local remembered = weaponChanger.selectedSkins[value]
+			if remembered and table.find(options, remembered) then
+				weaponChanger.selectedSkin = remembered
+			elseif not table.find(options, weaponChanger.selectedSkin) then
+				weaponChanger.selectedSkin = options[1] or ""
+			end
+			if weaponChanger.selectedSkin ~= "" then
+				weaponChanger.selectedSkins[value] = weaponChanger.selectedSkin
+				weaponApplySkin(value, weaponChanger.selectedSkin)
+			end
 		end)
 	addDynamicDropdown(skinSection, "Skin", function() return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {} end,
 		function() return weaponChanger.selectedSkin end, function(value)
 			weaponChanger.selectedSkin = value
+			if weaponChanger.selectedWeapon ~= "" then
+				weaponChanger.selectedSkins[weaponChanger.selectedWeapon] = value
+			end
 			weaponApplySkin(weaponChanger.selectedWeapon, value)
 			skinStatus.Text = weaponChanger.skinStatus
 		end)
