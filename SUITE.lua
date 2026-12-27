@@ -3185,32 +3185,34 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	local enemyCharacter = targetRoot.Parent
 	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
 	local enemyPosition = targetRoot.Position
+	local playerPosition = root.Position
 
-	-- Only query the slider-sized area around the enemy, then enforce center distance exactly.
-	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+	-- Search only the enemy's slider-sized radius, but rank valid parts by
+	-- distance from the player's current position (15 studs above at attack start).
+	ragеbotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(enemyPosition, maxDistance, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
-	local nearestPart, nearestDistance = nil, math.huge
+	local nearestPart, nearestPlayerDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local distance = (part.Position - enemyPosition).Magnitude
-			if distance <= maxDistance and distance < nearestDistance then
-				nearestPart, nearestDistance = part, distance
+			local enemyDistance = (part.Position - enemyPosition).Magnitude
+			local playerDistance = (part.Position - playerPosition).Magnitude
+			if enemyDistance <= maxDistance and playerDistance < nearestPlayerDistance then
+				nearestPart, nearestPlayerDistance = part, playerDistance
 			end
 		end
 	end
 
 	if not nearestPart then return false end
-	-- Revalidate against the enemy's latest position immediately before moving.
-	local finalDistance = (nearestPart.Position - targetRoot.Position).Magnitude
-	if finalDistance > maxDistance then return false end
+	-- Revalidate the enemy range immediately before moving.
+	if (nearestPart.Position - targetRoot.Position).Magnitude > maxDistance then return false end
 
 	-- Place the character at the selected part's actual center, inside its bounds.
 	return pcall(function()
