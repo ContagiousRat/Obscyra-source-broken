@@ -130,6 +130,10 @@ local state = {
 		enabled = false,
 		intervalMs = 50,
 	},
+	ragebot = {
+		enabled = false,
+		bind = newBind(Enum.KeyCode.R, "Toggle"),
+	},
 	movement = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.F, "Toggle"),
@@ -2245,6 +2249,9 @@ do
 	local section = makeSection(combatPage, "RAPID FIRE")
 	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
 	addSlider(section, "Interval", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
+	addToggle(section, "RAGEBOT — Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
+	addKeybind(section, "RAGEBOT mode / key", state.ragebot.bind)
+	addNote(section, "Placeholder only — RAGEBOT has no functionality.", 24)
 end
 
 -- Visuals
@@ -2640,7 +2647,7 @@ local function bindMatches(bind, input)
 	return input.UserInputType == bind.key
 end
 
-local allBinds = { state.combat.bind, state.silent.bind, state.movement.bind, state.movement.walkSpeedBind, state.movement.slideBind }
+local allBinds = { state.combat.bind, state.silent.bind, state.ragebot.bind, state.movement.bind, state.movement.walkSpeedBind, state.movement.slideBind }
 
 local flightAttachment, flightVelocity, flightRoot, flightHumanoid
 local flightLastVelocity = Vector3.zero
