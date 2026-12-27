@@ -347,9 +347,12 @@ local function unload()
 	state.visuals.chams = false
 	state.combat.fovEnabled = false
 	state.silent.fovEnabled = false
-	for _, bind in ipairs(allBinds) do
-		resetBind(bind)
-	end
+	resetBind(state.combat.bind)
+	resetBind(state.silent.bind)
+	resetBind(state.ragebot.bind)
+	resetBind(state.movement.bind)
+	resetBind(state.movement.walkSpeedBind)
+	resetBind(state.movement.slideBind)
 	pcall(rapidFireRestore)
 	if ragebotCleanup then pcall(ragebotCleanup) end
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
