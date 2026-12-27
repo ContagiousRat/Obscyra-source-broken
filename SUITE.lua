@@ -3031,6 +3031,14 @@ local visualsPage = makePage("Visuals")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
+local playerMovementContent = Instance.new("Frame")
+playerMovementContent.Size = UDim2.new(1, 0, 0, 0)
+playerMovementContent.AutomaticSize = Enum.AutomaticSize.Y
+playerMovementContent.BackgroundTransparency = 1
+playerMovementContent.LayoutOrder = nextOrder(playerPage)
+playerMovementContent.Parent = playerPage
+addList(playerMovementContent, 10)
+
 local visualsTabs = Instance.new("Frame")
 visualsTabs.Size = UDim2.new(1, 0, 0, 30)
 visualsTabs.BackgroundTransparency = 1
