@@ -3522,7 +3522,7 @@ local function ragebotStep()
 				local angle = math.random() * math.pi * 2
 				local radius = math.sqrt(math.random()) * 50
 				local origin = ragebotOriginalCFrame.Position
-				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, -8, math.sin(angle) * radius)
+				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 10000000, math.sin(angle) * radius)
 			end
 			if ragebotVoidHidePosition then
 				ragebotSetNoclip(false, character)
