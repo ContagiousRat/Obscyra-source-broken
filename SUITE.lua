@@ -756,18 +756,22 @@ local function targetPartInFov(player, radiusPixels, partIndex, teamCheck, cross
 	if not onScreen or screen.Z <= 0 then
 		return nil
 	end
-	local distance = (Vector2.new(screen.X, screen.Y) - crosshair).Magnitude
-	if distance > radiusPixels then
-		return nil
+	-- A nil radius validates an existing sticky lock without applying the FOV gate.
+	if radiusPixels then
+		local distance = (Vector2.new(screen.X, screen.Y) - crosshair).Magnitude
+		if distance > radiusPixels then
+			return nil
+		end
 	end
 	return part
 end
 
 local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	local crosshair = crosshairPosition()
-	-- Sticky mode keeps the current player while the target remains valid and inside the FOV.
+	-- Once acquired, sticky aim keeps this player regardless of FOV-circle distance.
+	-- The lock only breaks when the player/character is no longer a valid target.
 	if lockedPlayer then
-		local lockedPart = targetPartInFov(lockedPlayer, radiusPixels, partIndex, teamCheck, crosshair)
+		local lockedPart = targetPartInFov(lockedPlayer, nil, partIndex, teamCheck, crosshair)
 		if lockedPart then
 			return lockedPart, lockedPlayer
 		end
