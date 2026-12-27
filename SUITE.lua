@@ -2378,11 +2378,12 @@ local function weaponSwapModelContents(first, second)
 	local ok = pcall(function()
 		for _, child in ipairs(firstChildren) do child.Parent = second end
 		for _, child in ipairs(secondChildren) do child.Parent = first end
-		if secondPrimary and secondPrimary:IsDescendantOf(first) then first.PrimaryPart = secondPrimary end
-		if firstPrimary and firstPrimary:IsDescendantOf(second) then second.PrimaryPart = firstPrimary end
-		if firstScale and secondScale then
-			first:ScaleTo(secondScale)
-			second:ScaleTo(firstScale)
+		if first:IsA("Model") and second:IsA("Model") then
+			if secondPrimary and secondPrimary:IsDescendantOf(first) then first.PrimaryPart = secondPrimary end
+			if firstPrimary and firstPrimary:IsDescendantOf(second) then second.PrimaryPart = firstPrimary end
+			if firstScale and secondScale then
+				pcall(function() first:ScaleTo(secondScale); second:ScaleTo(firstScale) end)
+			end
 		end
 	end)
 	return ok
