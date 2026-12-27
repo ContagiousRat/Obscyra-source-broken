@@ -2104,6 +2104,7 @@ do
 end
 
 window = Instance.new("Frame")
+window.Visible = false
 window.Size = UDim2.fromOffset(620, 440)
 window.Position = UDim2.fromOffset(80, 80)
 window.BorderSizePixel = 0
@@ -3770,9 +3771,8 @@ end
 local uiStartupOk, uiStartupError = pcall(function()
 	showTab("Combat")
 	applyTheme()
-	releaseMouseForMenu()
 	if gui then gui.Enabled = true end
-	if window then window.Visible = true end
+	if window then setMenuVisible(true) end
 end)
 if uiStartupOk then
 	warn("[SUITE] UI startup complete.")
@@ -3780,7 +3780,7 @@ else
 	warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
 	pcall(function()
 		if gui then gui.Enabled = true end
-		if window then window.Visible = true end
+		if window then setMenuVisible(true) end
 	end)
 end
 
