@@ -3004,106 +3004,113 @@ end
 -- Rapid fire
 ---------------------------------------------------------------------------
 
--- Left click is the weapon attack and right click is the weapon ability. While either
--- button is physically held, the same button is re-pressed every interval.
-local RAPID_FIRE_TRIGGERS = {
-	Enum.UserInputType.MouseButton1,
-	Enum.UserInputType.MouseButton2,
-}
--- A frame can be longer than the interval (10 ms is shorter than one 60 fps frame), so up
--- to this many repeats are sent per frame and any extra backlog is dropped.
-local RAPID_FIRE_MAX_REPEATS_PER_FRAME = 4
--- Our own injected events come back through UserInputService. This is how long
--- they are recognised as ours before the entry expires.
-local RAPID_FIRE_SYNTHETIC_TTL = 0.1
+-- RIVALS uses a custom ClientFighter/Gun system rather than Roblox Tools.
+-- Resolve the live ClientFighter from a Gun instance, then use its native
+-- Input("StartShooting") dispatcher. This enters the game's normal Gun
+-- StartShooting path (ammo, equip and cooldown checks included); no input
+-- events or mouse clicks are synthesized.
+local rapidFireHeld = false
+local rapidFireAccumulator = 0
+local rapidFireClientFighter = nil
+local rapidFireGunModule = nil
+local rapidFireNextScan = 0
 
-local rapidFireHeld = {}
-local rapidFireSynthetic = {}
-local rapidFireAccumulators = {}
+local function rapidFireResolveClientFighter()
+	if type(getgc) ~= "function" then
+		return nil
+	end
 
-local function rapidFireTriggerOf(input)
-	for _, trigger in ipairs(RAPID_FIRE_TRIGGERS) do
-		if input.UserInputType == trigger then
-			return trigger
+	if not rapidFireGunModule then
+		local ok, module = pcall(function()
+			return require(LocalPlayer.PlayerScripts.Modules.ItemTypes.Gun)
+		end)
+		if not ok or type(module) ~= "table" then
+			return nil
+		end
+		rapidFireGunModule = module
+	end
+
+	local gunStartShooting = rawget(rapidFireGunModule, "StartShooting")
+	local ok, objects = pcall(getgc, true)
+	if not ok or type(objects) ~= "table" then
+		return nil
+	end
+
+	for _, object in ipairs(objects) do
+		if type(object) == "table" then
+			local mtOk, mt = pcall(getmetatable, object)
+			if mtOk and type(mt) == "table" then
+				local index = rawget(mt, "__index")
+				local isGun = index == rapidFireGunModule
+					or (type(index) == "table"
+						and type(gunStartShooting) == "function"
+						and rawget(index, "StartShooting") == gunStartShooting)
+
+				if isGun
+					and rawget(object, "ClientFighter") ~= nil
+					and rawget(object, "Info") ~= nil
+					and rawget(object, "Shot") ~= nil then
+					local fighter = rawget(object, "ClientFighter")
+					local methodOk, inputMethod = pcall(function()
+						return fighter.Input
+					end)
+					if methodOk and type(inputMethod) == "function" then
+						return fighter
+					end
+				end
+			end
 		end
 	end
+
 	return nil
-end
-
--- Returns true when the event is one we injected, so it is not treated as a real
--- press (it would otherwise toggle binds or count as the player's own click).
-local function rapidFireConsumeSynthetic(input)
-	local trigger = rapidFireTriggerOf(input)
-	if not trigger then return false end
-	local pending = rapidFireSynthetic[trigger]
-	if not pending then return false end
-	if os.clock() > pending.expires then
-		rapidFireSynthetic[trigger] = nil
-		return false
-	end
-	pending.count -= 1
-	if pending.count <= 0 then rapidFireSynthetic[trigger] = nil end
-	return true
-end
-
-local function rapidFireSend(trigger)
-	local pending = rapidFireSynthetic[trigger]
-	if not pending or os.clock() > pending.expires then
-		pending = { count = 0, expires = 0 }
-		rapidFireSynthetic[trigger] = pending
-	end
-	pending.count += 2
-	pending.expires = os.clock() + RAPID_FIRE_SYNTHETIC_TTL
-	local ok = pcall(function()
-		local location = UserInputService:GetMouseLocation()
-		local button = trigger == Enum.UserInputType.MouseButton1 and 0 or 1
-		VIM:SendMouseButtonEvent(location.X, location.Y, button, false, game, 0)
-		VIM:SendMouseButtonEvent(location.X, location.Y, button, true, game, 0)
-	end)
-	if not ok then pending.count -= 2 end
-	return ok
 end
 
 local function rapidFireStep(dt)
 	local rapid = state.rapidFire
 	local blocked = not rapid.enabled
+		or not rapidFireHeld
 		or not state.windowFocused
 		or (window and window.Visible)
 		or UserInputService:GetFocusedTextBox() ~= nil
+		or not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+
 	if blocked then
-		table.clear(rapidFireAccumulators)
-		if not state.windowFocused then table.clear(rapidFireHeld) end
+		rapidFireAccumulator = 0
 		return
 	end
+
+	if not rapidFireClientFighter or os.clock() >= rapidFireNextScan then
+		rapidFireNextScan = os.clock() + 0.75
+		rapidFireClientFighter = rapidFireResolveClientFighter()
+	end
+	if not rapidFireClientFighter then
+		rapidFireAccumulator = 0
+		return
+	end
+
 	local interval = math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
-	for _, trigger in ipairs(RAPID_FIRE_TRIGGERS) do
-		if rapidFireHeld[trigger] and not UserInputService:IsMouseButtonPressed(trigger) then
-			rapidFireHeld[trigger] = nil
-		end
-		if rapidFireHeld[trigger] then
-			local elapsed = (rapidFireAccumulators[trigger] or 0) + math.clamp(dt, 0, 0.1)
-			local repeats = 0
-			while elapsed >= interval and repeats < RAPID_FIRE_MAX_REPEATS_PER_FRAME do
-				elapsed -= interval
-				repeats += 1
-				if not rapidFireSend(trigger) then
-					elapsed = 0
-					break
-				end
-			end
-			if repeats >= RAPID_FIRE_MAX_REPEATS_PER_FRAME then elapsed = 0 end
-			rapidFireAccumulators[trigger] = elapsed
-		else
-			rapidFireAccumulators[trigger] = nil
-		end
+	rapidFireAccumulator += math.clamp(dt, 0, 0.1)
+	if rapidFireAccumulator < interval then
+		return
+	end
+
+	-- Drop excess frame backlog rather than firing several times in one frame.
+	rapidFireAccumulator %= interval
+	local ok = pcall(function()
+		rapidFireClientFighter:Input("StartShooting")
+	end)
+	if not ok then
+		rapidFireClientFighter = nil
+		rapidFireAccumulator = 0
+		rapidFireNextScan = 0
 	end
 end
 connect(RunService.Heartbeat, rapidFireStep)
 
 connect(UserInputService.InputBegan, function(input)
-	if rapidFireConsumeSynthetic(input) then return end
-	local rapidTrigger = rapidFireTriggerOf(input)
-	if rapidTrigger then rapidFireHeld[rapidTrigger] = true end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		rapidFireHeld = true
+	end
 
 	if capturingMenuKey then
 		if input.KeyCode == Enum.KeyCode.Escape then
@@ -3169,9 +3176,10 @@ connect(UserInputService.InputBegan, function(input)
 end)
 
 connect(UserInputService.InputEnded, function(input)
-	if rapidFireConsumeSynthetic(input) then return end
-	local rapidTrigger = rapidFireTriggerOf(input)
-	if rapidTrigger then rapidFireHeld[rapidTrigger] = nil end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		rapidFireHeld = false
+		rapidFireAccumulator = 0
+	end
 
 	for _, bind in ipairs(allBinds) do
 		if bindMatches(bind, input) then
