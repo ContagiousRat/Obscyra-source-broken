@@ -3180,7 +3180,8 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	local enemyCharacter = targetRoot.Parent
 	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
-		return workspace:GetPartBoundsInRadius(targetRoot.Position, 300, ragebotOverlapParams)
+		-- Search the whole playable map, not just a 300-stud bubble around the enemy.
+		return workspace:GetPartBoundsInRadius(targetRoot.Position, 10000, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
