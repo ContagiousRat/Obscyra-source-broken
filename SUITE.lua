@@ -138,6 +138,7 @@ local state = {
 		attackIntervalMs = 0,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
+		voidhide = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
 	},
@@ -1285,7 +1286,7 @@ local function loadConfig(name)
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
-	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 10000)
+	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
@@ -2362,8 +2363,9 @@ do
 	addSlider(section, "Attack interval", 0, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = v end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
+	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	addSlider(section, "Max distance", 100, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
+	addSlider(section, "Max enemy distance", 100, 500000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
 	local function refreshRagebotDistanceSliders()
 		distanceSlider.Visible = not state.ragebot.hideDuringAttack
 	end
@@ -3231,6 +3233,7 @@ local ragebotPhaseEndsAt = 0
 local ragebotWasActive = false
 local ragebotEngaged = false
 local ragebotOriginalCFrame = nil
+local ragebotVoidHidePosition = nil
 local ragebotReturnedToOriginal = false
 local ragebotMouseHeld = false
 local ragebotHidePart = nil
@@ -3401,7 +3404,7 @@ local function ragebotZeroVelocity(root)
 end
 
 local function ragebotFindNearestEnemy(root)
-	local bestRoot, bestDistance = nil, math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 10000)
+	local bestRoot, bestDistance = nil, math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -3448,6 +3451,7 @@ local function ragebotResetCycle()
 	ragebotAttackPart = nil
 	ragebotPhaseEndsAt = 0
 	ragebotOriginalCFrame = nil
+	ragebotVoidHidePosition = nil
 	ragebotHidePart = nil
 	ragebotLastHealth = nil
 	ragebotReturnedToOriginal = false
@@ -3506,21 +3510,39 @@ local function ragebotStep()
 			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		else
 			ragebotPhase = "hide"
+			ragebotVoidHidePosition = nil
 			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 		end
 	end
 
 	if ragebotPhase == "hide" then
-		ragebotSetMouseHeld(false)
+		rag ebotSetMouseHeld(false)
+		if state.ragebot.voidhide then
+			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
+				local angle = math.random() * math.pi * 2
+				local radius = math.sqrt(math.random()) * 50
+				local origin = ragebotOriginalCFrame.Position
+				ragbotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, -8, math.sin(angle) * radius)
+			end
+			if ragebotVoidHidePosition then
+				ragbotSetNoclip(false, character)
+				pcall(function()
+					root.CFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
+					root.AssemblyLinearVelocity = Vector3.zero
+					root.AssemblyAngularVelocity = Vector3.zero
+				end)
+			end
+		else
 		if ragebotLastHealth and humanoid.Health < ragebotLastHealth then
 			-- Damage means this hiding spot was compromised; choose a different valid part.
 			local nextPart = ragebotFindHidePart(root, character, root.Position, ragebotHidePart, nil)
 			if nextPart then ragebotHidePart = nextPart end
 		end
 		ragebotLastHealth = humanoid.Health
-		ragebotSetNoclip(true, character)
-		ragebotTeleportToHidePart(root, character)
-		ragebotZeroVelocity(root)
+			ragebotSetNoclip(true, character)
+			ragebotTeleportToHidePart(root, character)
+			ragebotZeroVelocity(root)
+		end
 	else
 		if state.ragebot.hideDuringAttack then
 			if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
