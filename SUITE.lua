@@ -5249,7 +5249,7 @@ end)()
 
 -- Register the next teleport's startup immediately. Waiting for OnTeleport.Started
 -- can be too late for executors that snapshot their teleport queue before the event.
-do
+(function()
 	local teleportSetupOk, teleportSetupError = pcall(function()
 		local teleportEnv = (getgenv and getgenv()) or _G
 		local queueFunction =
@@ -5449,7 +5449,7 @@ end
 	if not teleportSetupOk then
 		warn("[SUITE] Teleport hook setup failed (suite is still running): " .. tostring(teleportSetupError))
 	end
-end
+end)()
 ]====]
 
 -- Re-fetch the current master launcher on every manual re-execution as well as
