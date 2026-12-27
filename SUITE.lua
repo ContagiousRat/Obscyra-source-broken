@@ -3083,6 +3083,7 @@ local function ragebotFindHidePart(root, character)
 	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
+			and part.Size.X >= 6 and part.Size.Y >= 6 and part.Size.Z >= 6
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character) then
 			local offset = part.Position - root.Position
@@ -3159,20 +3160,24 @@ local function ragebotStep()
 	if not ragebotWasActive then
 		ragebotWasActive = true
 		ragebotPhase = "hide"
-		ragebotTeleportToHidePart(root, character)
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
-		return
 	end
 
-	if now < ragebotPhaseEndsAt then return end
+	-- Keep teleporting on every RenderStep frame throughout the current phase.
+	if now >= ragebotPhaseEndsAt then
+		if ragebotPhase == "hide" then
+			ragebotPhase = "attack"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+		else
+			ragebotPhase = "hide"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		end
+	end
+
 	if ragebotPhase == "hide" then
-		ragebotPhase = "attack"
-		ragebotTeleportAboveEnemy(root)
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
-	else
-		ragebotPhase = "hide"
 		ragebotTeleportToHidePart(root, character)
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+	else
+		ragebotTeleportAboveEnemy(root)
 	end
 end
 
