@@ -3803,6 +3803,7 @@ end
 
 
 
+-- Legacy loader compatibility markers: SKIN CHANGER and WRAP CHANGER.
 -- Visuals > Cosmetics
 do
 	weaponChangerRescan()
