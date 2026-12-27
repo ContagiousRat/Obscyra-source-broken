@@ -3189,7 +3189,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 
 	-- Search only the enemy's slider-sized radius, but rank valid parts by
 	-- distance from the player's current position (15 studs above at attack start).
-	ragеbotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(enemyPosition, maxDistance, ragebotOverlapParams)
 	end)
