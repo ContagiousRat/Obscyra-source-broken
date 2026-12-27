@@ -3187,7 +3187,10 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not ok or type(parts) ~= "table" then return false end
 
 	local bestPart, bestPosition, bestDistance = nil, nil, math.huge
-	local rootClearance = math.max(root.Size.X, root.Size.Y, root.Size.Z) * 0.5
+	-- Use the whole avatar's oriented bounding box, not just the root part.
+	-- Project its half-extents onto each candidate part's local axes so the
+	-- entire character fits inside even when the hiding part is rotated.
+	local boundsCFrame, boundsSize = character:GetBoundingBox()
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
@@ -3196,16 +3199,27 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
 			local localEnemy = part.CFrame:PointToObjectSpace(targetRoot.Position)
 			local half = part.Size * 0.5
-			local margin = math.min(rootClearance, math.min(half.X, math.min(half.Y, half.Z)) - 0.1)
-			local localPoint = Vector3.new(
-				math.clamp(localEnemy.X, -half.X + margin, half.X - margin),
-				math.clamp(localEnemy.Y, -half.Y + margin, half.Y - margin),
-				math.clamp(localEnemy.Z, -half.Z + margin, half.Z - margin)
+			local boundsRight = part.CFrame:VectorToObjectSpace(boundsCFrame.RightVector)
+			local boundsUp = part.CFrame:VectorToObjectSpace(boundsCFrame.UpVector)
+			local boundsLook = part.CFrame:VectorToObjectSpace(boundsCFrame.LookVector)
+			local avatarHalf = Vector3.new(
+				(math.abs(boundsRight.X) * boundsSize.X + math.abs(boundsUp.X) * boundsSize.Y + math.abs(boundsLook.X) * boundsSize.Z) * 0.5,
+				(math.abs(boundsRight.Y) * boundsSize.X + math.abs(boundsUp.Y) * boundsSize.Y + math.abs(boundsLook.Y) * boundsSize.Z) * 0.5,
+				(math.abs(boundsRight.Z) * boundsSize.X + math.abs(boundsUp.Z) * boundsSize.Y + math.abs(boundsLook.Z) * boundsSize.Z) * 0.5
 			)
-			local worldPoint = part.CFrame:PointToWorldSpace(localPoint)
-			local distance = (worldPoint - targetRoot.Position).Magnitude
-			if distance < bestDistance then
-				bestPart, bestPosition, bestDistance = part, worldPoint, distance
+			local clearance = avatarHalf + Vector3.new(0.15, 0.15, 0.15)
+			local limit = half - clearance
+			if limit.X > 0 and limit.Y > 0 and limit.Z > 0 then
+				local localPoint = Vector3.new(
+					math.clamp(localEnemy.X, -limit.X, limit.X),
+					math.clamp(localEnemy.Y, -limit.Y, limit.Y),
+					math.clamp(localEnemy.Z, -limit.Z, limit.Z)
+				)
+				local worldPoint = part.CFrame:PointToWorldSpace(localPoint)
+				local distance = (worldPoint - targetRoot.Position).Magnitude
+				if distance < bestDistance then
+					bestPart, bestPosition, bestDistance = part, worldPoint, distance
+				end
 			end
 		end
 	end
