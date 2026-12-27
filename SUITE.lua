@@ -3100,7 +3100,9 @@ local function weaponApplySkin(weaponName, skinName)
 		return true
 	end
 	for otherWeapon, record in pairs(weaponChanger.skinApplied) do
-		if otherWeapon ~= weaponName and record.skinName == skinName then weaponRestoreSkin(otherWeapon) end
+		if otherWeapon ~= weaponName and record.skinName == skinName then
+			weaponRestoreSkin(otherWeapon)
+		end
 	end
 	weaponRestoreSkin(weaponName)
 
@@ -3115,31 +3117,46 @@ local function weaponApplySkin(weaponName, skinName)
 			baseKey = currentSkin
 		end
 	end
-	local skinlocal function weaponRestoreWrap()
+	local skinModel = skinInfo.model
+	if not baseModel or not baseModel.Parent or not skinModel or not skinModel.Parent then
+		weaponChanger.skinStatus = "Weapon or skin model is no longer available; refresh"
+		return false
+	end
+	if baseModel == skinModel then
+		weaponChanger.skinStatus = "Selected skin is already the active model"
+		return false
+	end
+
+	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
+	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
+	local swapped = weaponSwapModelContents(baseModel, skinModel)
+	if not swapped then
+		weaponRestoreDefinitionSwaps(definitions)
+		weaponRestoreCodeNames(codeNames)
+		weaponChanger.skinStatus = "Could not swap the weapon model contents"
+		return false
+	end
+	weaponChanger.skinApplied[weaponName] = {
+		skinName = skinName,
+		baseModel = baseModel,
+		skinModel = skinModel,
+		definitions = definitions,
+		codeNames = codeNames,
+		baseKey = baseKey,
+	}
+	weaponChanger.skinStatus = skinName .. " applied to " .. weaponName .. " (respawn may be required)"
+	return true
+end
+
+local function weaponRestoreWrap()
 	local record = weaponChanger.wrapApplied.__global
 	if not record then return false end
 	weaponRestoreDefinitionSwaps(record.records or {})
 	weaponChanger.wrapApplied.__global = nil
 	return true
-endics = record.cosmetics
-	local currentFrom, currentTo = rawget(cosmetics, record.fromName), rawget(cosmetics, record.toName)
-	if currentFrom == record.originalTo and currentTo == record.originalFrom then
-		local wasReadonly = false
-		if type(isreadonly) == "function" then pcall(function() wasReadonly = isreadonly(cosmetics) end) end
-		local writable = not wasReadonly or (type(setreadonly) == "function" and pcall(setreadonly, cosmetics, false))
-		if writable then
-			local restored = pcall(function()
-				rawset(cosmetics, record.fromName, record.originalFrom)
-				rawset(cosmetics, record.toName, record.originalTo)
-			end)
-			if wasReadonly then pcall(setreadonly, cosmetics, true) end
-			if not restored then
-				weaponChanger.wrapStatus = "Could not restore wrap definitions"
-				return false
-			end
-		end
-	end
-	weaponChanger.wrapApplied._local function weaponApplyWrap(fromName, toName)
+end
+
+local function weaponApplyWrap(fromName, toName)
 	local cosmetics = weaponFindCosmeticsTable()
 	weaponChanger.cosmetics = cosmetics
 	if type(cosmetics) ~= "table" then
@@ -3170,17 +3187,19 @@ endics = record.cosmetics
 	end
 	weaponRestoreWrap()
 	-- Match Obscyra's redirect_defs approach: exchange named definition
-	-- entries in every live dictionary that owns both definitions, rather
-	-- than swapping two entries in one assumed Cosmetics export.
+	-- entries in every live dictionary that owns both definitions.
 	local records = weaponFindDefinitionSwaps(fromName, toName)
 	if #records == 0 then
 		weaponChanger.wrapStatus = "Wrap definitions found, but no live definition dictionaries could be redirected"
 		return false
 	end
-	weaponChanger.wrapApplied.__global = { records = records, fromName = fromName, toName = toName }
-	weaponChanger.wrapStatus = fromName .. " now displays as " .. toName .. " (" .. tostring(#records) .. " definition table(s))"
-	return true
-endwrapStatus = fromName .. " now displays as " .. toName .. " across all weapons"
+	weaponChanger.wrapApplied.__global = {
+		records = records,
+		fromName = fromName,
+		toName = toName,
+	}
+	weaponChanger.wrapStatus = fromName .. " now displays as " .. toName
+		.. " (" .. tostring(#records) .. " definition table(s))"
 	return true
 end
 
