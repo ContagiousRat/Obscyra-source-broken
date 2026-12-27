@@ -3180,12 +3180,11 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	local enemyCharacter = targetRoot.Parent
 	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
-		-- Search the whole playable map, not just a 300-stud bubble around the enemy.
-		return workspace:GetPartBoundsInRadius(targetRoot.Position, 10000, ragebotOverlapParams)
+		-- Re-query the full map around the enemy on every attack frame.
+		return workspace:GetPartBoundsInRadius(targetRoot.Position, 100000, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
-	local boundsCFrame, boundsSize = character:GetBoundingBox()
 	local candidates = {}
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
@@ -3193,27 +3192,14 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			and not part:IsDescendantOf(character)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local right = part.CFrame:VectorToObjectSpace(boundsCFrame.RightVector)
-			local up = part.CFrame:VectorToObjectSpace(boundsCFrame.UpVector)
-			local look = part.CFrame:VectorToObjectSpace(boundsCFrame.LookVector)
-			local avatarHalf = Vector3.new(
-				(math.abs(right.X) * boundsSize.X + math.abs(up.X) * boundsSize.Y + math.abs(look.X) * boundsSize.Z) * 0.5,
-				(math.abs(right.Y) * boundsSize.X + math.abs(up.Y) * boundsSize.Y + math.abs(look.Y) * boundsSize.Z) * 0.5,
-				(math.abs(right.Z) * boundsSize.X + math.abs(up.Z) * boundsSize.Y + math.abs(look.Z) * boundsSize.Z) * 0.5
-			)
-			local half = part.Size * 0.5
-			if half.X > avatarHalf.X + 0.15
-				and half.Y > avatarHalf.Y + 0.15
-				and half.Z > avatarHalf.Z + 0.15 then
-				table.insert(candidates, {
-					part = part,
-					distance = (part.Position - targetRoot.Position).Magnitude
-				})
-			end
+			table.insert(candidates, {
+				part = part,
+				distance = (part.Position - targetRoot.Position).Magnitude
+			})
 		end
 	end
 
-	-- Sort the full fresh candidate list so the nearest clear center always wins.
+	-- Re-rank all eligible parts against the enemy's CURRENT position.
 	table.sort(candidates, function(a, b)
 		return a.distance < b.distance
 	end)
@@ -3237,12 +3223,11 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			return true
 		end)
 		if rayOk and not blocked then
-			local moved = pcall(function()
+			return pcall(function()
 				root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyAngularVelocity = Vector3.zero
 			end)
-			return moved
 		end
 	end
 	return false
