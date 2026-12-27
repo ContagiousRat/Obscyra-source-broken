@@ -3388,8 +3388,9 @@ end
 
 weaponChanger.weaponTryApplySavedConfig = function()
 	local data = weaponChanger.weaponSavedConfig
-	if type(data) ~= "table" then return false end
+	if type(data) ~= "table" then return false, 0, 0 end
 	local appliedAny = false
+	local appliedCount, pendingCount = 0, 0
 	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
 	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
 	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
@@ -3413,14 +3414,29 @@ weaponChanger.weaponTryApplySavedConfig = function()
 					if weaponApplySkin(weaponName, skinName) then appliedAny = true end
 				end
 				active = weaponChanger.skinApplied[weaponName]
-				if not active or active.skinName ~= skinName then skinsReady = false end
+				if active and active.skinName == skinName then
+					appliedCount += 1
+				else
+					skinsReady = false
+					pendingCount += 1
+				end
 			else
 				skinsReady = false
+				pendingCount += 1
 			end
 		end
 	end
-	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then weaponChanger.selectedWeapon = wantedWeapon end
-	if wantedSkin ~= "" then weaponChanger.selectedSkin = wantedSkin end
+	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then
+		weaponChanger.selectedWeapon = wantedWeapon
+		local remembered = desiredSkins[wantedWeapon]
+		if type(remembered) == "string" and remembered ~= "" then
+			weaponChanger.selectedSkin = remembered
+		elseif wantedSkin ~= "" then
+			weaponChanger.selectedSkin = wantedSkin
+		end
+	elseif wantedSkin ~= "" then
+		weaponChanger.selectedSkin = wantedSkin
+	end
 	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
 		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
 		local active = weaponChanger.wrapApplied.__global
@@ -3431,23 +3447,43 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	local activeWrap = weaponChanger.wrapApplied.__global
 	local wrapReady = wantedFrom == "" or wantedTo == "" or (activeWrap and activeWrap.fromName == wantedFrom and activeWrap.toName == wantedTo)
 	weaponChanger.weaponAutoApplyPending = not skinsReady or not wrapReady
-	return appliedAny
+	return appliedAny, appliedCount, pendingCount
 end
 
 local function loadWeaponConfig()
 	if type(readfile) ~= "function" then return false, "Executor readfile support is required." end
-	local ok, raw = pcall(readfile, WEAPON_CONFIG_PATH)
-	if (not ok or type(raw) ~= "string") and LEGACY_WEAPON_CONFIG_PATH ~= WEAPON_CONFIG_PATH then
-		ok, raw = pcall(readfile, LEGACY_WEAPON_CONFIG_PATH)
+	-- Prefer the AimbotSuite copy; retain the root file as a compatibility fallback.
+	local paths = { LEGACY_WEAPON_CONFIG_PATH, WEAPON_CONFIG_PATH }
+	local data, loadedPath, decodeError
+	for _, path in ipairs(paths) do
+		local readOk, raw = pcall(readfile, path)
+		if readOk and type(raw) == "string" then
+			local decoded, candidate = pcall(HttpService.JSONDecode, HttpService, raw)
+			if decoded and type(candidate) == "table" then
+				data, loadedPath = candidate, path
+				break
+			else
+				decodeError = path .. " is corrupted"
+			end
+		end
 	end
-	if not ok or type(raw) ~= "string" then return false, "No saved weapon cosmetics config found." end
-	local decoded, data = pcall(HttpService.JSONDecode, HttpService, raw)
-	if not decoded or type(data) ~= "table" then return false, "Weapon cosmetics config is corrupted." end
+	if not data then
+		if decodeError then return false, "No valid weapon config found; " .. decodeError .. "." end
+		return false, "No saved weapon cosmetics config found."
+	end
 	weaponChanger.weaponSavedConfig = data
 	weaponChanger.weaponAutoApplyPending = true
 	weaponChangerRescan()
-	weaponChanger.weaponTryApplySavedConfig()
-	return true, weaponChanger.weaponAutoApplyPending and "Weapon config loaded; waiting for assets to replicate." or "Weapon config loaded and applied."
+	local _, appliedCount, pendingCount = weaponChanger.weaponTryApplySavedConfig()
+	local message = "Loaded " .. tostring(appliedCount or 0) .. " saved skin(s)"
+	if (pendingCount or 0) > 0 then
+		message = message .. "; " .. tostring(pendingCount) .. " waiting for matching assets"
+	elseif weaponChanger.weaponAutoApplyPending then
+		message = message .. "; wrap settings are still waiting for definitions"
+	else
+		message = message .. " and applied all available settings"
+	end
+	return true, message .. " from " .. loadedPath .. "."
 end
 
 
