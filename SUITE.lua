@@ -5217,31 +5217,35 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 end)
 
 if autoloadConfigName then
-	local ok, message = loadConfig(autoloadConfigName)
-	if ok then
-		warn("[SUITE] Autoloaded config: " .. autoloadConfigName)
-	else
-		warn("[SUITE] Autoload failed: " .. tostring(message))
-	end
+	(function()
+		local ok, message = loadConfig(autoloadConfigName)
+		if ok then
+			warn("[SUITE] Autoloaded config: " .. autoloadConfigName)
+		else
+			warn("[SUITE] Autoload failed: " .. tostring(message))
+		end
+	end)()
 end
 
--- Finish UI startup defensively. Autoload runs after the UI is constructed, so
--- report any error here instead of silently stopping after the autoload message.
-local uiStartupOk, uiStartupError = pcall(function()
-	showTab("Combat")
-	applyTheme()
-	if gui then gui.Enabled = true end
-	if window then setMenuVisible(true) end
-end)
-if uiStartupOk then
-	warn("[SUITE] UI startup complete.")
-else
-	warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
-	pcall(function()
+-- Finish UI startup defensively. Keep startup temporaries out of the main
+-- chunk's local-register table; this file is close to Luau's 200-local limit.
+(function()
+	local uiStartupOk, uiStartupError = pcall(function()
+		showTab("Combat")
+		applyTheme()
 		if gui then gui.Enabled = true end
 		if window then setMenuVisible(true) end
 	end)
-end
+	if uiStartupOk then
+		warn("[SUITE] UI startup complete.")
+	else
+		warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
+		pcall(function()
+			if gui then gui.Enabled = true end
+			if window then setMenuVisible(true) end
+		end)
+	end
+end)()
 
 -- Register the next teleport's startup immediately. Waiting for OnTeleport.Started
 -- can be too late for executors that snapshot their teleport queue before the event.
