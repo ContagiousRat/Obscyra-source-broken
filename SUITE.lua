@@ -1286,7 +1286,7 @@ local function loadConfig(name)
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
-	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
+	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 50000000)
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
@@ -2365,7 +2365,7 @@ do
 	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	addSlider(section, "Max enemy distance", 100, 500000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
+	addSlider(section, "Max enemy distance", 100, 50000000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1)
 	local function refreshRagebotDistanceSliders()
 		distanceSlider.Visible = not state.ragebot.hideDuringAttack
 	end
@@ -3404,8 +3404,7 @@ local function ragebotZeroVelocity(root)
 end
 
 local function ragebotFindNearestEnemy(root)
-	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 500000)
-	local bestRoot, bestDistance = nil, maxDistance >= 500000 and math.huge or maxDistance
+	local bestRoot, bestDistance = nil, math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 100, 50000000)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
