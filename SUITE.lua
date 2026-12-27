@@ -3446,23 +3446,40 @@ end
 local function rapidFireRestore()
 	for target, fields in pairs(rapidFirePatches) do
 		for key, record in pairs(fields) do
-			-- Do not overwrite a value the game itself changed after our patch.
-			if rawget(target, key) == record.applied then
+			-- Always restore the captured pre-Rapid-Fire value. The game may
+			-- rewrite a patched cooldown while Rapid Fire is active; skipping
+			-- that field would leave it fast after the feature is disabled.
+			local restored = pcall(function()
 				local wasReadonly = false
 				if type(isreadonly) == "function" then
-					pcall(function() wasReadonly = isreadonly(target) end)
+					wasReadonly = isreadonly(target)
 				end
 				local changedReadonly = false
-				if wasReadonly and type(setreadonly) == "function" then
-					changedReadonly = pcall(setreadonly, target, false)
+				if wasReadonly then
+					if type(setreadonly) ~= "function" then
+						error("setreadonly is unavailable")
+					end
+					setreadonly(target, false)
+					changedReadonly = true
 				end
-				pcall(rawset, target, key, record.original)
-				if changedReadonly then pcall(setreadonly, target, true) end
+				rawset(target, key, record.original)
+				if changedReadonly then
+					setreadonly(target, true)
+				end
+			end)
+			-- Keep failed records so Heartbeat can retry instead of losing
+			-- the original values and leaving the weapon permanently patched.
+			if restored then
+				fields[key] = nil
 			end
 		end
-		rapidFirePatches[target] = nil
+		if next(fields) == nil then
+			rapidFirePatches[target] = nil
+		end
 	end
-	rapidFireLibrary = nil
+	if next(rapidFirePatches) == nil then
+		rapidFireLibrary = nil
+	end
 end
 
 local function rapidFireInstallPatches()
