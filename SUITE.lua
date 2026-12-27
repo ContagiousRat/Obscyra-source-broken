@@ -3322,174 +3322,147 @@ weaponsCleanup = function()
 	weaponRestoreAllWraps()
 end
 
-local WEAPON_CONFIG_PATH = "weapon_cosmetics.json"
-local LEGACY_WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_cosmetics.json"
-local WEAPON_CONFIG_PATHS = { WEAPON_CONFIG_PATH, LEGACY_WEAPON_CONFIG_PATH }
+-- Weapon loadout persistence: one canonical file, independent of normal suite configs.
+local WEAPON_CONFIG_PATH = CONFIG_FOLDER .. "/weapon_loadout.json"
 
-local function weaponHasFileReadWrite()
+local function weaponEnsureConfigFolder()
+	if type(isfolder) == "function" and type(makefolder) == "function" then
+		local ok, exists = pcall(isfolder, CONFIG_FOLDER)
+		if ok and not exists then pcall(makefolder, CONFIG_FOLDER) end
+	end
+end
+
+local function weaponConfigFileReady()
 	return type(readfile) == "function" and type(writefile) == "function"
 end
 
-local function saveWeaponConfig()
-	if not weaponHasFileReadWrite() then return false, "Executor readfile/writefile support is required." end
+local function weaponBuildLoadout()
 	local payload = {
-		version = 4,
-		selectedWeapon = weaponChanger.selectedWeapon,
-		selectedSkin = weaponChanger.selectedSkin,
-		selectedWrapFrom = weaponChanger.selectedWrapFrom,
-		selectedWrapTo = weaponChanger.selectedWrapTo,
-		appliedSkins = {},
-		selectedSkins = {},
+		format = "ObscyraWeaponLoadout",
+		version = 1,
+		selectedWeapon = tostring(weaponChanger.selectedWeapon or ""),
+		selectedSkin = tostring(weaponChanger.selectedSkin or ""),
+		skins = {},
+		wrap = {
+			from = tostring(weaponChanger.selectedWrapFrom or ""),
+			to = tostring(weaponChanger.selectedWrapTo or ""),
+		},
 	}
-	-- Keep the user's per-weapon dropdown choices even if a model swap could not
-	-- be applied in the current match. The apply journal is merged as a fallback.
-	for weaponName, skinName in pairs(weaponChanger.selectedSkins) do
-		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
-			payload.selectedSkins[weaponName] = skinName
-			payload.appliedSkins[weaponName] = skinName
+	for weaponName, skinName in pairs(weaponChanger.selectedSkins or {}) do
+		if type(weaponName) == "string" and weaponName ~= ""
+			and type(skinName) == "string" and skinName ~= "" then
+			payload.skins[weaponName] = skinName
 		end
 	end
-	for weaponName, record in pairs(weaponChanger.skinApplied) do
+	for weaponName, record in pairs(weaponChanger.skinApplied or {}) do
 		if type(weaponName) == "string" and type(record) == "table"
 			and type(record.skinName) == "string" and record.skinName ~= "" then
-			payload.appliedSkins[weaponName] = record.skinName
-			payload.selectedSkins[weaponName] = record.skinName
+			payload.skins[weaponName] = record.skinName
 		end
 	end
 	if payload.selectedWeapon ~= "" and payload.selectedSkin ~= "" then
-		payload.selectedSkins[payload.selectedWeapon] = payload.selectedSkin
-		payload.appliedSkins[payload.selectedWeapon] = payload.selectedSkin
+		payload.skins[payload.selectedWeapon] = payload.selectedSkin
 	end
+	return payload
+end
+
+local function saveWeaponConfig()
+	if not weaponConfigFileReady() then
+		return false, "File read/write support is unavailable."
+	end
+	weaponEnsureConfigFolder()
+	local payload = weaponBuildLoadout()
 	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
-	if not ok then return false, "Could not encode weapon config: " .. tostring(encoded) end
-	local savedPaths, errors = {}, {}
-	for _, path in ipairs(WEAPON_CONFIG_PATHS) do
-		local wrote, writeError = pcall(writefile, path, encoded)
-		if wrote then
-			local readOk, verify = pcall(readfile, path)
-			if readOk and verify == encoded then
-				savedPaths[#savedPaths + 1] = path
-			else
-				errors[#errors + 1] = path .. " (write verification failed)"
-			end
-		else
-			errors[#errors + 1] = path .. " (" .. tostring(writeError) .. ")"
-		end
-	end
-	if #savedPaths == 0 then
-		return false, "Save failed. " .. table.concat(errors, "; ")
+	if not ok then return false, "Could not encode loadout: " .. tostring(encoded) end
+	local writeOk, writeError = pcall(writefile, WEAPON_CONFIG_PATH, encoded)
+	if not writeOk then return false, "Save failed: " .. tostring(writeError) end
+	local readOk, verify = pcall(readfile, WEAPON_CONFIG_PATH)
+	if not readOk or verify ~= encoded then
+		return false, "Save verification failed for " .. WEAPON_CONFIG_PATH
 	end
 	weaponChanger.weaponSavedConfig = payload
 	local count = 0
-	for _ in pairs(payload.appliedSkins) do count += 1 end
-	return true, "Saved " .. count .. " weapon skin selection(s) to " .. table.concat(savedPaths, " and ")
-		.. (#errors > 0 and (". Other path: " .. table.concat(errors, "; ")) or ".")
+	for _ in pairs(payload.skins) do count += 1 end
+	return true, "Saved and verified " .. tostring(count) .. " weapon skin choice(s) • " .. WEAPON_CONFIG_PATH
 end
 
 weaponChanger.weaponTryApplySavedConfig = function()
 	local data = weaponChanger.weaponSavedConfig
-	if type(data) ~= "table" then return false, 0, 0 end
-	local appliedAny = false
-	local appliedCount, pendingCount = 0, 0
-	local wantedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
-	local wantedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
-	local wantedFrom = type(data.selectedWrapFrom) == "string" and data.selectedWrapFrom or (type(data.selectedWrap) == "string" and data.selectedWrap or "")
-	local wantedTo = type(data.selectedWrapTo) == "string" and data.selectedWrapTo or ""
-	local desiredSkins = {}
-	local savedSelections = type(data.selectedSkins) == "table" and data.selectedSkins or {}
-	local savedApplied = type(data.appliedSkins) == "table" and data.appliedSkins or {}
-	for name, skin in pairs(savedSelections) do desiredSkins[name] = skin end
-	for name, skin in pairs(savedApplied) do desiredSkins[name] = skin end
-	if wantedSkin ~= "" and wantedWeapon ~= "" and desiredSkins[wantedWeapon] == nil then
-		desiredSkins[wantedWeapon] = wantedSkin
-	end
-	local skinsReady = true
-	for weaponName, skinName in pairs(desiredSkins) do
+	if type(data) ~= "table" then return false, 0, 0, "No loadout is loaded" end
+	local skins = type(data.skins) == "table" and data.skins or {}
+	local applied, pending, details = 0, 0, {}
+	for weaponName, skinName in pairs(skins) do
 		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
-			local info = weaponChanger.skinByName[skinName]
-			local weaponExists = table.find(weaponChanger.weapons, weaponName) ~= nil
-			-- The saved weapon is authoritative. Asset-folder inference can assign
-			-- cross-weapon cosmetics to the wrong category, so do not reject a
-			-- valid skin model solely because its inferred owner differs.
-			if info and info.model and weaponExists then
-				weaponChanger.selectedSkins[weaponName] = skinName
-				local active = weaponChanger.skinApplied[weaponName]
-				if not active or active.skinName ~= skinName then
-					if weaponApplySkin(weaponName, skinName) then appliedAny = true end
-				end
-				active = weaponChanger.skinApplied[weaponName]
-				if active and active.skinName == skinName then
-					appliedCount += 1
-				else
-					skinsReady = false
-					pendingCount += 1
-				end
+			weaponChanger.selectedSkins[weaponName] = skinName
+			local skinInfo = weaponChanger.skinByName[skinName]
+			local hasWeapon = table.find(weaponChanger.weapons, weaponName) ~= nil
+			if not hasWeapon then
+				pending += 1
+				details[#details + 1] = weaponName .. ": weapon asset missing"
+			elseif not skinInfo or not skinInfo.model then
+				pending += 1
+				details[#details + 1] = weaponName .. ": skin asset missing (" .. skinName .. ")"
 			else
-				skinsReady = false
-				pendingCount += 1
+				local active = weaponChanger.skinApplied[weaponName]
+				local success = active and active.skinName == skinName
+				if not success then
+					local callOk, result = pcall(weaponApplySkin, weaponName, skinName)
+					success = callOk and result == true
+					if not callOk then
+						details[#details + 1] = weaponName .. ": apply error " .. tostring(result)
+					elseif not success then
+						details[#details + 1] = weaponName .. ": " .. tostring(weaponChanger.skinStatus)
+					end
+				end
+				if success then applied += 1 else pending += 1 end
 			end
 		end
 	end
-	if wantedWeapon ~= "" and table.find(weaponChanger.weapons, wantedWeapon) then
-		weaponChanger.selectedWeapon = wantedWeapon
-		local remembered = desiredSkins[wantedWeapon]
-		if type(remembered) == "string" and remembered ~= "" then
-			weaponChanger.selectedSkin = remembered
-		elseif wantedSkin ~= "" then
-			weaponChanger.selectedSkin = wantedSkin
-		end
-	elseif wantedSkin ~= "" then
-		weaponChanger.selectedSkin = wantedSkin
+	local selectedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
+	local selectedSkin = type(data.selectedSkin) == "string" and data.selectedSkin or ""
+	if selectedWeapon ~= "" and table.find(weaponChanger.weapons, selectedWeapon) then
+		weaponChanger.selectedWeapon = selectedWeapon
+		weaponChanger.selectedSkin = weaponChanger.selectedSkins[selectedWeapon] or selectedSkin
+	elseif weaponChanger.selectedWeapon == "" and #weaponChanger.weapons > 0 then
+		weaponChanger.selectedWeapon = weaponChanger.weapons[1]
+		weaponChanger.selectedSkin = weaponChanger.selectedSkins[weaponChanger.selectedWeapon] or ""
 	end
-	if wantedFrom ~= "" and wantedTo ~= "" and table.find(weaponChanger.wraps, wantedFrom) and table.find(weaponChanger.wraps, wantedTo) then
-		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = wantedFrom, wantedTo
-		local active = weaponChanger.wrapApplied.__global
-		if not active or active.fromName ~= wantedFrom or active.toName ~= wantedTo then
-			if weaponApplyWrap(wantedFrom, wantedTo) then appliedAny = true end
+	local wrap = type(data.wrap) == "table" and data.wrap or {}
+	local fromName = type(wrap.from) == "string" and wrap.from or ""
+	local toName = type(wrap.to) == "string" and wrap.to or ""
+	local wrapOk = true
+	if fromName ~= "" and toName ~= "" then
+		weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = fromName, toName
+		if not (weaponChanger.wrapApplied.__global
+			and weaponChanger.wrapApplied.__global.fromName == fromName
+			and weaponChanger.wrapApplied.__global.toName == toName) then
+			wrapOk = weaponApplyWrap(fromName, toName) == true
 		end
 	end
-	local activeWrap = weaponChanger.wrapApplied.__global
-	local wrapReady = wantedFrom == "" or wantedTo == "" or (activeWrap and activeWrap.fromName == wantedFrom and activeWrap.toName == wantedTo)
-	weaponChanger.weaponAutoApplyPending = not skinsReady or not wrapReady
-	return appliedAny, appliedCount, pendingCount
+	weaponChanger.weaponAutoApplyPending = pending > 0 or not wrapOk
+	local detailText = #details > 0 and (" | " .. table.concat(details, " ; ")) or ""
+	if not wrapOk then detailText ..= " | Wrap replacement is waiting for live definitions" end
+	return applied > 0, applied, pending, detailText
 end
 
 local function loadWeaponConfig()
-	if type(readfile) ~= "function" then return false, "Executor readfile support is required." end
-	-- Prefer the AimbotSuite copy; retain the root file as a compatibility fallback.
-	local paths = { LEGACY_WEAPON_CONFIG_PATH, WEAPON_CONFIG_PATH }
-	local data, loadedPath, decodeError
-	for _, path in ipairs(paths) do
-		local readOk, raw = pcall(readfile, path)
-		if readOk and type(raw) == "string" then
-			local decoded, candidate = pcall(HttpService.JSONDecode, HttpService, raw)
-			if decoded and type(candidate) == "table" then
-				data, loadedPath = candidate, path
-				break
-			else
-				decodeError = path .. " is corrupted"
-			end
-		end
+	if type(readfile) ~= "function" then return false, "File read support is unavailable." end
+	local readOk, raw = pcall(readfile, WEAPON_CONFIG_PATH)
+	if not readOk or type(raw) ~= "string" or raw == "" then
+		return false, "No loadout found at " .. WEAPON_CONFIG_PATH .. ". Save a new loadout first."
 	end
-	if not data then
-		if decodeError then return false, "No valid weapon config found; " .. decodeError .. "." end
-		return false, "No saved weapon cosmetics config found."
+	local decodeOk, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not decodeOk or type(data) ~= "table" or type(data.skins) ~= "table" then
+		return false, "Loadout file is invalid or corrupted."
 	end
 	weaponChanger.weaponSavedConfig = data
 	weaponChanger.weaponAutoApplyPending = true
 	weaponChangerRescan()
-	local _, appliedCount, pendingCount = weaponChanger.weaponTryApplySavedConfig()
-	local message = "Loaded " .. tostring(appliedCount or 0) .. " saved skin(s)"
-	if (pendingCount or 0) > 0 then
-		message = message .. "; " .. tostring(pendingCount) .. " waiting for matching assets"
-	elseif weaponChanger.weaponAutoApplyPending then
-		message = message .. "; wrap settings are still waiting for definitions"
-	else
-		message = message .. " and applied all available settings"
-	end
-	return true, message .. " from " .. loadedPath .. "."
+	local _, applied, pending, details = weaponChanger.weaponTryApplySavedConfig()
+	local message = "Loaded loadout: " .. tostring(applied) .. " skin(s) applied"
+	if pending > 0 then message ..= ", " .. tostring(pending) .. " pending" end
+	return true, message .. tostring(details or "") .. " • " .. WEAPON_CONFIG_PATH
 end
-
 
 -- Window
 ---------------------------------------------------------------------------
@@ -3675,68 +3648,14 @@ playerMovementContent.LayoutOrder = nextOrder(playerPage)
 playerMovementContent.Parent = playerPage
 addList(playerMovementContent, 10)
 
-local visualsTabs = Instance.new("Frame")
-visualsTabs.Size = UDim2.new(1, 0, 0, 30)
-visualsTabs.BackgroundTransparency = 1
-visualsTabs.LayoutOrder = nextOrder(visualsPage)
-visualsTabs.Parent = visualsPage
-local visualsTabLayout = Instance.new("UIListLayout")
-visualsTabLayout.FillDirection = Enum.FillDirection.Horizontal
-visualsTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-visualsTabLayout.Padding = UDim.new(0, 8)
-visualsTabLayout.Parent = visualsTabs
+local playerWeaponsContent = Instance.new("Frame")
+playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
+playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
+playerWeaponsContent.BackgroundTransparency = 1
+playerWeaponsContent.LayoutOrder = nextOrder(playerPage)
+playerWeaponsContent.Parent = playerPage
+addList(playerWeaponsContent, 10)
 
-local visualsContent = Instance.new("Frame")
-visualsContent.Size = UDim2.new(1, 0, 0, 0)
-visualsContent.AutomaticSize = Enum.AutomaticSize.Y
-visualsContent.BackgroundTransparency = 1
-visualsContent.LayoutOrder = nextOrder(visualsPage)
-visualsContent.Parent = visualsPage
-addList(visualsContent, 0)
-
-local visualsWeaponsContent = Instance.new("Frame")
-visualsWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
-visualsWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
-visualsWeaponsContent.BackgroundTransparency = 1
-visualsWeaponsContent.Visible = false
-visualsWeaponsContent.Parent = visualsContent
-addList(visualsWeaponsContent, 10)
-
-local activeVisualsSubtab = "Visuals"
-local visualsSubtabButtons = {}
-local function setVisualsSubtab(name)
-	activeVisualsSubtab = name
-	visualsWeaponsContent.Visible = name == "Weapons"
-	for _, child in ipairs(visualsContent:GetChildren()) do
-		if child ~= visualsWeaponsContent and child:IsA("Frame") then child.Visible = name == "Visuals" end
-	end
-	for tabName, button in pairs(visualsSubtabButtons) do
-		local selected = tabName == name
-		button.BackgroundColor3 = selected and theme.Element or theme.Panel
-		button.TextColor3 = selected and theme.Accent or theme.SubText
-	end
-end
-for _, name in ipairs({ "Visuals", "Weapons" }) do
-	local button = Instance.new("TextButton")
-	button.Size = UDim2.new(0.5, -4, 1, 0)
-	button.AutoButtonColor = false
-	button.BorderSizePixel = 0
-	button.Font = Enum.Font.GothamBold
-	button.TextSize = 12
-	button.Text = name
-	button.Parent = visualsTabs
-	addCorner(button, 6)
-	button.MouseButton1Click:Connect(function() setVisualsSubtab(name) end)
-	visualsSubtabButtons[name] = button
-end
-table.insert(refreshers, function()
-	for tabName, button in pairs(visualsSubtabButtons) do
-		local selected = tabName == activeVisualsSubtab
-		button.BackgroundColor3 = selected and theme.Element or theme.Panel
-		button.TextColor3 = selected and theme.Accent or theme.SubText
-	end
-end)
-setVisualsSubtab("Visuals")
 -- Combat: Aimbot
 do
 	local section = makeSection(combatPage, "Aimbot")
@@ -3884,86 +3803,129 @@ end
 
 
 
--- Visuals > Weapons
+-- Player > Weapons
 do
 	weaponChangerRescan()
-	local skinSection = makeSection(visualsWeaponsContent, "SKIN CHANGER")
-	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
-	local wrapStatus
-	addDynamicDropdown(skinSection, "Weapon", function() return weaponChanger.weapons end,
-		function() return weaponChanger.selectedWeapon end, function(value)
-			weaponChanger.selectedWeapon = value
-			local options = weaponChanger.skinsByWeapon[value] or {}
-			local remembered = weaponChanger.selectedSkins[value]
-			if remembered and table.find(options, remembered) then
-				weaponChanger.selectedSkin = remembered
-			elseif not table.find(options, weaponChanger.selectedSkin) then
-				weaponChanger.selectedSkin = options[1] or ""
-			end
-			if weaponChanger.selectedSkin ~= "" then
-				weaponChanger.selectedSkins[value] = weaponChanger.selectedSkin
-				weaponApplySkin(value, weaponChanger.selectedSkin)
-			end
-		end)
-	addDynamicDropdown(skinSection, "Skin", function() return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {} end,
-		function() return weaponChanger.selectedSkin end, function(value)
-			weaponChanger.selectedSkin = value
-			if weaponChanger.selectedWeapon ~= "" then
-				weaponChanger.selectedSkins[weaponChanger.selectedWeapon] = value
-			end
-			weaponApplySkin(weaponChanger.selectedWeapon, value)
-			skinStatus.Text = weaponChanger.skinStatus
-		end)
-	addButton(skinSection, "Restore selected weapon", false, function()
-		weaponRestoreSkin(weaponChanger.selectedWeapon)
-		weaponChanger.skinStatus = "Restored " .. tostring(weaponChanger.selectedWeapon)
+	local skinSection = makeSection(playerWeaponsContent, "SKIN LOADOUT")
+	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 42)
+	local function refreshSkinStatus()
 		skinStatus.Text = weaponChanger.skinStatus
-	end)
-	addButton(skinSection, "Restore all skins", false, function()
-		weaponRestoreAllSkins()
-		weaponChanger.skinStatus = "All skin changes restored"
-		skinStatus.Text = weaponChanger.skinStatus
+	end
+
+	addDynamicDropdown(skinSection, "Weapon", function()
+		return weaponChanger.weapons
+	end, function()
+		return weaponChanger.selectedWeapon
+	end, function(value)
+		weaponChanger.selectedWeapon = value
+		local remembered = weaponChanger.selectedSkins[value]
+		local choices = weaponChanger.skinsByWeapon[value] or {}
+		if remembered then
+			weaponChanger.selectedSkin = remembered
+		elseif not table.find(choices, weaponChanger.selectedSkin) then
+			weaponChanger.selectedSkin = choices[1] or ""
+		end
+		refreshAll()
 	end)
 
-	local wrapSection = makeSection(visualsWeaponsContent, "WRAP CHANGER")
-	addDynamicDropdown(wrapSection, "Replace this wrap", function()
+	addDynamicDropdown(skinSection, "Skin", function()
+		return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {}
+	end, function()
+		return weaponChanger.selectedSkin
+	end, function(value)
+		weaponChanger.selectedSkin = value
+		if weaponChanger.selectedWeapon ~= "" then
+			weaponChanger.selectedSkins[weaponChanger.selectedWeapon] = value
+		end
+		weaponChanger.skinStatus = "Selected " .. value .. " for " .. weaponChanger.selectedWeapon .. " • press Apply skin"
+		refreshSkinStatus()
+	end)
+
+	addButton(skinSection, "Apply skin", false, function()
+		local weaponName, skinName = weaponChanger.selectedWeapon, weaponChanger.selectedSkin
+		if weaponName == "" or skinName == "" then
+			weaponChanger.skinStatus = "Choose a weapon and skin first"
+		else
+			weaponChanger.selectedSkins[weaponName] = skinName
+			local ok, result = pcall(weaponApplySkin, weaponName, skinName)
+			if not ok then
+				weaponChanger.skinStatus = "Apply error: " .. tostring(result)
+			elseif result then
+				weaponChanger.skinStatus = "Applied " .. skinName .. " → " .. weaponName
+			end
+		end
+		refreshSkinStatus()
+	end)
+	addButton(skinSection, "Restore selected weapon", false, function()
+		local weaponName = weaponChanger.selectedWeapon
+		local restored = weaponRestoreSkin(weaponName)
+		weaponChanger.skinStatus = restored and ("Restored " .. weaponName) or ("No active skin on " .. weaponName)
+		refreshSkinStatus()
+	end)
+	addButton(skinSection, "Restore all skins", true, function()
+		weaponRestoreAllSkins()
+		weaponChanger.skinStatus = "Restored all active skin swaps"
+		refreshSkinStatus()
+	end)
+
+	local wrapSection = makeSection(playerWeaponsContent, "WRAP REPLACEMENT")
+	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 38)
+	addDynamicDropdown(wrapSection, "Original wrap", function()
 		return weaponChanger.wraps
-	end, function() return weaponChanger.selectedWrapFrom end, function(value)
+	end, function()
+		return weaponChanger.selectedWrapFrom
+	end, function(value)
 		weaponChanger.selectedWrapFrom = value
-		if weaponChanger.selectedWrapTo ~= "" then weaponApplyWrap(value, weaponChanger.selectedWrapTo) end
-		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
+		wrapStatus.Text = "Selected original wrap: " .. value
 	end)
-	addDynamicDropdown(wrapSection, "With this wrap", function()
+	addDynamicDropdown(wrapSection, "Replacement wrap", function()
 		return weaponChanger.wraps
-	end, function() return weaponChanger.selectedWrapTo end, function(value)
+	end, function()
+		return weaponChanger.selectedWrapTo
+	end, function(value)
 		weaponChanger.selectedWrapTo = value
-		if weaponChanger.selectedWrapFrom ~= "" then weaponApplyWrap(weaponChanger.selectedWrapFrom, value) end
-		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
+		wrapStatus.Text = "Selected replacement wrap: " .. value
 	end)
-	wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
-	weaponChanger.weaponRefreshUi = function()
-		if skinStatus then skinStatus.Text = weaponChanger.skinStatus end
-		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
-	end
+	addButton(wrapSection, "Apply wrap replacement", false, function()
+		local ok, result = pcall(weaponApplyWrap, weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo)
+		if not ok then
+			weaponChanger.wrapStatus = "Apply error: " .. tostring(result)
+		end
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end)
 	addButton(wrapSection, "Restore wrap replacement", false, function()
 		local restored = weaponRestoreWrap()
 		weaponChanger.wrapStatus = restored and "Wrap replacement restored" or "No active wrap replacement"
 		wrapStatus.Text = weaponChanger.wrapStatus
 	end)
 
-	local persistenceSection = makeSection(visualsWeaponsContent, "WEAPON CONFIG")
-	local weaponConfigStatus = addNote(persistenceSection, "Saved separately from normal suite configs.", 22)
-	addButton(persistenceSection, "Save weapon config", false, function()
+	local configSection = makeSection(playerWeaponsContent, "LOADOUT CONFIG")
+	local configStatus = addNote(configSection, "No loadout loaded yet.", 42)
+	addButton(configSection, "Save loadout", false, function()
 		local _, message = saveWeaponConfig()
-		weaponConfigStatus.Text = message
+		configStatus.Text = message
 	end)
-	addButton(persistenceSection, "Load weapon config", false, function()
+	addButton(configSection, "Load loadout", false, function()
 		local _, message = loadWeaponConfig()
-		weaponConfigStatus.Text = message
-		skinStatus.Text = weaponChanger.skinStatus
+		configStatus.Text = message
+		refreshSkinStatus()
 		wrapStatus.Text = weaponChanger.wrapStatus
 		refreshAll()
 	end)
+	addButton(configSection, "Refresh weapon assets", false, function()
+		local ok, err = pcall(weaponChangerRescan)
+		if not ok then
+			weaponChanger.skinStatus = "Refresh failed: " .. tostring(err)
+		end
+		refreshSkinStatus()
+		wrapStatus.Text = weaponChanger.wrapStatus
+		refreshAll()
+	end)
+
+	weaponChanger.weaponRefreshUi = function()
+		refreshSkinStatus()
+		wrapStatus.Text = weaponChanger.wrapStatus
+	end
 end
 
 
@@ -3973,6 +3935,7 @@ end
 task.spawn(function()
 	task.wait(2)
 	if type(readfile) == "function" then
+		weaponEnsureConfigFolder()
 		local loaded, message = loadWeaponConfig()
 		if not loaded and message ~= "No saved weapon cosmetics config found." then
 			warn("[SUITE] Weapon config autoload: " .. tostring(message))
