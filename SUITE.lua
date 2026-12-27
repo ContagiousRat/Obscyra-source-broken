@@ -3177,9 +3177,6 @@ end
 
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Rank qualifying parts by center-to-enemy distance. A candidate is only
-	-- accepted when the ray from its center to the enemy is unobstructed by
-	-- any other collidable part (the candidate itself is excluded from the ray).
 	local enemyCharacter = targetRoot.Parent
 	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
@@ -3188,15 +3185,13 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not ok or type(parts) ~= "table" then return false end
 
 	local boundsCFrame, boundsSize = character:GetBoundingBox()
-	local bestPart, bestDistance = nil, math.huge
+	local candidates = {}
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			-- Ensure the full avatar can fit around the part center, including
-			-- when the candidate part is rotated relative to the character.
 			local right = part.CFrame:VectorToObjectSpace(boundsCFrame.RightVector)
 			local up = part.CFrame:VectorToObjectSpace(boundsCFrame.UpVector)
 			local look = part.CFrame:VectorToObjectSpace(boundsCFrame.LookVector)
@@ -3209,37 +3204,47 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			if half.X > avatarHalf.X + 0.15
 				and half.Y > avatarHalf.Y + 0.15
 				and half.Z > avatarHalf.Z + 0.15 then
-				local distance = (part.Position - targetRoot.Position).Magnitude
-				if distance < bestDistance then
-					local direction = targetRoot.Position - part.Position
-					local rayOk, blocked = pcall(function()
-						local exclusions = { character, enemyCharacter, part }
-						for _ = 1, 32 do
-							ragebotRaycastParams.FilterDescendantsInstances = exclusions
-							local hit = workspace:Raycast(part.Position, direction, ragebotRaycastParams)
-							if not hit then return false end
-							local hitPart = hit.Instance
-							if not hitPart:IsA("BasePart")
-								or (hitPart.Transparency == 0 and hitPart.LocalTransparencyModifier == 0) then
-								return true
-							end
-							table.insert(exclusions, hitPart)
-						end
-						return true
-					end)
-					if rayOk and not blocked then
-						bestPart, bestDistance = part, distance
-					end
-				end
+				table.insert(candidates, {
+					part = part,
+					distance = (part.Position - targetRoot.Position).Magnitude
+				})
 			end
 		end
 	end
-	if not bestPart then return false end
-	return pcall(function()
-		root.CFrame = CFrame.new(bestPart.Position) * root.CFrame.Rotation
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
+
+	-- Sort the full fresh candidate list so the nearest clear center always wins.
+	table.sort(candidates, function(a, b)
+		return a.distance < b.distance
 	end)
+	ragebotRaycastParams.RespectCanCollide = false
+	for _, candidate in ipairs(candidates) do
+		local part = candidate.part
+		local direction = targetRoot.Position - part.Position
+		local rayOk, blocked = pcall(function()
+			local exclusions = { character, enemyCharacter, part }
+			for _ = 1, 64 do
+				ragebotRaycastParams.FilterDescendantsInstances = exclusions
+				local hit = workspace:Raycast(part.Position, direction, ragebotRaycastParams)
+				if not hit then return false end
+				local hitPart = hit.Instance
+				if not hitPart:IsA("BasePart")
+					or (hitPart.Transparency == 0 and hitPart.LocalTransparencyModifier == 0) then
+					return true
+				end
+				table.insert(exclusions, hitPart)
+			end
+			return true
+		end)
+		if rayOk and not blocked then
+			local moved = pcall(function()
+				root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+			return moved
+		end
+	end
+	return false
 end
 local function ragebotZeroVelocity(root)
 	if not root then return end
