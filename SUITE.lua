@@ -2271,17 +2271,17 @@ end
 
 local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 36)
+	row.Size = UDim2.new(1, 0, 0, 30)
 	row.BackgroundTransparency = 1
 	row.LayoutOrder = nextOrder(parent)
 	row.Parent = parent
 
-	local label = makeLabel(row, labelText, 12, true, "Text")
-	label.Size = UDim2.new(0.34, -8, 1, 0)
+	local label = makeLabel(row, labelText, 13, false, "Text")
+	label.Size = UDim2.new(1, -130, 1, 0)
 
 	local chip = Instance.new("TextButton")
-	chip.Size = UDim2.new(0.66, 0, 0, 32)
-	chip.Position = UDim2.new(0.34, 8, 0.5, -16)
+	chip.Size = UDim2.fromOffset(120, 24)
+	chip.Position = UDim2.new(1, -120, 0.5, -12)
 	chip.AutoButtonColor = false
 	chip.BorderSizePixel = 0
 	chip.Font = Enum.Font.Gotham
@@ -3030,7 +3030,7 @@ local function weaponSafeSwapTableValues(target, firstKey, secondKey)
 	return ok, firstValue, secondValue
 end
 
-local function weaponFindDefinitionSwaps(fromName, toName)
+local function weaponFindDefinitionSwaps(fromName, toName, wrapOnly)
 	local objects = weaponGetGC()
 	local records, seen = {}, {}
 	if not objects then return records end
@@ -3038,8 +3038,16 @@ local function weaponFindDefinitionSwaps(fromName, toName)
 		if type(object) == "table" and not seen[object] then
 			seen[object] = true
 			local fromValue, toValue = rawget(object, fromName), rawget(object, toName)
-			if type(fromValue) == "table" and type(toValue) == "table"
-				and (rawget(fromValue, "Image") ~= nil or rawget(toValue, "Image") ~= nil) then
+			local isPair = type(fromValue) == "table" and type(toValue) == "table"
+			if isPair then
+				if wrapOnly then
+					isPair = type(rawget(fromValue, "WrapGroups")) == "table"
+						and type(rawget(toValue, "WrapGroups")) == "table"
+				else
+					isPair = rawget(fromValue, "Image") ~= nil or rawget(toValue, "Image") ~= nil
+				end
+			end
+			if isPair then
 				local ok = weaponSafeSwapTableValues(object, fromName, toName)
 				if ok then
 					table.insert(records, { target = object, from = fromName, to = toName, originalFrom = fromValue, originalTo = toValue })
@@ -3242,7 +3250,7 @@ local function weaponApplyWrap(fromName, toName)
 	weaponRestoreWrap()
 	-- Match Obscyra's redirect_defs approach: exchange named definition
 	-- entries in every live dictionary that owns both definitions.
-	local records = weaponFindDefinitionSwaps(fromName, toName)
+	local records = weaponFindDefinitionSwaps(fromName, toName, true)
 	if #records == 0 then
 		weaponChanger.wrapStatus = "Wrap definitions found, but no live definition dictionaries could be redirected"
 		return false
@@ -3384,7 +3392,7 @@ end
 local function weaponBuildLoadout()
 	local payload = {
 		format = "ObscyraWeaponLoadout",
-		version = 1,
+		version = 2,
 		selectedWeapon = tostring(weaponChanger.selectedWeapon or ""),
 		selectedSkin = tostring(weaponChanger.selectedSkin or ""),
 		skins = {},
@@ -3428,7 +3436,9 @@ local function saveWeaponConfig()
 	weaponChanger.weaponSavedConfig = payload
 	local count = 0
 	for _ in pairs(payload.skins) do count += 1 end
-	return true, "Saved and verified " .. tostring(count) .. " weapon skin choice(s) • " .. WEAPON_CONFIG_PATH
+	local wrapsSaved = payload.wrap.from ~= "" and payload.wrap.to ~= ""
+	return true, "Saved and verified " .. tostring(count) .. " skin choice(s) and "
+		.. (wrapsSaved and "wrap replacement" or "wrap settings") .. " • " .. WEAPON_CONFIG_PATH
 end
 
 weaponChanger.weaponTryApplySavedConfig = function()
@@ -3854,7 +3864,7 @@ do
 	weaponChangerRescan()
 
 	local skinSection = makeSection(playerWeaponsContent, "WEAPON SKINS")
-	addNote(skinSection, "Pick a weapon, then pick its skin. Changes apply immediately; each weapon keeps its own selection.", 42)
+	addNote(skinSection, "Pick a weapon, then a skin. Each weapon remembers its own choice.", 34)
 	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 36)
 	local function refreshSkinStatus()
 		skinStatus.Text = weaponChanger.skinStatus
@@ -3890,6 +3900,8 @@ do
 		end
 		refreshAll()
 		autoApplySelectedSkin()
+		local saved, message = saveWeaponConfig()
+		if not saved then weaponChanger.skinStatus ..= " • " .. tostring(message); refreshSkinStatus() end
 	end)
 
 	addDynamicDropdown(skinSection, "SKIN", function()
@@ -3902,6 +3914,8 @@ do
 			weaponChanger.selectedSkins[weaponChanger.selectedWeapon] = value
 		end
 		autoApplySelectedSkin()
+		local saved, message = saveWeaponConfig()
+		if not saved then weaponChanger.skinStatus ..= " • " .. tostring(message); refreshSkinStatus() end
 	end)
 
 	addButton(skinSection, "RESTORE THIS WEAPON", false, function()
@@ -3917,7 +3931,7 @@ do
 	end)
 
 	local wrapSection = makeSection(playerWeaponsContent, "WRAP REPLACEMENT")
-	addNote(wrapSection, "Choose the original wrap and its replacement. The redirect updates automatically when either choice changes.", 42)
+	addNote(wrapSection, "Choose a source wrap and a replacement. Both choices are saved separately from suite settings.", 34)
 	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 36)
 	local function refreshWrapStatus()
 		wrapStatus.Text = weaponChanger.wrapStatus
@@ -3930,6 +3944,8 @@ do
 			local ok, result = pcall(weaponApplyWrap, fromName, toName)
 			if not ok then weaponChanger.wrapStatus = "Apply error: " .. tostring(result) end
 		end
+		local saved, message = saveWeaponConfig()
+		if not saved then weaponChanger.wrapStatus ..= " • " .. tostring(message) end
 		refreshWrapStatus()
 	end
 	addDynamicDropdown(wrapSection, "REPLACE THIS WRAP", function()
@@ -3955,8 +3971,8 @@ do
 	end)
 
 	local loadoutSection = makeSection(playerWeaponsContent, "LOADOUT")
-	local loadoutStatus = addNote(loadoutSection, "Saved selections auto-load and retry as assets stream in.", 36)
-	addButton(loadoutSection, "SAVE ALL SKIN PICKS", false, function()
+	local loadoutStatus = addNote(loadoutSection, "A separate weapon_loadout.json stores all skin picks and both wrap selections. Changes auto-save.", 42)
+	addButton(loadoutSection, "SAVE SKINS + WRAPS", false, function()
 		local _, message = saveWeaponConfig()
 		loadoutStatus.Text = message
 	end)
@@ -3982,9 +3998,8 @@ do
 end
 
 
--- Keep the catalogs fresh as Roblox streams weapon assets after startup/respawn.
--- The saved cosmetics are loaded once, then retried automatically as matching
--- model/controller definitions become available.
+-- Scan once at startup, then react to streamed assets instead of repeatedly
+-- walking the complete viewmodel tree and executor GC every few seconds.
 task.spawn(function()
 	task.wait(2)
 	if type(readfile) == "function" then
@@ -3994,11 +4009,32 @@ task.spawn(function()
 			warn("[SUITE] Weapon config autoload: " .. tostring(message))
 		end
 	end
+	local initialOk, initialErr = pcall(weaponChangerRescan)
+	if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
+
+	local queued = false
+	local function queueWeaponRefresh()
+		if queued or unloadStarted or not hookAlive then return end
+		queued = true
+		task.delay(1.25, function()
+			queued = false
+			if unloadStarted or not hookAlive then return end
+			local scanOk, scanErr = pcall(weaponChangerRescan)
+			if not scanOk then warn("[SUITE] Weapon asset refresh failed: " .. tostring(scanErr)) end
+		end)
+	end
+	local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	local replicated = game:GetService("ReplicatedStorage")
+	if playerScripts then playerScripts.DescendantAdded:Connect(queueWeaponRefresh) end
+	if replicated then replicated.DescendantAdded:Connect(queueWeaponRefresh) end
+
+	-- Only retry a saved loadout that is genuinely waiting for streamed assets.
 	while not unloadStarted and hookAlive do
-		local ok, err = pcall(weaponChangerRescan)
-		if not ok then warn("[SUITE] Weapon rescan failed: " .. tostring(err)) end
-		if weaponChanger.weaponAutoApplyPending then pcall(weaponChanger.weaponTryApplySavedConfig) end
-		task.wait(4)
+		task.wait(20)
+		if weaponChanger.weaponAutoApplyPending then
+			local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
+			if not applyOk then warn("[SUITE] Pending weapon loadout retry failed: " .. tostring(applyErr)) end
+		end
 	end
 end)
 
