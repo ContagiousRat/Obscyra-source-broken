@@ -3079,8 +3079,9 @@ local ragebotWasActive = false
 local ragebotEngaged = false
 local ragebotOriginalCFrame = nil
 local ragebotReturnedToOriginal = false
-local ragebotShooting = false
-local ragebotFighterModule = nil
+local ragebotMouseHeld = false
+local ragebotHidePart = nil
+local ragebotNoclipOriginal = {}
 local ragebotOverlapParams = OverlapParams.new()
 ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
 ragebotOverlapParams.RespectCanCollide = true
@@ -3089,48 +3090,60 @@ local ragebotRaycastParams = RaycastParams.new()
 ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 ragebotRaycastParams.RespectCanCollide = true
 
-local function ragebotSetShooting(shouldShoot)
-	if not shouldShoot and not ragebotShooting then return end
-	if type(ragebotFighterModule) ~= "table" then
-		local ok, module = pcall(function()
-			local modules = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Modules")
-			return require(modules:WaitForChild("ClientReplicatedClasses"):WaitForChild("ClientFighter"))
-		end)
-		if ok and type(module) == "table" then
-			ragebotFighterModule = module
+local function ragebotSetMouseHeld(held)
+	if ragebotMouseHeld == held then return end
+	local mousePosition = UserInputService:GetMouseLocation()
+	local ok = pcall(function()
+		-- Button 0 is left mouse. One down event holds it through the attack
+		-- interval; the matching up event releases it at the phase boundary.
+		VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, 0, held, game, 0)
+	end)
+	if ok then ragebotMouseHeld = held end
+end
+
+local function ragebotSetNoclip(enabled, character)
+	if enabled and character then
+		for _, descendant in ipairs(character:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				if ragebotNoclipOriginal[descendant] == nil then
+					ragbotNoclipOriginal[descendant] = descendant.CanCollide
+				end
+				if descendant.CanCollide then
+					pcall(function() descendant.CanCollide = false end)
+				end
+			end
 		end
+		return
 	end
-	local fighter = ragebotFighterModule
-	if fighter and type(fighter.Input) == "function" then
-		-- Reassert the game's native hold input on every attack-phase frame.
-		-- The existing InputSpammingEnabled and Rapid Fire cooldown patches
-		-- supply the repeat cadence; no synthetic mouse events are generated.
-		local action = shouldShoot and "StartShooting" or "StopShooting"
-		local ok = pcall(function() fighter:Input(action) end)
-		if ok then ragebotShooting = shouldShoot end
+	for part, originalCanCollide in pairs(ragebotNoclipOriginal) do
+		if part and part.Parent then
+			pcall(function() part.CanCollide = originalCanCollide end)
+		end
+		ragbotNoclipOriginal[part] = nil
 	end
 end
 
-local function ragebotFindHidePart(root, character)
-	ragebotOverlapParams.FilterDescendantsInstances = { character }
+local function ragebotFindHidePart(root, character, searchPosition)
+	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
+	ragbotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
-		return workspace:GetPartBoundsInRadius(root.Position, 300, ragebotOverlapParams)
+		return workspace:GetPartBoundsInRadius(searchPosition, 300, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return nil end
 
-	ragebotRaycastParams.FilterDescendantsInstances = { character }
+	ragbotRaycastParams.FilterDescendantsInstances = { character }
 	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide and part.Transparency < 1
 			and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local offset = part.Position - root.Position
+			local offset = part.Position - searchPosition
 			local distance = offset.Magnitude
 			if distance < bestDistance then
-				-- Raycasts starting inside a solid part do not report that part.
-				-- Recognize containment in its oriented bounds to keep it selected.
-				local localPosition = part.CFrame:PointToObjectSpace(root.Position)
+				-- Test visibility from the saved starting position, not from
+				-- the enemy's location after the attack phase.
+				local localPosition = part.CFrame:PointToObjectSpace(searchPosition)
 				local halfSize = part.Size * 0.5
 				local inside = math.abs(localPosition.X) <= halfSize.X
 					and math.abs(localPosition.Y) <= halfSize.Y
@@ -3138,7 +3151,7 @@ local function ragebotFindHidePart(root, character)
 				local visible = inside or distance < 0.05
 				if not visible and distance > 0 then
 					local rayOk, result = pcall(function()
-						return workspace:Raycast(root.Position, offset, ragebotRaycastParams)
+						return workspace:Raycast(searchPosition, offset, ragebotRaycastParams)
 					end)
 					visible = rayOk and result ~= nil and result.Instance == part
 				end
@@ -3150,17 +3163,25 @@ local function ragebotFindHidePart(root, character)
 end
 
 local function ragebotTeleportToHidePart(root, character)
-	local part = ragebotFindHidePart(root, character)
+	local part = ragebotHidePart
+	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
+		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
+		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5) then
+		local searchPosition = ragebotOriginalCFrame and ragebotOriginalCFrame.Position or root.Position
+		part = ragebotFindHidePart(root, character, searchPosition)
+		ragbotHidePart = part
+	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
-		-- Reapplied on every RenderStep throughout the hide phase.
+		-- Reapply the same hide destination every frame, including after the
+		-- attack phase has moved the character far from the starting area.
 		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 end
 
-local function ragebotFindNearestEnemy(root)
+local function ragebotFindNearestEnemy(root)local function ragebotFindNearestEnemy(root)
 	local bestRoot, bestDistance = nil, 1000
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
@@ -3198,13 +3219,15 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 end
 
 local function ragebotResetCycle()
-	ragebotSetShooting(false)
-	ragebotWasActive = false
-	ragebotEngaged = false
-	ragebotPhase = "hide"
-	ragebotPhaseEndsAt = 0
-	ragebotOriginalCFrame = nil
-	ragebotReturnedToOriginal = false
+	ragbotSetMouseHeld(false)
+	ragbotSetNoclip(false)
+	ragbotWasActive = false
+	ragbotEngaged = false
+	ragbotPhase = "hide"
+	ragbotPhaseEndsAt = 0
+	ragbotOriginalCFrame = nil
+	ragbotHidePart = nil
+	ragbotReturnedToOriginal = false
 end
 
 local function ragebotStep()
@@ -3216,57 +3239,62 @@ local function ragebotStep()
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
 
 	if not active then
-		ragebotResetCycle()
+		ragbotResetCycle()
 		return
 	end
 
 	local targetRoot = ragebotFindNearestEnemy(root)
 	if not targetRoot then
-		ragebotSetShooting(false)
+		ragbotSetMouseHeld(false)
+		ragbotSetNoclip(false)
 		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 			end)
-			ragebotReturnedToOriginal = true
+			ragbotReturnedToOriginal = true
 		end
-		ragebotWasActive = false
-		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = 0
+		ragbotWasActive = false
+		ragbotPhase = "hide"
+		ragbotPhaseEndsAt = 0
 		return
 	end
 
 	local now = os.clock()
 	if not ragebotWasActive then
 		if not ragebotOriginalCFrame then
-			ragebotOriginalCFrame = root.CFrame
+			ragbotOriginalCFrame = root.CFrame
 		end
-		ragebotEngaged = true
-		ragebotWasActive = true
-		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		ragbotEngaged = true
+		ragbotWasActive = true
+		ragbotPhase = "hide"
+		ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
 	if now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
-			ragebotPhase = "attack"
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+			ragbotPhase = "attack"
+			ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		else
-			ragebotPhase = "hide"
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+			ragbotPhase = "hide"
+			ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 		end
 	end
 
 	if ragebotPhase == "hide" then
-		ragebotSetShooting(false)
-		ragebotTeleportToHidePart(root, character)
+		ragbotSetMouseHeld(false)
+		ragbotSetNoclip(true, character)
+		ragbotTeleportToHidePart(root, character)
 	else
-		ragebotTeleportAboveEnemy(root, targetRoot)
-		ragebotSetShooting(true)
+		-- Leave the hide part before restoring collisions for the attack phase.
+		ragbotTeleportAboveEnemy(root, targetRoot)
+		ragbotSetNoclip(false)
+		ragbotSetMouseHeld(true)
 	end
 end
 
----------------------------------------------------------------------------
+--------------------------------------------------------------------------- 
+-- Rapid fire---------------------------------------------------------------------------
 -- Rapid fire
 ---------------------------------------------------------------------------
 
@@ -3392,7 +3420,7 @@ local function rapidFireInstallPatches()
 end
 
 local function rapidFireStep()
-	if not state.rapidFire.enabled and not ragebotShooting then
+	if not state.rapidFire.enabled then
 		if next(rapidFirePatches) ~= nil then rapidFireRestore() end
 		return
 	end
