@@ -2980,20 +2980,23 @@ local function weaponFindCosmeticsTable()
 	-- Depending on the client build, WrapController is either replicated with
 	-- the shared modules or loaded from the local PlayerScripts module tree.
 	local moduleRoots = { modules, replicated, playerModules, playerScripts }
-	for _, root in ipairs(moduleRoots) do
-		if root then
-			for _, instance in ipairs(root:GetDescendants()) do
-				if instance:IsA("ModuleScript") and (instance.Name == "WrapController" or instance.Name == "ItemLibrary") then
-					local ok, exported = pcall(require, instance)
-					if ok then
-						-- Prefer the module's explicit Cosmetics export before
-						-- recursively inspecting controller closures/upvalues.
-						if type(exported) == "table" then
-							local direct = rawget(exported, "Cosmetics")
-							if isWrapCatalog(direct) then return direct end
+	-- Prefer WrapController's live catalog over ItemLibrary's potentially
+	-- stale copy. Both can expose a Cosmetics table, but only the controller's
+	-- closure is guaranteed to be the table used by the active wrap renderer.
+	for _, preferredName in ipairs({ "WrapController", "ItemLibrary" }) do
+		for _, root in ipairs(moduleRoots) do
+			if root then
+				for _, instance in ipairs(root:GetDescendants()) do
+					if instance:IsA("ModuleScript") and instance.Name == preferredName then
+						local ok, exported = pcall(require, instance)
+						if ok then
+							if type(exported) == "table" then
+								local direct = rawget(exported, "Cosmetics")
+								if isWrapCatalog(direct) then return direct end
+							end
+							local catalog = visit(exported, 0)
+							if catalog then return catalog end
 						end
-						local catalog = visit(exported, 0)
-						if catalog then return catalog end
 					end
 				end
 			end
@@ -3164,8 +3167,23 @@ local function weaponRestoreAllSkins()
 	for _, name in ipairs(names) do weaponRestoreSkin(name) end
 end
 
+local function weaponFindSkinInfo(weaponName, skinName)
+	-- Skin names are not globally unique in every asset bundle. Resolve the
+	-- model against the selected weapon first instead of trusting the global
+	-- name index, which can be overwritten by another weapon's same-named skin.
+	for _, info in ipairs(weaponChanger.skins or {}) do
+		if info.name == skinName and info.weapon == weaponName
+			and info.model and info.model.Parent then
+			return info
+		end
+	end
+	local fallback = weaponChanger.skinByName[skinName]
+	if fallback and fallback.weapon == weaponName then return fallback end
+	return nil
+end
+
 local function weaponApplySkin(weaponName, skinName)
-	local skinInfo = weaponChanger.skinByName[skinName]
+	local skinInfo = weaponFindSkinInfo(weaponName, skinName)
 	if not weaponName or weaponName == "" or not skinInfo then
 		weaponChanger.skinStatus = "Select a weapon and skin"
 		return false
@@ -3278,7 +3296,10 @@ local function weaponApplyWrap(fromName, toName)
 	-- One-way redirect: the selected source wrap now resolves to the selected
 	-- replacement. Do not exchange both entries, which would make the target
 	-- resolve back to the source and leave the requested cosmetic unchanged.
-	local objects = weaponGetGC()
+	local objects = weaponGetGC() or {}
+	-- Include the exact catalog returned by WrapController even on executors
+	-- whose getgc(true) snapshot omits that exported table.
+	objects[#objects + 1] = cosmetics
 	local records, seen = {}, {}
 	if objects then
 		for _, object in ipairs(objects) do
@@ -3381,9 +3402,10 @@ local function weaponChangerRescan()
 				if not weaponSet[node.Name] then
 					local owner = inferWeapon(folderName, node.Name, node)
 					if owner then
-						local current = byName[node.Name]
+						local skinKey = owner .. "\0" .. node.Name
+						local current = byName[skinKey]
 						if not current or folderName == owner then
-							byName[node.Name] = { name=node.Name, weapon=owner, folder=top, model=node }
+							byName[skinKey] = { name=node.Name, weapon=owner, folder=top, model=node }
 						end
 					end
 				end
@@ -3520,7 +3542,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	for weaponName, skinName in pairs(skins) do
 		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
 			weaponChanger.selectedSkins[weaponName] = skinName
-			local skinInfo = weaponChanger.skinByName[skinName]
+			local skinInfo = weaponFindSkinInfo(weaponName, skinName)
 			local hasWeapon = table.find(weaponChanger.weapons, weaponName) ~= nil
 			if not hasWeapon then
 				pending += 1
