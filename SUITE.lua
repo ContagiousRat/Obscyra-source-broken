@@ -3091,6 +3091,7 @@ local ragebotOriginalCFrame = nil
 local ragebotReturnedToOriginal = false
 local ragebotMouseHeld = false
 local ragebotHidePart = nil
+local ragebotLastHealth = nil
 local ragebotNoclipOriginal = {}
 local ragebotOverlapParams = OverlapParams.new()
 ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -3133,7 +3134,7 @@ local function ragebotSetNoclip(enabled, character)
 	end
 end
 
-local function ragebotFindHidePart(root, character, searchPosition)
+local function ragebotFindHidePart(root, character, searchPosition, excludedPart, excludedCharacter)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
 	ragebotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
@@ -3143,9 +3144,10 @@ local function ragebotFindHidePart(root, character, searchPosition)
 
 	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
-		if part:IsA("BasePart") and part.CanCollide and part.Transparency < 1
-			and part.LocalTransparencyModifier < 1
+		if part:IsA("BasePart") and part ~= excludedPart and part.CanCollide
+			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
+			and not (excludedCharacter and part:IsDescendantOf(excludedCharacter))
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
 			local distance = (part.Position - searchPosition).Magnitude
 			if distance < bestDistance then
@@ -3155,7 +3157,6 @@ local function ragebotFindHidePart(root, character, searchPosition)
 	end
 	return bestPart
 end
-
 local function ragebotTeleportToHidePart(root, character)
 	local part = ragebotHidePart
 	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
@@ -3176,9 +3177,10 @@ end
 
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Search nearby world parts around the enemy. ragebotFindHidePart checks
-	-- every returned part's center and accepts only parts at least 5x5x5.
-	local part = ragebotFindHidePart(root, character, targetRoot.Position)
+	-- Compare exact center-to-enemy distances for nearby world parts. Never
+	-- select either character's body parts as attack destinations.
+	local enemyCharacter = targetRoot.Parent
+	local part = ragebotFindHidePart(root, character, targetRoot.Position, nil, enemyCharacter)
 	if not part or not part.Parent then return false end
 	return pcall(function()
 		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
@@ -3186,7 +3188,6 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 end
-
 local function ragebotZeroVelocity(root)
 	if not root then return end
 	pcall(function()
@@ -3241,6 +3242,7 @@ local function ragebotResetCycle()
 	ragebotPhaseEndsAt = 0
 	ragebotOriginalCFrame = nil
 	ragebotHidePart = nil
+	ragebotLastHealth = nil
 	ragebotReturnedToOriginal = false
 end
 ragebotCleanup = ragebotResetCycle
@@ -3281,6 +3283,7 @@ local function ragebotStep()
 		if not ragebotOriginalCFrame then
 			ragebotOriginalCFrame = root.CFrame
 		end
+		ragebotLastHealth = humanoid.Health
 		ragebotEngaged = true
 		ragebotWasActive = true
 		ragebotPhase = "hide"
@@ -3299,6 +3302,12 @@ local function ragebotStep()
 
 	if ragebotPhase == "hide" then
 		ragebotSetMouseHeld(false)
+		if ragebotLastHealth and humanoid.Health < ragebotLastHealth then
+			-- Damage means this hiding spot was compromised; choose a different valid part.
+			local nextPart = ragebotFindHidePart(root, character, root.Position, ragebotHidePart, nil)
+			if nextPart then ragebotHidePart = nextPart end
+		end
+		ragebotLastHealth = humanoid.Health
 		ragebotSetNoclip(true, character)
 		ragebotTeleportToHidePart(root, character)
 		ragebotZeroVelocity(root)
