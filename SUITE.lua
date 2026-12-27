@@ -1137,7 +1137,7 @@ local function saveConfig(name)
 		noclipEnabled = state.movement.noclipEnabled == true,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
-		configVersion = 6,
+		configVersion = 7,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -1172,6 +1172,14 @@ local function loadConfig(name)
 	end
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
+	-- Version 7 inserts "Closest" at index 1. Shift older saved indexes so
+	-- existing configs keep their previously selected named body part.
+	if (tonumber(data.configVersion) or 0) < 7 then
+		state.combat.targetPartIndex = (tonumber(state.combat.targetPartIndex) or 1) + 1
+		state.silent.targetPartIndex = (tonumber(state.silent.targetPartIndex) or 1) + 1
+	end
+	state.combat.targetPartIndex = math.clamp(math.floor(tonumber(state.combat.targetPartIndex) or 1), 1, #TARGET_PARTS)
+	state.silent.targetPartIndex = math.clamp(math.floor(tonumber(state.silent.targetPartIndex) or 1), 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
