@@ -3189,7 +3189,8 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
-	local candidates = {}
+	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
+	local nearestPart, nearestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
 			and part.Transparency < 1 and part.LocalTransparencyModifier < 1
@@ -3197,48 +3198,19 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
 			local distance = (part.Position - targetRoot.Position).Magnitude
-			local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
-			if distance <= maxDistance then
-				table.insert(candidates, {
-					part = part,
-					distance = distance
-				})
+			if distance <= maxDistance and distance < nearestDistance then
+				nearestPart, nearestDistance = part, distance
 			end
 		end
 	end
 
-	-- Re-rank all eligible parts against the enemy's CURRENT position.
-	table.sort(candidates, function(a, b)
-		return a.distance < b.distance
+	if not nearestPart then return false end
+	-- Place the character at the selected part's actual center, inside its bounds.
+	return pcall(function()
+		root.CFrame = CFrame.new(nearestPart.Position) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end)
-	ragebotRaycastParams.RespectCanCollide = false
-	for _, candidate in ipairs(candidates) do
-		local part = candidate.part
-		local direction = targetRoot.Position - part.Position
-		local rayOk, blocked = pcall(function()
-			local exclusions = { character, enemyCharacter, part }
-			for _ = 1, 64 do
-				ragebotRaycastParams.FilterDescendantsInstances = exclusions
-				local hit = workspace:Raycast(part.Position, direction, ragebotRaycastParams)
-				if not hit then return false end
-				local hitPart = hit.Instance
-				if not hitPart:IsA("BasePart")
-					or (hitPart.Transparency == 0 and hitPart.LocalTransparencyModifier == 0) then
-					return true
-				end
-				table.insert(exclusions, hitPart)
-			end
-			return true
-		end)
-		if rayOk and not blocked then
-			return pcall(function()
-				root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.AssemblyAngularVelocity = Vector3.zero
-			end)
-		end
-	end
-	return false
 end
 local function ragebotZeroVelocity(root)
 	if not root then return end
