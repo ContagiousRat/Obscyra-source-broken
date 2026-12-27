@@ -2902,14 +2902,25 @@ local function weaponFindInventory()
 end
 
 local function weaponFindCosmeticsTable()
+	local function isWrapDefinition(name, definition)
+		if type(name) ~= "string" or name == "" or string.lower(name) == "info" then return false end
+		if type(definition) ~= "table" then return false end
+		local groups = rawget(definition, "WrapGroups")
+		if type(groups) ~= "table" then return false end
+		-- Metadata records can carry a WrapGroups field in some client builds;
+		-- only accept entries with at least one actual group.
+		return next(groups) ~= nil
+	end
 	local function isWrapCatalog(candidate)
 		if type(candidate) ~= "table" then return false end
-		for _, definition in pairs(candidate) do
-			if type(definition) == "table" and type(rawget(definition, "WrapGroups")) == "table" then
-				return true
+		local count = 0
+		for name, definition in pairs(candidate) do
+			if isWrapDefinition(name, definition) then
+				count += 1
+				if count >= 2 then return true end
 			end
 		end
-		return false
+		return count == 1
 	end
 	local seen = {}
 	local function visit(value, depth)
@@ -3243,8 +3254,9 @@ local function weaponApplyWrap(fromName, toName)
 	end
 	local wraps = {}
 	for name, definition in pairs(cosmetics) do
-		if type(name) == "string" and type(definition) == "table"
-			and type(rawget(definition, "WrapGroups")) == "table" then
+		local groups = type(definition) == "table" and rawget(definition, "WrapGroups") or nil
+		if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+			and type(groups) == "table" and next(groups) ~= nil then
 			table.insert(wraps, name)
 		end
 	end
@@ -3408,7 +3420,9 @@ local function weaponChangerRescan()
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
 		for name, data in pairs(weaponChanger.cosmetics) do
-			if type(name) == "string" and type(data) == "table" and type(rawget(data, "WrapGroups")) == "table" then
+			local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
+			if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+				and type(groups) == "table" and next(groups) ~= nil then
 				wraps[#wraps + 1] = name
 			end
 		end
