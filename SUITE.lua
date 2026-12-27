@@ -3090,7 +3090,7 @@ ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 ragebotRaycastParams.RespectCanCollide = true
 
 local function ragebotSetShooting(shouldShoot)
-	if ragebotShooting == shouldShoot then return end
+	if not shouldShoot and not ragebotShooting then return end
 	if type(ragebotFighterModule) ~= "table" then
 		local ok, module = pcall(function()
 			local modules = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Modules")
@@ -3102,6 +3102,9 @@ local function ragebotSetShooting(shouldShoot)
 	end
 	local fighter = ragebotFighterModule
 	if fighter and type(fighter.Input) == "function" then
+		-- Reassert the game's native hold input on every attack-phase frame.
+		-- The existing InputSpammingEnabled and Rapid Fire cooldown patches
+		-- supply the repeat cadence; no synthetic mouse events are generated.
 		local action = shouldShoot and "StartShooting" or "StopShooting"
 		local ok = pcall(function() fighter:Input(action) end)
 		if ok then ragebotShooting = shouldShoot end
@@ -3121,12 +3124,19 @@ local function ragebotFindHidePart(root, character)
 		if part:IsA("BasePart") and part.CanCollide and part.Transparency < 1
 			and part.LocalTransparencyModifier < 1
 			and not part:IsDescendantOf(character)
-			and part.Size.X >= 6 and part.Size.Y >= 6 and part.Size.Z >= 6 then
+			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
 			local offset = part.Position - root.Position
 			local distance = offset.Magnitude
 			if distance < bestDistance then
-				local visible = distance < 0.05
-				if not visible then
+				-- Raycasts starting inside a solid part do not report that part.
+				-- Recognize containment in its oriented bounds to keep it selected.
+				local localPosition = part.CFrame:PointToObjectSpace(root.Position)
+				local halfSize = part.Size * 0.5
+				local inside = math.abs(localPosition.X) <= halfSize.X
+					and math.abs(localPosition.Y) <= halfSize.Y
+					and math.abs(localPosition.Z) <= halfSize.Z
+				local visible = inside or distance < 0.05
+				if not visible and distance > 0 then
 					local rayOk, result = pcall(function()
 						return workspace:Raycast(root.Position, offset, ragebotRaycastParams)
 					end)
@@ -3143,8 +3153,10 @@ local function ragebotTeleportToHidePart(root, character)
 	local part = ragebotFindHidePart(root, character)
 	if not part or not part.Parent then return false end
 	return pcall(function()
+		-- Reapplied on every RenderStep throughout the hide phase.
 		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
 		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 end
 
