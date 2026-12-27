@@ -3220,11 +3220,14 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
 		and (part.Position - enemyPosition).Magnitude <= partSearchRadius) then
 		ragebotAttackPart = nil
-		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
-		local ok, parts = pcall(workspace.GetPartBoundsInRadius, workspace, enemyPosition, partSearchRadius, ragebotOverlapParams)
-		if not ok or type(parts) ~= "table" then return false end
+		-- Scan all workspace descendants instead of relying on the overlap query,
+		-- which can omit eligible parts in streamed or complex map hierarchies.
+		-- Keep the 100-stud enemy-area limit and rank candidates from the local
+		-- player's position after the 15-stud intro teleport.
+		local ok, descendants = pcall(workspace.GetDescendants, workspace)
+		if not ok or type(descendants) ~= "table" then return false end
 		local nearestPart, nearestPlayerDistance = nil, math.huge
-		for _, candidate in ipairs(parts) do
+		for _, candidate in ipairs(descendants) do
 			if candidate:IsA("BasePart") and candidate.CanCollide
 				and candidate.Transparency < 1 and candidate.LocalTransparencyModifier < 1
 				and not candidate:IsDescendantOf(character)
