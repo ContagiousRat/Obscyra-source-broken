@@ -3006,131 +3006,134 @@ end
 -- Rapid fire
 ---------------------------------------------------------------------------
 
--- RIVALS has a native hold-repeat setting on each ItemLibrary entry.
--- Override only StartShooting's disabled (false) setting while Rapid Fire
--- is enabled and the physical left mouse button is held. The game then
--- repeats its own attack input at this delay; no synthetic mouse events
--- and no manual fire calls are used.
+-- RIVALS native rapid fire: lower the weapon data cooldown and enable
+-- the game's own StartShooting hold-repeat path. No synthetic mouse events.
 local rapidFireHeld = false
 local rapidFirePatches = {}
 local rapidFireLibrary = nil
 local rapidFireNextPatchScan = 0
-local rapidFireGunModule = nil
-local rapidFireOriginalStartShooting = nil
-local rapidFireWrappedStartShooting = nil
 
-local function rapidFireRepeatDelay()
-	local rapid = state.rapidFire
-	if rapid.enabled
-		and rapidFireHeld
-		and state.windowFocused
-		and not (window and window.Visible)
-		and UserInputService:GetFocusedTextBox() == nil
-		and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-		return math.clamp(tonumber(rapid.intervalMs) or 50, 10, 100) / 1000
-	end
-	return nil
+local function rapidFireIntervalSeconds()
+	return math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100) / 1000
 end
 
-local function rapidFireInstallGunCooldownHook()
-	if rapidFireOriginalStartShooting then
+local function rapidFireWrite(target, key, value)
+	local fields = rapidFirePatches[target]
+	local record = fields and fields[key]
+	local original = record and record.original or rawget(target, key)
+	if rawget(target, key) == value then
+		if record then record.applied = value end
 		return true
 	end
 
-	local ok, gunModule = pcall(function()
-		return require(LocalPlayer.PlayerScripts.Modules.ItemTypes.Gun)
-	end)
-	if not ok or type(gunModule) ~= "table" then
-		return false
-	end
-
-	local original = rawget(gunModule, "StartShooting")
-	if type(original) ~= "function" then
-		return false
-	end
-
-	local wrap = type(newcclosure) == "function" and newcclosure or function(fn) return fn end
-	local replacement = wrap(function(item, ...)
-		local results = table.pack(original(item, ...))
-		local delay = rapidFireRepeatDelay()
-		if results[1] == true and delay then
-			pcall(function()
-				if item.ClientFighter and item.ClientFighter.IsLocalPlayer then
-					-- The game sets its normal weapon cooldown inside StartShooting.
-					-- Replace it after a successful shot so the next native hold-repeat
-					-- can pass CanQuickAttack at the configured Rapid Fire interval.
-					item._shoot_cooldown = tick() + delay
-				end
-			end)
-		end
-		return table.unpack(results, 1, results.n)
-	end)
-
 	local wasReadonly = false
 	if type(isreadonly) == "function" then
-		pcall(function() wasReadonly = isreadonly(gunModule) end)
+		pcall(function() wasReadonly = isreadonly(target) end)
 	end
 	local changedReadonly = false
-	if wasReadonly and type(setreadonly) == "function" then
-		local changed = pcall(setreadonly, gunModule, false)
-		changedReadonly = changed
+	if wasReadonly then
+		if type(setreadonly) ~= "function" then return false end
+		changedReadonly = pcall(setreadonly, target, false)
+		if not changedReadonly then return false end
 	end
 
-	local installed = pcall(function()
-		rawset(gunModule, "StartShooting", replacement)
-	end)
+	local ok = pcall(rawset, target, key, value)
+	if changedReadonly then pcall(setreadonly, target, true) end
+	if not ok then return false end
 
-	if changedReadonly then
-		pcall(setreadonly, gunModule, true)
+	if not fields then
+		fields = {}
+		rapidFirePatches[target] = fields
 	end
-	if not installed then
-		return false
+	if not record then
+		record = { original = original, applied = value }
+		fields[key] = record
+	else
+		record.applied = value
 	end
-
-	rapidFireGunModule = gunModule
-	rapidFireOriginalStartShooting = original
-	rapidFireWrappedStartShooting = replacement
 	return true
 end
 
-local function rapidFireInstallPatches()
-	-- Disabled pending a verified native repeat implementation. The previous
-	-- ItemLibrary/Gun monkey-patches could interfere with ordinary weapon firing.
-	return false
-end
-
-rapidFireRestore = function()
-	if rapidFireGunModule and rapidFireOriginalStartShooting
-		and rawget(rapidFireGunModule, "StartShooting") == rapidFireWrappedStartShooting then
-		local wasReadonly = false
-		if type(isreadonly) == "function" then
-			pcall(function() wasReadonly = isreadonly(rapidFireGunModule) end)
+local function rapidFireRestore()
+	for target, fields in pairs(rapidFirePatches) do
+		for key, record in pairs(fields) do
+			-- Do not overwrite a value the game itself changed after our patch.
+			if rawget(target, key) == record.applied then
+				local wasReadonly = false
+				if type(isreadonly) == "function" then
+					pcall(function() wasReadonly = isreadonly(target) end)
+				end
+				local changedReadonly = false
+				if wasReadonly and type(setreadonly) == "function" then
+					changedReadonly = pcall(setreadonly, target, false)
+				end
+				pcall(rawset, target, key, record.original)
+				if changedReadonly then pcall(setreadonly, target, true) end
+			end
 		end
-		local changedReadonly = false
-		if wasReadonly and type(setreadonly) == "function" then
-			changedReadonly = pcall(setreadonly, rapidFireGunModule, false)
-		end
-		pcall(rawset, rapidFireGunModule, "StartShooting", rapidFireOriginalStartShooting)
-		if changedReadonly then
-			pcall(setreadonly, rapidFireGunModule, true)
-		end
-	end
-	rapidFireGunModule = nil
-	rapidFireOriginalStartShooting = nil
-	rapidFireWrappedStartShooting = nil
-	for spamming, patch in pairs(rapidFirePatches) do
-		pcall(function()
-			setmetatable(spamming, patch.previousMeta)
-			rawset(spamming, "StartShooting", patch.storedValue())
-		end)
-		rapidFirePatches[spamming] = nil
+		rapidFirePatches[target] = nil
 	end
 	rapidFireLibrary = nil
 end
 
+local function rapidFireInstallPatches()
+	if type(rapidFireLibrary) ~= "table" then
+		local ok, library = pcall(function()
+			return require(game:GetService("ReplicatedStorage"):WaitForChild("Modules"):WaitForChild("ItemLibrary"))
+		end)
+		if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then
+			return false
+		end
+		rapidFireLibrary = library
+	end
+
+	local interval = rapidFireIntervalSeconds()
+	local visited = {}
+	local stack = { { value = rapidFireLibrary.Items, depth = 0 } }
+	local changed = 0
+
+	while #stack > 0 do
+		local entry = table.remove(stack)
+		local current, depth = entry.value, entry.depth
+		if type(current) == "table" and not visited[current] and depth <= 10 then
+			visited[current] = true
+
+			local repeatTable = rawget(current, "InputSpammingEnabled")
+			if type(repeatTable) == "table" then
+				for _, repeatKey in ipairs({ "StartShooting", "StartAiming" }) do
+					local repeatValue = rawget(repeatTable, repeatKey)
+					if repeatValue == false or (type(repeatValue) == "number" and repeatValue >= 0 and repeatValue <= 60) then
+						if rapidFireWrite(repeatTable, repeatKey, 0) then changed += 1 end
+					end
+				end
+			end
+
+			for key, value in pairs(current) do
+				if type(key) == "string" and type(value) == "number"
+					and value > 0 and value <= 5
+					and key ~= "EquipCooldown"
+					and (key:sub(-8) == "Cooldown" or key == "AttackDelay") then
+					local fields = rapidFirePatches[current]
+					local record = fields and fields[key]
+					local original = record and record.original or value
+					local target = math.min(original, interval)
+					if rapidFireWrite(current, key, target) then changed += 1 end
+				elseif type(value) == "table" then
+					stack[#stack + 1] = { value = value, depth = depth + 1 }
+				end
+			end
+		end
+	end
+	return changed > 0 or next(rapidFirePatches) ~= nil
+end
+
 local function rapidFireStep()
+	if not state.rapidFire.enabled then
+		if next(rapidFirePatches) ~= nil then rapidFireRestore() end
+		return
+	end
 	if os.clock() >= rapidFireNextPatchScan then
-		rapidFireNextPatchScan = os.clock() + 1
+		rapidFireNextPatchScan = os.clock() + 0.25
 		rapidFireInstallPatches()
 	end
 end
