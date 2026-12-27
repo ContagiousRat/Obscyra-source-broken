@@ -1842,7 +1842,7 @@ local function addDropdown(parent, text, options, get, set)
 	chip.BorderSizePixel = 0
 	chip.Font = Enum.Font.Gotham
 	chip.TextSize = 12
-	chip.TextXAlignment = Enum.TextXAlignment.Left
+	chip.TextXAlignment = Enum.TextXAlignment.Center
 	chip.Parent = row
 	bindTheme(chip, "BackgroundColor3", "Element")
 	bindTheme(chip, "TextColor3", "Text")
@@ -1877,7 +1877,7 @@ local function addDropdown(parent, text, options, get, set)
 	layout.Parent = scroll
 
 	local function refresh()
-		chip.Text = "  " .. (options[get()] or options[1]) .. "   ▾"
+		chip.Text = options[get()] or options[1]
 	end
 
 	for index, optionName in ipairs(options) do
@@ -2201,7 +2201,7 @@ do
 		if not v then combatTargetPlayer = nil end
 	end)
 	addSlider(section, "Smoothness", 0, 100, function() return state.combat.smoothness end, function(v) state.combat.smoothness = v end, "%")
-	addCycle(section, "Target part", TARGET_PARTS, function() return state.combat.targetPartIndex end, function(i) state.combat.targetPartIndex = i end)
+	addDropdown(section, "Target part", TARGET_PARTS, function() return state.combat.targetPartIndex end, function(i) state.combat.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
