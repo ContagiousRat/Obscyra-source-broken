@@ -3516,13 +3516,13 @@ local function ragebotStep()
 	end
 
 	if ragebotPhase == "hide" then
-		rag ebotSetMouseHeld(false)
+		ragebotSetMouseHeld(false)
 		if state.ragebot.voidhide then
 			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
 				local radius = math.sqrt(math.random()) * 50
 				local origin = ragebotOriginalCFrame.Position
-				ragbotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, -8, math.sin(angle) * radius)
+				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, -8, math.sin(angle) * radius)
 			end
 			if ragebotVoidHidePosition then
 				ragbotSetNoclip(false, character)
