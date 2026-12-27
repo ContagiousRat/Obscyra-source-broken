@@ -3389,6 +3389,30 @@ local function weaponChangerRescan()
 	weaponChanger.viewmodels, weaponChanger.weaponModels = viewmodels, weaponModels
 	local weapons, skins, byWeapon, byName = {}, {}, {}, {}
 	local weaponSet = {}
+	local moduleSkinOwners = {}
+	-- The game's code-side catalog is separate from Assets.ViewModels:
+	-- Modules.ViewModels.<weapon-or-BaseWeapon> contains one ModuleScript
+	-- per cosmetic. Use that catalog as the authoritative owner mapping.
+	local codeViewModels = scripts and scripts:FindFirstChild("Modules")
+	codeViewModels = codeViewModels and codeViewModels:FindFirstChild("ViewModels")
+	if codeViewModels then
+		for _, weaponFolder in ipairs(codeViewModels:GetChildren()) do
+			if weaponFolder:IsA("Folder") or weaponFolder:IsA("Model") then
+				local owner = weaponFolder.Name
+				if owner:sub(1, 4) == "Base" and weaponSet[owner:sub(5)] then
+					owner = owner:sub(5)
+				end
+				if weaponSet[owner] then
+					for _, cosmeticModule in ipairs(weaponFolder:GetChildren()) do
+						if cosmeticModule:IsA("ModuleScript") then
+							moduleSkinOwners[cosmeticModule.Name] = moduleSkinOwners[cosmeticModule.Name] or {}
+							moduleSkinOwners[cosmeticModule.Name][owner] = true
+						end
+					end
+				end
+			end
+		end
+	end
 	if not viewmodels or not weaponModels then
 		weaponChanger.skinStatus = "Waiting for weapon assets to replicate"
 	else
@@ -3400,6 +3424,15 @@ local function weaponChangerRescan()
 		end
 		table.sort(weapons)
 		local function inferWeapon(folderName, skinName, node)
+			local moduleOwners = moduleSkinOwners[skinName]
+			if moduleOwners then
+				local onlyOwner, ownerCount = nil, 0
+				for owner in pairs(moduleOwners) do
+					onlyOwner, ownerCount = owner, ownerCount + 1
+				end
+				if ownerCount == 1 then return onlyOwner end
+				if moduleOwners[folderName] then return folderName end
+			end
 			if weaponSet[folderName] then return folderName end
 			-- Some game builds nest cosmetic models under the weapon's own
 			-- folder instead of placing them beside the Weapons directory.
@@ -3433,7 +3466,8 @@ local function weaponChangerRescan()
 		-- Walk nested asset folders too; some skins are streamed in after the
 		-- initial ViewModels tree has replicated.
 		for _, node in ipairs(viewmodels:GetDescendants()) do
-			if (node:IsA("Model") or node:IsA("Folder"))
+			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
+			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
 				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
 				and #node:GetDescendants() > 0 then
 				local top = node
