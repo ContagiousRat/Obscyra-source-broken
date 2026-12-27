@@ -3182,14 +3182,16 @@ end
 local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
+	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
+	local enemyPosition = targetRoot.Position
+
+	-- Only query the slider-sized area around the enemy, then enforce center distance exactly.
 	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, parts = pcall(function()
-		-- Re-query the full map around the enemy on every attack frame.
-		return workspace:GetPartBoundsInRadius(targetRoot.Position, 100000, ragebotOverlapParams)
+		return workspace:GetPartBoundsInRadius(enemyPosition, maxDistance, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return false end
 
-	local maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 10, 5, 100)
 	local nearestPart, nearestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide
@@ -3197,7 +3199,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 			and not part:IsDescendantOf(character)
 			and not part:IsDescendantOf(enemyCharacter)
 			and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5 then
-			local distance = (part.Position - targetRoot.Position).Magnitude
+			local distance = (part.Position - enemyPosition).Magnitude
 			if distance <= maxDistance and distance < nearestDistance then
 				nearestPart, nearestDistance = part, distance
 			end
@@ -3205,6 +3207,10 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	end
 
 	if not nearestPart then return false end
+	-- Revalidate against the enemy's latest position immediately before moving.
+	local finalDistance = (nearestPart.Position - targetRoot.Position).Magnitude
+	if finalDistance > maxDistance then return false end
+
 	-- Place the character at the selected part's actual center, inside its bounds.
 	return pcall(function()
 		root.CFrame = CFrame.new(nearestPart.Position) * root.CFrame.Rotation
