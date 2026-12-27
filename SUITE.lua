@@ -1150,6 +1150,7 @@ local function saveConfig(name)
 		visuals = serializeSection(state.visuals),
 		movement = serializeSection(state.movement),
 		rapidFire = serializeSection(state.rapidFire),
+		ragebot = serializeSection(state.ragebot),
 		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
 		noclipEnabled = state.movement.noclipEnabled == true,
