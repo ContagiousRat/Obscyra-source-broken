@@ -196,6 +196,7 @@ local combatTargetPlayer = nil
 local fovCircleAim, fovCircleSilent
 local stopFlight
 local restoreNoclipParts
+local ragebotCleanup
 local perPlayerDrawings = {}
 local chamsHighlights = {}
 
@@ -330,6 +331,7 @@ end
 
 local function unload()
 	pcall(rapidFireRestore)
+	if ragebotCleanup then pcall(ragebotCleanup) end
 	hookAlive = false -- installed hooks become pass-through; they cannot be removed safely
 	if stopFlight then pcall(stopFlight) end
 	if restoreNoclipParts then pcall(restoreNoclipParts) end
@@ -3229,6 +3231,7 @@ local function ragebotResetCycle()
 	ragbotHidePart = nil
 	ragbotReturnedToOriginal = false
 end
+ragebotCleanup = ragebotResetCycle
 
 local function ragebotStep()
 	local active = state.ragebot.enabled and state.windowFocused
