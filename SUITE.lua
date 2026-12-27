@@ -5290,6 +5290,18 @@ local function ragebotStep()
 		end
 		ragebotZeroVelocity(root)
 	end
+
+	-- Randomize the full avatar orientation on every render frame while
+	-- voidhiding or during the attack phase.
+	if (ragebotPhase == "hide" and state.ragebot.voidhide) or ragebotPhase == "attack" then
+		pcall(function()
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
+				math.random() * math.pi * 2,
+				math.random() * math.pi * 2,
+				math.random() * math.pi * 2
+			)
+		end)
+	end
 end
 
 
