@@ -2857,21 +2857,29 @@ end
 local function weaponFindCosmeticsTable()
 	local function isWrapCatalog(candidate)
 		if type(candidate) ~= "table" then return false end
+		local count = 0
 		for _, value in pairs(candidate) do
-			if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then return true end
+			if type(value) == "table" and type(rawget(value, "WrapGroups")) == "table" then
+				count += 1
+				if count >= 1 then return true end
+			end
 		end
 		return false
 	end
 	local function findCatalog(root)
 		local seen = {}
 		local function visit(value, depth)
-			if type(value) ~= "table" or seen[value] or depth > 5 then return nil end
+			if type(value) ~= "table" or seen[value] or depth > 12 then return nil end
 			seen[value] = true
+			-- The intended shape is ItemLibrary.Cosmetics, but some client
+			-- builds wrap the module export in additional tables.
 			local direct = rawget(value, "Cosmetics")
 			if isWrapCatalog(direct) then return direct end
 			if isWrapCatalog(value) then return value end
 			for key, child in pairs(value) do
-				if type(key) == "string" and key == "Cosmetics" and isWrapCatalog(child) then return child end
+				if type(key) == "string" and key == "Cosmetics" and isWrapCatalog(child) then
+					return child
+				end
 				if type(child) == "table" then
 					local found = visit(child, depth + 1)
 					if found then return found end
@@ -2882,10 +2890,12 @@ local function weaponFindCosmeticsTable()
 		return visit(root, 0)
 	end
 
-	-- Prefer the live ItemLibrary module result. Re-require is safe for an
-	-- already-loaded ModuleScript and avoids holding a stale table after reloads.
-	local modules = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
+	local replicated = game:GetService("ReplicatedStorage")
+	local modules = replicated:FindFirstChild("Modules")
 	local itemLibrary = modules and modules:FindFirstChild("ItemLibrary")
+	if not itemLibrary then
+		itemLibrary = replicated:FindFirstChild("ItemLibrary", true)
+	end
 	if itemLibrary and itemLibrary:IsA("ModuleScript") then
 		local ok, library = pcall(require, itemLibrary)
 		if ok then
@@ -2894,7 +2904,8 @@ local function weaponFindCosmeticsTable()
 		end
 	end
 
-	-- Fallback for builds that publish the cosmetics table through client GC.
+	-- Search the full client GC as a fallback. The catalog may be retained by
+	-- WrapController rather than exported directly from ItemLibrary.
 	local objects = weaponGetGC()
 	if objects then
 		for _, object in ipairs(objects) do
@@ -2906,7 +2917,6 @@ local function weaponFindCosmeticsTable()
 	end
 	return nil
 end
-
 local function weaponInventoryEntry(weaponName)
 	local inventory = weaponFindInventory() or weaponChanger.inventory
 	weaponChanger.inventory = inventory
