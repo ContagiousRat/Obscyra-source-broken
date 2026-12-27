@@ -59,15 +59,7 @@ local MOUSE_BACKEND = HAS_MOUSEMOVEREL and "mousemoverel" or "VirtualInputManage
 local CONFIG_FOLDER = "AimbotSuite"
 local MENU_KEY = Enum.KeyCode.RightShift
 local MODES = { "Hold", "Toggle", "Always On" }
-local TARGET_PARTS = {
-	"Closest",
-	"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso",
-	"LeftUpperArm", "LeftLowerArm", "LeftHand",
-	"RightUpperArm", "RightLowerArm", "RightHand",
-	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
-	"RightUpperLeg", "RightLowerLeg", "RightFoot",
-	"Left Arm", "Right Arm", "Left Leg", "Right Leg",
-}
+local TARGET_PARTS = { "Head", "HumanoidRootPart", "UpperTorso" }
 -- Silent aim only redirects rays whose origin is this close to the camera. Uncalibrated.
 local SILENT_ORIGIN_MAX_DISTANCE = 12
 -- Time constant at smoothness 100, in seconds. At 2.0 the aim closes only about 63% of the gap
@@ -466,32 +458,7 @@ local function getPart(character, name)
 	return nil
 end
 
-local function getAimPart(character, partIndex, crosshair)
-	local partName = TARGET_PARTS[partIndex] or "Closest"
-	if partName ~= "Closest" then
-		return getPart(character, partName)
-			or getPart(character, "Head")
-			or getPart(character, "HumanoidRootPart")
-	end
-
-	-- Select the visible body part nearest to the mouse/crosshair. Character
-	-- body parts are direct children; this naturally skips accessory handles.
-	crosshair = crosshair or crosshairPosition()
-	local closestPart, closestDistance = nil, math.huge
-	for _, child in ipairs(character:GetChildren()) do
-		if child:IsA("BasePart") then
-			local screen, onScreen = Camera:WorldToViewportPoint(child.Position)
-			if onScreen and screen.Z > 0 then
-				local distance = (Vector2.new(screen.X, screen.Y) - crosshair).Magnitude
-				if distance < closestDistance then
-					closestDistance = distance
-					closestPart = child
-				end
-			end
-		end
-	end
-	return closestPart or getPart(character, "Head") or getPart(character, "HumanoidRootPart")
-end
+aim part
 
 local function crosshairPosition()
 	if menuUnlockActive or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
@@ -505,7 +472,7 @@ local function targetPartInFov(player, radiusPixels, partIndex, teamCheck, cross
 	if not player or not isValidTarget(player, teamCheck) then
 		return nil
 	end
-	local part = getAimPart(player.Character, partIndex, crosshair)
+	local part = getAimPart(player.Character, partIndex)
 	if not part then
 		return nil
 	end
@@ -639,77 +606,43 @@ end
 ---------------------------------------------------------------------------
 
 local hooksInstalled = false
-local hooksInstalling = false
 local wrap = (typeof(newcclosure) == "function") and newcclosure or function(fn) return fn end
 
 local function ensureSilentHooks()
-	if hooksInstalled or hooksInstalling or not HAS_HOOKS then
+	if hooksInstalled or not HAS_HOOKS then
 		return
 	end
-	-- Some executors incur a one-time cost when installing the metamethod hook.
-	-- Run it separately so the UI click/config-load callback never waits on it.
-	hooksInstalling = true
-	task.spawn(function()
-		local ok, hookError = pcall(function()
-			local mouse = LocalPlayer:GetMouse()
-			local oldIndex
-			oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
-				if hookAlive and silentTarget and not checkcaller() then
-					if key == "ViewportSize" and self == Camera then
-						local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
-						if onScreen and targetScreen.Z > 0 then
-							local spoofedX = math.clamp(2 * targetScreen.X, 1, 32767)
-							local spoofedY = math.clamp(2 * targetScreen.Y, 1, 32767)
-							return Vector2.new(spoofedX, spoofedY)
-						end
-					end
-					if (key == "Hit" or key == "Target") and self == mouse then
-						if key == "Hit" then
-							return CFrame.new(silentTarget.Position)
-						end
-						return silentTarget
-					end
+	hooksInstalled = true
+	local mouse = LocalPlayer:GetMouse()
+	local oldIndex
+	oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
+		if hookAlive and silentTarget and not checkcaller() then
+			if key == "ViewportSize" and self == Camera then
+				local targetScreen, onScreen = Camera:WorldToViewportPoint(silentTarget.Position)
+				if onScreen and targetScreen.Z > 0 then
+					return Vector2.new(math.clamp(2 * targetScreen.X, 1, 32767), math.clamp(2 * targetScreen.Y, 1, 32767))
 				end
-				return oldIndex(self, key)
-			end))
-		end)
-		hooksInstalling = false
-		if ok then
-			hooksInstalled = true
-		else
-			warn("[SUITE] Silent Aim hook installation failed: " .. tostring(hookError))
+			end
+			if (key == "Hit" or key == "Target") and self == mouse then
+				if key == "Hit" then return CFrame.new(silentTarget.Position) end
+				return silentTarget
+			end
 		end
-	end)
+		return oldIndex(self, key)
+	end))
 end
 
-local silentScanElapsed = 0
-local SILENT_SCAN_INTERVAL = 1 / 30
-
-local function silentStep(dt)
+local function silentStep()
 	local silent = state.silent
-	if not (silent.enabled and state.windowFocused and bindActive(silent.bind)) then
-		silentTarget = nil
-		silentTargetPlayer = nil
-		silentScanElapsed = 0
-		env.__SuiteSilentTarget = nil
-		return
-	end
-
-	-- Target selection needs no more than 30 updates per second. This avoids
-	-- repeating player/team/character scans on every rendered frame.
-	silentScanElapsed += math.clamp(tonumber(dt) or 0, 0, 0.1)
-	if silentScanElapsed >= SILENT_SCAN_INTERVAL then
-		silentScanElapsed %= SILENT_SCAN_INTERVAL
+	if silent.enabled and state.windowFocused and bindActive(silent.bind) then
 		local radius = silent.fovEnabled and silent.fovRadius or math.huge
 		local lockedPlayer = silent.stickyAim and silentTargetPlayer or nil
-		silentTarget, silentTargetPlayer = findTarget(
-			radius,
-			silent.targetPartIndex,
-			silent.teamCheck,
-			lockedPlayer
-		)
-		if not silentTarget then silentTargetPlayer = nil end
+		silentTarget, silentTargetPlayer = findTarget(radius, silent.targetPartIndex, silent.teamCheck, lockedPlayer)
+	else
+		silentTarget = nil
+		silentTargetPlayer = nil
 	end
+	if not silentTarget then silentTargetPlayer = nil end
 	env.__SuiteSilentTarget = silentTarget
 end
 
@@ -1137,7 +1070,7 @@ local function saveConfig(name)
 		noclipEnabled = state.movement.noclipEnabled == true,
 		settings = serializeSection(state.settings),
 		menuKey = serializeValue(MENU_KEY),
-		configVersion = 7,
+		configVersion = 6,
 	}
 	local encodeOk, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
 	if not encodeOk then
@@ -1172,14 +1105,6 @@ local function loadConfig(name)
 	end
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
-	-- Version 7 inserts "Closest" at index 1. Shift older saved indexes so
-	-- existing configs keep their previously selected named body part.
-	if (tonumber(data.configVersion) or 0) < 7 then
-		state.combat.targetPartIndex = (tonumber(state.combat.targetPartIndex) or 1) + 1
-		state.silent.targetPartIndex = (tonumber(state.silent.targetPartIndex) or 1) + 1
-	end
-	state.combat.targetPartIndex = math.clamp(math.floor(tonumber(state.combat.targetPartIndex) or 1), 1, #TARGET_PARTS)
-	state.silent.targetPartIndex = math.clamp(math.floor(tonumber(state.silent.targetPartIndex) or 1), 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
@@ -1799,98 +1724,29 @@ local function addColorControls(parent, labelText, colorKey)
 	end
 end
 
-local function addDropdown(parent, text, options, get, set)
+local function addCycle(parent, text, options, get, set)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 30)
+	row.Size = UDim2.new(1, 0, 0, 28)
 	row.BackgroundTransparency = 1
 	row.LayoutOrder = nextOrder(parent)
 	row.Parent = parent
-
 	local label = makeLabel(row, text, 13, false, "Text")
-	label.Size = UDim2.new(1, -140, 1, 0)
-
+	label.Size = UDim2.new(1, -130, 1, 0)
 	local chip = Instance.new("TextButton")
-	chip.Size = UDim2.fromOffset(130, 26)
-	chip.Position = UDim2.new(1, -130, 0.5, -13)
+	chip.Size = UDim2.fromOffset(120, 24)
+	chip.Position = UDim2.new(1, -120, 0.5, -12)
 	chip.AutoButtonColor = false
 	chip.BorderSizePixel = 0
-	chip.Font = Enum.Font.Gotham
+	chip.Font = Enum.Font.GothamBold
 	chip.TextSize = 12
-	chip.TextXAlignment = Enum.TextXAlignment.Left
 	chip.Parent = row
 	bindTheme(chip, "BackgroundColor3", "Element")
 	bindTheme(chip, "TextColor3", "Text")
 	addCorner(chip, 6)
-
-	local popup = Instance.new("Frame")
-	popup.Name = "TargetPartDropdown"
-	popup.Size = UDim2.fromOffset(170, 224)
-	popup.Visible = false
-	popup.BorderSizePixel = 0
-	popup.ZIndex = 60
-	popup.Parent = gui
-	bindTheme(popup, "BackgroundColor3", "Panel")
-	addCorner(popup, 7)
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1
-	stroke.Parent = popup
-	bindTheme(stroke, "Color", "Off")
-
-	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -8, 1, -8)
-	scroll.Position = UDim2.fromOffset(4, 4)
-	scroll.BackgroundTransparency = 1
-	scroll.BorderSizePixel = 0
-	scroll.ScrollBarThickness = 3
-	scroll.CanvasSize = UDim2.new()
-	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	scroll.ZIndex = 61
-	scroll.Parent = popup
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 2)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = scroll
-
-	local function refresh()
-		chip.Text = "  " .. (options[get()] or options[1]) .. "   ▾"
-	end
-	for index, optionName in ipairs(options) do
-		local option = Instance.new("TextButton")
-		option.Size = UDim2.new(1, -2, 0, 25)
-		option.LayoutOrder = index
-		option.AutoButtonColor = false
-		option.BorderSizePixel = 0
-		option.Font = Enum.Font.Gotham
-		option.TextSize = 12
-		option.TextXAlignment = Enum.TextXAlignment.Left
-		option.Text = "  " .. optionName
-		option.ZIndex = 62
-		option.Parent = scroll
-		bindTheme(option, "BackgroundColor3", "Panel")
-		bindTheme(option, "TextColor3", "Text")
-		addCorner(option, 5)
-		option.MouseButton1Click:Connect(function()
-			set(index)
-			popup.Visible = false
-			refresh()
-		end)
-	end
+	local function refresh() chip.Text = options[get()] end
 	chip.MouseButton1Click:Connect(function()
-		for _, child in ipairs(gui:GetChildren()) do
-			if child.Name == "TargetPartDropdown" and child ~= popup then
-				child.Visible = false
-			end
-		end
-		local x = chip.AbsolutePosition.X - gui.AbsolutePosition.X
-		local y = chip.AbsolutePosition.Y - gui.AbsolutePosition.Y + chip.AbsoluteSize.Y + 4
-		if y + popup.AbsoluteSize.Y > gui.AbsoluteSize.Y then
-			y = chip.AbsolutePosition.Y - gui.AbsolutePosition.Y - popup.AbsoluteSize.Y - 4
-		end
-		popup.Position = UDim2.fromOffset(
-			math.clamp(x + chip.AbsoluteSize.X - popup.AbsoluteSize.X, 8, math.max(8, gui.AbsoluteSize.X - popup.AbsoluteSize.X - 8)),
-			math.clamp(y, 8, math.max(8, gui.AbsoluteSize.Y - popup.AbsoluteSize.Y - 8))
-		)
-		popup.Visible = not popup.Visible
+		set((get() % #options) + 1)
+		refresh()
 	end)
 	table.insert(refreshers, refresh)
 	refresh()
@@ -2225,7 +2081,7 @@ do
 		state.silent.stickyAim = v
 		if not v then silentTargetPlayer = nil end
 	end)
-	addDropdown(section, "Target part", TARGET_PARTS, function() return state.silent.targetPartIndex end, function(i) state.silent.targetPartIndex = i end)
+	addCycle(section, "Target part", TARGET_PARTS, function() return state.silent.targetPartIndex end, function(i) state.silent.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
@@ -3201,7 +3057,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	end
 
 	aimStep(dt)
-	silentStep(dt)
+	silentStep()
 	visualsStep()
 	flightStep(dt)
 	noclipStep()
