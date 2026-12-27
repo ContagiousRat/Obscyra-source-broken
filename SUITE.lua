@@ -9,6 +9,7 @@ local SUITE_SOURCE = [====[-- Combat / Visuals / Settings suite v2 (single file,
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
 local HttpService = game:GetService("HttpService")
 local TweenService = game:GetService("TweenService")
 local VIM = game:GetService("VirtualInputManager")
@@ -343,6 +344,8 @@ local function unload()
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
 	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
+	ContextActionService:UnbindAction("SuiteModalInputBlock")
+	if modalShield then modalShield.Visible = false end
 	restoreMouseAfterMenu()
 	for _, connection in ipairs(connections) do
 		connection:Disconnect()
@@ -2078,6 +2081,21 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 10000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+-- Full-screen modal shield: catches pointer/touch input outside the suite window.
+local modalShield = Instance.new("TextButton")
+modalShield.Name = "ModalInputShield"
+modalShield.Size = UDim2.fromScale(1, 1)
+modalShield.Position = UDim2.fromScale(0, 0)
+modalShield.BackgroundTransparency = 1
+modalShield.BorderSizePixel = 0
+modalShield.Text = ""
+modalShield.AutoButtonColor = false
+modalShield.Active = true
+modalShield.Modal = true
+modalShield.Visible = false
+modalShield.ZIndex = 1
+modalShield.Parent = gui
+
 do
 	local ok = pcall(function() gui.Parent = getGuiParent() end)
 	if not ok or not gui.Parent then
@@ -2668,14 +2686,41 @@ end
 -- Input
 ---------------------------------------------------------------------------
 
+local function menuModalAction(_, inputState, inputObject)
+	if inputState == Enum.UserInputState.Begin
+		and ((MENU_KEY.EnumType == Enum.KeyCode and inputObject.KeyCode == MENU_KEY)
+			or (MENU_KEY.EnumType == Enum.UserInputType and inputObject.UserInputType == MENU_KEY)) then
+		return Enum.ContextActionResult.Pass
+	end
+	return Enum.ContextActionResult.Sink
+end
+
 local function setMenuVisible(visible)
 	if window.Visible == visible then
 		return
 	end
 	window.Visible = visible
+	modalShield.Visible = visible
 	if visible then
 		releaseMouseForMenu()
+		ContextActionService:BindActionAtPriority(
+			"SuiteModalInputBlock",
+			menuModalAction,
+			false,
+			Enum.ContextActionPriority.High.Value + 1000,
+			Enum.UserInputType.Keyboard,
+			Enum.UserInputType.MouseButton1,
+			Enum.UserInputType.MouseButton2,
+			Enum.UserInputType.MouseButton3,
+			Enum.UserInputType.MouseWheel,
+			Enum.UserInputType.Touch,
+			Enum.UserInputType.Gamepad1,
+			Enum.UserInputType.Gamepad2,
+			Enum.UserInputType.Gamepad3,
+			Enum.UserInputType.Gamepad4
+		)
 	else
+		ContextActionService:UnbindAction("SuiteModalInputBlock")
 		restoreMouseAfterMenu()
 	end
 end
@@ -3624,6 +3669,11 @@ connect(UserInputService.InputBegan, function(input)
 	local menuKeyPressed = MENU_KEY.EnumType == Enum.KeyCode and input.KeyCode == MENU_KEY or MENU_KEY.EnumType == Enum.UserInputType and input.UserInputType == MENU_KEY
 	if menuKeyPressed then
 		setMenuVisible(not window.Visible)
+		return
+	end
+
+	-- While the suite is open, never pass gameplay keys into suite features.
+	if window and window.Visible then
 		return
 	end
 
