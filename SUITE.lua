@@ -3711,9 +3711,9 @@ end
 -- Allow RIVALS to finish initializing the destination match before rebuilding the UI.
 task.wait(4)
 
--- Fetch the current master file after every teleport. Prefer GitHub's
--- Contents API, which returns the current branch file as base64 JSON and avoids
--- stale raw/CDN edge caches. Raw/CDN endpoints remain fallbacks.
+-- Fetch the newest master file after every teleport. Try three genuinely
+-- different HTTP transports in order, stopping as soon as one returns valid code:
+-- executor request(), Roblox game:HttpGet(), then HttpService:GetAsync().
 local source
 local lastDownloadError
 local requestFunction =
@@ -3743,8 +3743,7 @@ local function decodeBase64(data)
 			bits = bits + 6
 			if bits >= 8 then
 				bits = bits - 8
-				local byte = math.floor(buffer / (2 ^ bits)) % 256
-				output[#output + 1] = string.char(byte)
+				output[#output + 1] = string.char(math.floor(buffer / (2 ^ bits)) % 256)
 				buffer = buffer % (2 ^ bits)
 			end
 		end
@@ -3752,12 +3751,21 @@ local function decodeBase64(data)
 	return table.concat(output)
 end
 
-local function downloadSuite(url)
-	if requestFunction then
+local function cacheBust()
+	return tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
+end
+
+for attempt = 1, 3 do
+	local nonce = cacheBust()
+
+	-- Method 1: executor HTTP request against GitHub's Contents API.
+	if not source and requestFunction then
+		local url = "https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce
 		local ok, response = pcall(requestFunction, {
 			Url = url,
 			Method = "GET",
 			Headers = {
+				["Accept"] = "application/vnd.github+json",
 				["Cache-Control"] = "no-cache, no-store, max-age=0",
 				["Pragma"] = "no-cache",
 			},
@@ -3765,80 +3773,48 @@ local function downloadSuite(url)
 		if ok and type(response) == "table" then
 			local status = tonumber(response.StatusCode or response.Status)
 			local body = response.Body or response.body
-			if (not status or (status >= 200 and status < 300)) and validSuiteSource(body) then
-				return body
+			if (not status or (status >= 200 and status < 300)) and type(body) == "string" then
+				local jsonOk, payload = pcall(function() return HttpService:JSONDecode(body) end)
+				if jsonOk and type(payload) == "table" and type(payload.content) == "string" then
+					local decoded = decodeBase64(payload.content)
+					if validSuiteSource(decoded) then source = decoded end
+				end
+			else
+				lastDownloadError = "request() HTTP " .. tostring(status or "unknown")
 			end
-			return nil, "HTTP " .. tostring(status or "unknown") .. ": " .. tostring(body):sub(1, 180)
-		elseif not ok then
+		else
 			lastDownloadError = tostring(response)
 		end
 	end
 
-	local ok, body = pcall(function()
-		return game:HttpGet(url, true)
-	end)
-	if ok and validSuiteSource(body) then
-		return body
-	end
-	return nil, ok and ("Invalid/empty response: " .. tostring(body):sub(1, 180)) or tostring(body)
-end
-
-for attempt = 1, 3 do
-	local nonce = tostring(DateTime.now().UnixTimestampMillis)
-		.. "-" .. tostring(math.random(100000, 999999))
-	local urls = {
-		"https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce,
-		"https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce,
-		"https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce,
-	}
-	for urlIndex, url in ipairs(urls) do
-		if urlIndex == 1 then
-			local apiOk, apiBody = pcall(function()
-				if requestFunction then
-					local response = requestFunction({
-						Url = url,
-						Method = "GET",
-						Headers = {
-							["Accept"] = "application/vnd.github+json",
-							["Cache-Control"] = "no-cache, no-store, max-age=0",
-							["Pragma"] = "no-cache",
-						},
-					})
-					if type(response) == "table" then
-						local status = tonumber(response.StatusCode or response.Status)
-						if status and (status < 200 or status >= 300) then
-							error("GitHub API HTTP " .. tostring(status))
-						end
-						return response.Body or response.body
-					end
-				end
-				return game:HttpGet(url, true)
-			end)
-			if apiOk and type(apiBody) == "string" then
-				local jsonOk, payload = pcall(function() return HttpService:JSONDecode(apiBody) end)
-				if jsonOk and type(payload) == "table" and type(payload.content) == "string" then
-					local decoded = decodeBase64(payload.content)
-					if validSuiteSource(decoded) then
-						source = decoded
-					end
-				end
-			end
-			if not source then lastDownloadError = "GitHub Contents API response was invalid or unavailable" end
+	-- Method 2: Roblox's native HttpGet against the raw master file.
+	if not source then
+		local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+		local ok, body = pcall(function() return game:HttpGet(url, true) end)
+		if ok and validSuiteSource(body) then
+			source = body
 		else
-			local downloaded, downloadError = downloadSuite(url)
-			if downloaded then
-				source = downloaded
-			else
-				lastDownloadError = downloadError or lastDownloadError or "Unknown download error"
-			end
+			lastDownloadError = ok and "HttpGet returned invalid source" or tostring(body)
 		end
-		if source then break end
 	end
+
+	-- Method 3: HttpService:GetAsync against jsDelivr's GitHub mirror.
+	if not source then
+		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce
+		local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
+		if ok and validSuiteSource(body) then
+			source = body
+		else
+			lastDownloadError = ok and "GetAsync returned invalid source" or tostring(body)
+		end
+	end
+
 	if source then break end
 	if attempt < 3 then task.wait(attempt) end
 end
+
 if not source then
-	warn("[SUITE] Could not download a fresh SUITE.lua after 3 rounds across 3 sources: " .. tostring(lastDownloadError))
+	warn("[SUITE] All 3 download methods failed after 3 rounds: " .. tostring(lastDownloadError))
 	return
 end
 
