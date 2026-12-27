@@ -195,6 +195,7 @@ local refreshers = {}
 local capturingBind = nil
 local capturingMenuKey = false
 local hookAlive = true
+local ragebotForcedAimPart = nil
 local silentTarget = nil
 local silentTargetPlayer = nil
 local combatTargetPlayer = nil
@@ -344,7 +345,8 @@ local function unload()
 	silentTargetPlayer = nil
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
-	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
+	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end) 
+		pcall(function() RunService:UnbindFromRenderStep("SuiteRagebotViewLock") end)
 	ContextActionService:UnbindAction("SuiteModalInputBlock")
 	if modalShield then modalShield.Visible = false end
 	restoreMouseAfterMenu()
@@ -733,6 +735,9 @@ local function silentStep(dt)
 		silentScanAccumulator = 0
 		silentTarget = nil
 		silentTargetPlayer = nil
+	end
+		if ragebotForcedAimPart and ragebotForcedAimPart.Parent then
+		silentTarget = ragebotForcedAimPart
 	end
 	if not silentTarget then
 		silentTargetPlayer = nil
@@ -3162,7 +3167,7 @@ ragebotRaycastParams.RespectCanCollide = true
 local ragebotCameraProxy = nil
 local ragebotBodyHidden = false
 local ragebotProxyWarned = false
-
+local ragebotViewPosition = nil
 local function ragebotAttachCameraProxy(character)
 	if ragebotCameraProxy and ragebotCameraProxy.Parent then return true end
 	local ok, result = pcall(function()
@@ -3211,6 +3216,8 @@ local function ragebotEnforceServerOnly(character)
 	if proxyHumanoid and Camera and Camera.CameraSubject ~= proxyHumanoid then
 		Camera.CameraSubject = proxyHumanoid
 	end
+		if not ragebotViewPosition and Camera then ragebotViewPosition = Camera.CFrame.Position end
+			ensureSilentHooks()
 	ragebotBodyHidden = true
 	for _, descendant in ipairs(character:GetDescendants()) do
 		if descendant:IsA("BasePart") then
@@ -3238,7 +3245,7 @@ local function ragebotDetachCameraProxy()
 			pcall(function() Camera.CameraSubject = humanoid end)
 		end
 	end
-	ragebotBodyHidden = false
+	ragebotBodyHidden = false ragebotViewPosition = nil
 	ragebotProxyWarned = false
 	if proxy then pcall(function() proxy:Destroy() end) end
 end
@@ -3478,7 +3485,11 @@ local function ragebotResetCycle()
 	ragebotReturnedToOriginal = false
 end
 ragebotCleanup = ragebotResetCycle
-
+RunService:BindToRenderStep("SuiteRagebotViewLock", Enum.RenderPriority.Last.Value + 1, function()
+	if ragebotCameraProxy and ragebotViewPosition and Camera then
+		Camera.CFrame = CFrame.new(ragebotViewPosition) * Camera.CFrame.Rotation
+	end
+end)
 local function ragebotStep()
 	local active = state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
@@ -3580,6 +3591,11 @@ local function ragebotStep()
 		-- orientation (hideDuringAttack) is left alone so it isn't overwritten.
 		if not (state.ragebot.serverOnly and state.ragebot.hideDuringAttack) then
 			ragebotAimAt(targetRoot, root)
+		end
+				do
+			local forcedIndex = state.combat.targetPartIndex
+			if forcedIndex == 1 then forcedIndex = 2 end
+			ragebotForcedAimPart = state.ragebot.serverOnly and getAimPart(targetRoot.Parent, forcedIndex, nil) or nil
 		end
 		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		local mouseHoldStartAt = ragebotPhaseEndsAt - attackInterval + 0.010
