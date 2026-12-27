@@ -4162,12 +4162,20 @@ task.spawn(function()
 	-- replicate constantly, and rescanning the full tree/getgc on each burst can
 	-- stall the client. Scan at startup or through the explicit RESCAN NOW button.
 
-	-- Retry only pending saved cosmetics at a low cadence; no full rescan here.
+	-- Saved skin assets can replicate after the first scan. A retry must refresh
+	-- the ViewModels index as well as re-run the apply pass; retrying against the
+	-- old index would leave every missing skin pending forever.
 	while not unloadStarted and hookAlive do
-		task.wait(30)
+		task.wait(20)
 		if weaponChanger.weaponAutoApplyPending then
-			local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
-			if not applyOk then warn("[SUITE] Pending weapon loadout retry failed: " .. tostring(applyErr)) end
+			local scanOk, scanErr = pcall(weaponChangerRescan)
+			if not scanOk then
+				warn("[SUITE] Pending weapon asset rescan failed: " .. tostring(scanErr))
+			else
+				local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
+				if not applyOk then warn("[SUITE] Pending weapon loadout retry failed: " .. tostring(applyErr)) end
+				if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
+			end
 		end
 	end
 end)
