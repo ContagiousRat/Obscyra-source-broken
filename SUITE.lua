@@ -3108,7 +3108,7 @@ local function ragebotSetNoclip(enabled, character)
 		for _, descendant in ipairs(character:GetDescendants()) do
 			if descendant:IsA("BasePart") then
 				if ragebotNoclipOriginal[descendant] == nil then
-					ragbotNoclipOriginal[descendant] = descendant.CanCollide
+					ragebotNoclipOriginal[descendant] = descendant.CanCollide
 				end
 				if descendant.CanCollide then
 					pcall(function() descendant.CanCollide = false end)
@@ -3121,19 +3121,19 @@ local function ragebotSetNoclip(enabled, character)
 		if part and part.Parent then
 			pcall(function() part.CanCollide = originalCanCollide end)
 		end
-		ragbotNoclipOriginal[part] = nil
+		ragebotNoclipOriginal[part] = nil
 	end
 end
 
 local function ragebotFindHidePart(root, character, searchPosition)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
-	ragbotOverlapParams.FilterDescendantsInstances = { character }
+	ragebotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
 		return workspace:GetPartBoundsInRadius(searchPosition, 300, ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return nil end
 
-	ragbotRaycastParams.FilterDescendantsInstances = { character }
+	ragebotRaycastParams.FilterDescendantsInstances = { character }
 	local bestPart, bestDistance = nil, math.huge
 	for _, part in ipairs(parts) do
 		if part:IsA("BasePart") and part.CanCollide and part.Transparency < 1
@@ -3171,7 +3171,7 @@ local function ragebotTeleportToHidePart(root, character)
 		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5) then
 		local searchPosition = ragebotOriginalCFrame and ragebotOriginalCFrame.Position or root.Position
 		part = ragebotFindHidePart(root, character, searchPosition)
-		ragbotHidePart = part
+		ragebotHidePart = part
 	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
@@ -3221,15 +3221,15 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 end
 
 local function ragebotResetCycle()
-	ragbotSetMouseHeld(false)
-	ragbotSetNoclip(false)
-	ragbotWasActive = false
-	ragbotEngaged = false
-	ragbotPhase = "hide"
-	ragbotPhaseEndsAt = 0
-	ragbotOriginalCFrame = nil
-	ragbotHidePart = nil
-	ragbotReturnedToOriginal = false
+	ragebotSetMouseHeld(false)
+	ragebotSetNoclip(false)
+	ragebotWasActive = false
+	ragebotEngaged = false
+	ragebotPhase = "hide"
+	ragebotPhaseEndsAt = 0
+	ragebotOriginalCFrame = nil
+	ragebotHidePart = nil
+	ragebotReturnedToOriginal = false
 end
 ragebotCleanup = ragebotResetCycle
 
@@ -3242,57 +3242,57 @@ local function ragebotStep()
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
 
 	if not active then
-		ragbotResetCycle()
+		ragebotResetCycle()
 		return
 	end
 
 	local targetRoot = ragebotFindNearestEnemy(root)
 	if not targetRoot then
-		ragbotSetMouseHeld(false)
-		ragbotSetNoclip(false)
+		ragebotSetMouseHeld(false)
+		ragebotSetNoclip(false)
 		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 			end)
-			ragbotReturnedToOriginal = true
+			ragebotReturnedToOriginal = true
 		end
-		ragbotWasActive = false
-		ragbotPhase = "hide"
-		ragbotPhaseEndsAt = 0
+		ragebotWasActive = false
+		ragebotPhase = "hide"
+		ragebotPhaseEndsAt = 0
 		return
 	end
 
 	local now = os.clock()
 	if not ragebotWasActive then
 		if not ragebotOriginalCFrame then
-			ragbotOriginalCFrame = root.CFrame
+			ragebotOriginalCFrame = root.CFrame
 		end
-		ragbotEngaged = true
-		ragbotWasActive = true
-		ragbotPhase = "hide"
-		ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		ragebotEngaged = true
+		ragebotWasActive = true
+		ragebotPhase = "hide"
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
 	if now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
-			ragbotPhase = "attack"
-			ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+			ragebotPhase = "attack"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 		else
-			ragbotPhase = "hide"
-			ragbotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+			ragebotPhase = "hide"
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 		end
 	end
 
 	if ragebotPhase == "hide" then
-		ragbotSetMouseHeld(false)
-		ragbotSetNoclip(true, character)
-		ragbotTeleportToHidePart(root, character)
+		ragebotSetMouseHeld(false)
+		ragebotSetNoclip(true, character)
+		ragebotTeleportToHidePart(root, character)
 	else
 		-- Leave the hide part before restoring collisions for the attack phase.
-		ragbotTeleportAboveEnemy(root, targetRoot)
-		ragbotSetNoclip(false)
-		ragbotSetMouseHeld(true)
+		ragebotTeleportAboveEnemy(root, targetRoot)
+		ragebotSetNoclip(false)
+		ragebotSetMouseHeld(true)
 	end
 end
 
