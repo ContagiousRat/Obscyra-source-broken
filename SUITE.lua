@@ -3039,10 +3039,11 @@ do
 	addDynamicDropdown(skinSection, "Skin", function() return weaponChanger.skinsByWeapon[weaponChanger.selectedWeapon] or {} end,
 		function() return weaponChanger.selectedSkin end, function(value) weaponChanger.selectedSkin = value end)
 	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 22)
+	local wrapStatus
 	addButton(skinSection, "Rescan weapon assets", false, function()
 		weaponChangerRescan()
 		skinStatus.Text = weaponChanger.skinStatus
-		wrapStatus.Text = weaponChanger.wrapStatus
+		if wrapStatus then wrapStatus.Text = weaponChanger.wrapStatus end
 	end)
 	addButton(skinSection, "Apply skin", false, function()
 		weaponApplySkin(weaponChanger.selectedWeapon, weaponChanger.selectedSkin)
@@ -3064,7 +3065,7 @@ do
 		function() return weaponChanger.selectedWeapon end, function(value) weaponChanger.selectedWeapon = value end)
 	addDynamicDropdown(wrapSection, "Wrap", function() return weaponChanger.wraps end,
 		function() return weaponChanger.selectedWrap end, function(value) weaponChanger.selectedWrap = value end)
-	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
+	wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 22)
 	addButton(wrapSection, "Apply wrap", false, function()
 		weaponApplyWrap(weaponChanger.selectedWeapon, weaponChanger.selectedWrap)
 		wrapStatus.Text = weaponChanger.wrapStatus
