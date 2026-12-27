@@ -2249,8 +2249,13 @@ do
 	local section = makeSection(combatPage, "RAPID FIRE")
 	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
 	addSlider(section, "Interval", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
-	addToggle(section, "RAGEBOT — Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
-	addKeybind(section, "RAGEBOT mode / key", state.ragebot.bind)
+end
+
+-- Combat: Ragebot (UI placeholder only)
+do
+	local section = makeSection(combatPage, "RAGEBOT")
+	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
+	addKeybind(section, "Keybind", state.ragebot.bind)
 	addNote(section, "Placeholder only — RAGEBOT has no functionality.", 24)
 end
 
