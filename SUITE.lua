@@ -4875,11 +4875,31 @@ local function ragebotSetMouseHeld(held)
 	if ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
 	local ok = pcall(function()
-		-- Button 0 is left mouse. One down event holds it through the attack
-		-- interval; the matching up event releases it at the phase boundary.
 		VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, 0, held, game, 0)
 	end)
 	if ok then ragebotMouseHeld = held end
+end
+
+local ragebotClickSpamActive = false
+local function ragebotSetClickSpam(enabled)
+	if enabled then
+		if ragebotClickSpamActive then return end
+		ragebotClickSpamActive = true
+		task.spawn(function()
+			while ragebotClickSpamActive and ragebotRoundActive
+				and state.ragebot.enabled and state.ragebot.shootAutomatically
+				and ragebotPhase == "attack" do
+				ragebotSetMouseHeld(true)
+				ragebotSetMouseHeld(false)
+				task.wait(0.005)
+			end
+			ragebotSetMouseHeld(false)
+			ragebotClickSpamActive = false
+		end)
+	else
+		ragebotClickSpamActive = false
+		ragebotSetMouseHeld(false)
+	end
 end
 
 local function ragebotSetNoclip(enabled, character)
@@ -5066,6 +5086,7 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 end
 
 local function ragebotResetCycle()
+	ragebotSetClickSpam(false)
 	ragebotSetMouseHeld(false)
 	ragebotSetNoclip(false)
 	ragebotWasActive = false
@@ -5177,7 +5198,7 @@ local function ragebotStep()
 	end
 
 	if ragebotPhase == "hide" then
-		ragebotSetMouseHeld(false)
+		ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
 			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
@@ -5227,12 +5248,10 @@ local function ragebotStep()
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		ragebotAimAt(targetRoot)
-		local attackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
-		local mouseHoldStartAt = ragebotPhaseEndsAt - attackInterval + 0.010
 		if state.ragebot.shootAutomatically then
-			ragebotSetMouseHeld(now >= mouseHoldStartAt)
+			ragebotSetClickSpam(true)
 		else
-			ragebotSetMouseHeld(false)
+			ragebotSetClickSpam(false)
 		end
 		ragebotZeroVelocity(root)
 	end
