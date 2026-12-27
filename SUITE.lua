@@ -4849,6 +4849,7 @@ end
 ---------------------------------------------------------------------------
 
 local ragebotPhase = "hide"
+local ragebotRoundActive = false
 local ragebotAttackIntroPending = false
 local ragebotAttackIntroUntil = 0
 local ragebotAttackPart = nil
@@ -5083,11 +5084,47 @@ end
 ragebotCleanup = ragebotResetCycle
 
 local function ragebotStep()
-	local active = state.ragebot.enabled and state.windowFocused
-		and bindActive(state.ragebot.bind) and not (window and window.Visible)
+	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
+	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
+	local duelInterfaces = mainFrame and mainFrame:FindFirstChild("DuelInterfaces")
+	local duelInterface = duelInterfaces and duelInterfaces:FindFirstChild("DuelInterface")
+	local timer = duelInterface and duelInterface:FindFirstChild("Top")
+	timer = timer and timer:FindFirstChild("Timer")
+	local timerNumbers = timer and timer:FindFirstChild("Numbers")
+	local timerFull = timerNumbers and timerNumbers:FindFirstChild("Full")
+	local timerValue = timerFull and timerFull:FindFirstChild("Value")
+	local timerText = timerValue and tostring(timerValue.Text or "") or ""
+	local finalResults = duelInterface and duelInterface:FindFirstChild("FinalResults")
+
+	-- Arm once the match countdown reaches 1:30. Keep the round active until
+	-- the result panel appears, regardless of whether the result is a win or loss.
+	if timerText == "1:30" then
+		ragebotRoundActive = true
+	end
+
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
+
+	if ragebotRoundActive and finalResults and finalResults.Visible then
+		ragebotSetMouseHeld(false)
+		ragebotSetNoclip(false)
+		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
+			pcall(function()
+				root.CFrame = ragebotOriginalCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+			ragebotReturnedToOriginal = true
+		end
+		ragebotRoundActive = false
+		ragebotResetCycle()
+		return
+	end
+
+	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
+		and bindActive(state.ragebot.bind) and not (window and window.Visible)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
 
 	if not active then
