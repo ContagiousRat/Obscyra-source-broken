@@ -3806,7 +3806,7 @@ end
 -- Player > Weapons
 do
 	weaponChangerRescan()
-	local skinSection = makeSection(playerWeaponsContent, "SKIN LOADOUT")
+	local skinSection = makeSection(playerWeaponsContent, "SKIN CHANGER")
 	local skinStatus = addNote(skinSection, weaponChanger.skinStatus, 42)
 	local function refreshSkinStatus()
 		skinStatus.Text = weaponChanger.skinStatus
@@ -3868,7 +3868,7 @@ do
 		refreshSkinStatus()
 	end)
 
-	local wrapSection = makeSection(playerWeaponsContent, "WRAP REPLACEMENT")
+	local wrapSection = makeSection(playerWeaponsContent, "WRAP CHANGER")
 	local wrapStatus = addNote(wrapSection, weaponChanger.wrapStatus, 38)
 	addDynamicDropdown(wrapSection, "Original wrap", function()
 		return weaponChanger.wraps
