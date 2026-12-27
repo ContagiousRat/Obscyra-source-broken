@@ -133,6 +133,8 @@ local state = {
 	ragebot = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
+		voidTimeMs = 0,
+		attackTimeMs = 0,
 	},
 	movement = {
 		enabled = false,
@@ -1204,6 +1206,9 @@ local function loadConfig(name)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
+	mergeSection(state.ragebot, data.ragebot)
+	state.ragebot.voidTimeMs = math.clamp(tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
+	state.ragebot.attackTimeMs = math.clamp(tonumber(state.ragebot.attackTimeMs) or 0, 0, 5000)
 	-- Explicit top-level fallback supports configs saved before/after the
 	-- movement section's serialization format changes.
 	local savedSlideMultiplier = data.slideMultiplier
@@ -2256,6 +2261,8 @@ do
 	local section = makeSection(combatPage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
+	addSlider(section, "Void time", 0, 5000, function() return state.ragebot.voidTimeMs end, function(v) state.ragebot.voidTimeMs = v end, " ms")
+	addSlider(section, "Attack time", 0, 5000, function() return state.ragebot.attackTimeMs end, function(v) state.ragebot.attackTimeMs = v end, " ms")
 end
 
 -- Visuals
