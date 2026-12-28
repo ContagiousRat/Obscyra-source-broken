@@ -135,7 +135,7 @@ local state = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
 		hideIntervalMs = 0,
-		attackIntervalMs = 1000,
+		attackIntervalMs = 80,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
 		knifeBackstab = false,
@@ -1449,7 +1449,7 @@ local function loadConfig(name)
 		state.ragebot.bind.toggled = false
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp((tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 0) <= 0 and 1000 or (tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs)), 80, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
 	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
@@ -5692,7 +5692,7 @@ state.ragebot.step = function()
 			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			ragebotAttackIntroUntil = now + 0.001
 			ragebotAttackPart = nil
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 1000, 80, 5000) / 1000
+			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		else
 			ragebotPhase = "hide"
 			ragebotVoidHidePosition = nil
