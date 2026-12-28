@@ -5280,7 +5280,16 @@ end
 local function ragebotAimAt(targetRoot)
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
-	local aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
+	local aimPart
+	if state.ragebot.knifeBackstab then
+		-- Knife mode tracks the torso center instead of the configured head/body aim part.
+		aimPart = character:FindFirstChild("UpperTorso")
+			or character:FindFirstChild("Torso")
+			or character:FindFirstChild("LowerTorso")
+			or targetRoot
+	else
+		aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
+	end
 	if aimPart then
 		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
 	end
