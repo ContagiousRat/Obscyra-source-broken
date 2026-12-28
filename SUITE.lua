@@ -5363,11 +5363,8 @@ state.ragebot.step = function()
 		ragebotSetMouseHeld(false)
 		ragebotSetNoclip(false)
 		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
-			pcall(function()
-				root.CFrame = ragebotOriginalCFrame
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.AssemblyAngularVelocity = Vector3.zero
-			end)
+			ragebotSetPositionDesync(root, ragebotOriginalCFrame, "v2")
+			ragebotClearPositionDesync(root)
 			ragebotReturnedToOriginal = true
 		end
 		ragebotRoundActive = false
@@ -5389,11 +5386,8 @@ state.ragebot.step = function()
 		ragebotSetMouseHeld(false)
 		ragebotSetNoclip(false)
 		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
-			pcall(function()
-				root.CFrame = ragebotOriginalCFrame
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.AssemblyAngularVelocity = Vector3.zero
-			end)
+			ragebotSetPositionDesync(root, ragebotOriginalCFrame, "v2")
+			ragebotClearPositionDesync(root)
 			ragebotReturnedToOriginal = true
 		end
 		ragebotWasActive = false
