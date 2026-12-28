@@ -5390,7 +5390,9 @@ state.ragebot.readAmmo = function()
 	state.ragebot._equippedWeapon = equippedTool and equippedTool.Name or "None"
 
 	local count = nil
-	local ammoValue = equippedTool and equippedTool:FindFirstChild("Ammo", true)
+	-- Match the reference weapon system: Tool.Ammo.Value is the loaded magazine.
+	-- Do not recursively search; nested ammo/reserve objects can report a different count.
+	local ammoValue = equippedTool and equippedTool:FindFirstChild("Ammo")
 	if ammoValue then
 		pcall(function()
 			count = tonumber(ammoValue.Value)
