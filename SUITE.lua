@@ -3770,8 +3770,8 @@ addCorner(window, 10)
 
 local buildCommitLabel = Instance.new("TextLabel")
 buildCommitLabel.Name = "BuildCommit"
-buildCommitLabel.AnchorPoint = Vector2.new(0, 1)
-buildCommitLabel.Position = UDim2.new(0, 8, 1, -5)
+buildCommitLabel.AnchorPoint = Vector2.new(1, 1)
+buildCommitLabel.Position = UDim2.new(1, -5, 1, -5)
 buildCommitLabel.Size = UDim2.fromOffset(44, 12)
 buildCommitLabel.BackgroundTransparency = 1
 buildCommitLabel.BorderSizePixel = 0
@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Right
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.0"
+buildCommitLabel.Text = "1.0.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
