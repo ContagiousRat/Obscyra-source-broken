@@ -5505,7 +5505,7 @@ state.ragebot.readAmmo = function()
 			local nameLabel = details and (details:FindFirstChild("ItemName") or details:FindFirstChild("Name") or details:FindFirstChild("Title"))
 			if nameLabel and nameLabel:IsA("TextLabel") then displayName = tostring(nameLabel.Text or "") end
 		end)
-		local displayMatches = equippedName == "" or displayName == "" or displayName == equippedName
+		local displayMatches = equippedName == "" or displayName == equippedName
 		if title and displayMatches then
 			ammoText = tostring(title.Text or "")
 			local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
