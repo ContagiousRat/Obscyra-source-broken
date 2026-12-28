@@ -5500,7 +5500,7 @@ state.ragebot.step = function()
 	elseif state.ragebot._ammoWasEmpty then
 		state.ragebot._ammoWasEmpty = false
 		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000 + 0.5
+		ragebotPhaseEndsAt = now + 0.5
 	end
 	if not ragebotWasActive then
 		if not ragebotOriginalCFrame then
