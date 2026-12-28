@@ -148,6 +148,7 @@ local state = {
 		shootAutomatically = true,
 		maxDistance = 1000,
 		statusEnabled = false,
+		_roundGate = false,
 	},
 	movement = {
 		enabled = false,
@@ -517,6 +518,7 @@ local function unload()
 	state.silent.enabled = false
 	state.rapidFire.enabled = false
 	state.ragebot.enabled = false
+	state.ragebot._roundGate = false
 	state.movement.enabled = false
 	state.movement.walkSpeedEnabled = false
 	state.movement.slideEnabled = false
@@ -3797,7 +3799,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.2"
+buildCommitLabel.Text = "1.1.3"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5139,7 +5141,7 @@ local function ragebotSetClickSpam(enabled)
 		if ragebotClickSpamActive then return end
 		ragebotClickSpamActive = true
 		task.spawn(function()
-			while ragebotClickSpamActive and ragebotRoundActive
+			while ragebotClickSpamActive and ragebotRoundActive and state.ragebot._roundGate
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
 				and ragebotPhase == "attack" do
 				ragebotSetMouseHeld(true)
@@ -5621,13 +5623,6 @@ state.ragebot.step = function()
 	-- A visible results panel ends the armed round immediately, even if the
 	-- timer text has already reset or the panel was never observed hidden.
 	if ragebotRoundActive and finalResults and finalResults.Visible then
-		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
-			pcall(function()
-				root.CFrame = ragebotOriginalCFrame
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.AssemblyAngularVelocity = Vector3.zero
-			end)
-		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
 		state.ragebot._resultTimerMovedOffStart = false
@@ -5679,7 +5674,35 @@ state.ragebot.step = function()
 		end
 	end
 
-	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
+	-- The gate is false by default. It opens only after the round's 1:30
+	-- start has been observed and an enemy is currently detected. A visible
+	-- result panel or Win/Lose text closes it immediately.
+	local resultShown = finalResults ~= nil and finalResults.Visible
+	if finalResults then
+		for _, descendant in ipairs(finalResults:GetDescendants()) do
+			if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
+				local resultText = string.lower(tostring(descendant.Text or ""))
+				if resultText:find("win", 1, true) or resultText:find("lose", 1, true) then
+					resultShown = true
+					break
+				end
+			end
+		end
+	end
+
+	local targetRoot = root and ragebotFindNearestEnemy(root) or nil
+	state.ragebot._roundGate = ragebotRoundActive and timerValue ~= nil
+		and targetRoot ~= nil and not resultShown
+	if not state.ragebot._roundGate then
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		state.ragebot.resetCycle()
+		return
+	end
+
+	local active = state.ragebot._roundGate and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
 	state.ragebot._statusActive = active
@@ -5689,7 +5712,6 @@ state.ragebot.step = function()
 		return
 	end
 
-	local targetRoot = ragebotFindNearestEnemy(root)
 	state.ragebot._statusTarget = targetRoot and Players:GetPlayerFromCharacter(targetRoot.Parent) or nil
 	state.ragebot._attackTargetRoot = targetRoot
 	if not targetRoot then
