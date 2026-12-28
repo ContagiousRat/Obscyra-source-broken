@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.5"
+buildCommitLabel.Text = "1.0.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5951,10 +5951,10 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	end
 end)
 
--- Final per-frame attack-position correction. The phase timer above decides
--- when attacking starts and ends; this independent last-priority pass keeps
--- the attack position reapplied every rendered frame throughout that phase.
-RunService:BindToRenderStep("SuiteRagebotAttackHold", Enum.RenderPriority.Last.Value + 1, function()
+-- Reapply the attack position after each physics simulation step. A render-step
+-- correction can be overwritten by character physics before the next frame is
+-- displayed, so Heartbeat keeps the actual root CFrame pinned throughout attack.
+RunService.Heartbeat:Connect(function()
 	if ragebotPhase ~= "attack" or not state.ragebot._statusActive then return end
 	local character = LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -5966,9 +5966,9 @@ RunService:BindToRenderStep("SuiteRagebotAttackHold", Enum.RenderPriority.Last.V
 	elseif state.ragebot.hideDuringAttack then
 		ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	else
-		ragebotTeleportAboveEnemy(root, targetRoot)
+		ragbotTeleportAboveEnemy(root, targetRoot)
 	end
-	ragebotZeroVelocity(root)
+	ragbotZeroVelocity(root)
 end)
 
 if autoloadConfigName then
