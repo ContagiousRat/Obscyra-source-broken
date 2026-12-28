@@ -5075,8 +5075,6 @@ local function ragebotSetClickSpam(enabled)
 		if ragebotClickSpamActive then return end
 		ragebotClickSpamActive = true
 		task.spawn(function()
-			-- Leave the first 40ms of each attack phase clear for latency compensation.
-			task.wait(0.040)
 			while ragebotClickSpamActive and ragebotRoundActive
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
 				and ragebotPhase == "attack" do
@@ -5276,6 +5274,34 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 	return ok
 end
 
+local function ragebotIsWithinAttackPosition(root, targetRoot, now)
+	if not root or not targetRoot or not targetRoot.Parent then return false end
+
+	local destination
+	if state.ragebot.knifeBackstab then
+		destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
+	elseif state.ragebot.hideDuringAttack then
+		if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
+			destination = targetRoot.Position + Vector3.new(0, 15, 0)
+		elseif ragebotAttackPart and ragebotAttackPart.Parent then
+			destination = ragebotAttackPartCFrame(ragebotAttackPart).Position
+		else
+			destination = targetRoot.Position + Vector3.new(0, 14, 0)
+		end
+	else
+		local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
+		destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
+	end
+
+	-- A client cannot directly read the server's authoritative character transform.
+	-- root.Position is the locally observed position used to confirm arrival.
+	local observedPosition = root.Position
+	local targetVelocity = targetRoot.AssemblyLinearVelocity
+	local scaledVelocity = targetVelocity.Magnitude * 0.2
+	local allowedDistance = scaledVelocity < 1 and 5 or 5 * scaledVelocity
+	return (observedPosition - destination).Magnitude <= allowedDistance
+end
+
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	-- The enemy's LookVector points forward, so its negative is the backstab side.
@@ -5466,10 +5492,10 @@ state.ragebot.step = function()
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		ragebotAimAt(targetRoot)
-		if state.ragebot.shootAutomatically then
-			ragebotSetClickSpam(true)
+		if state.ragebot.shootAutomatically and ragebotIsWithinAttackPosition(root, targetRoot, now) then
+			ragbotSetClickSpam(true)
 		else
-			ragebotSetClickSpam(false)
+			ragbotSetClickSpam(false)
 		end
 		ragebotZeroVelocity(root)
 	end
