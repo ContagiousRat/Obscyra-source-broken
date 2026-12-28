@@ -3781,9 +3781,9 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Right
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.1"
+buildCommitLabel.Text = "1.0.2"
 buildCommitLabel.ZIndex = 20
-buildCommitLabel.Parent = window
+buildCommitLabel.Parent = gui
 
 local sidebar = Instance.new("Frame")
 sidebar.Size = UDim2.new(0, 150, 1, 0)
