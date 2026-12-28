@@ -5053,6 +5053,7 @@ end
 
 local ragebotPhase = "hide"
 local ragebotRoundActive = false
+local ragebotResultLatched = false
 local ragebotAttackIntroPending = false
 local ragebotAttackIntroUntil = 0
 local ragebotAttackPart = nil
@@ -5573,32 +5574,50 @@ state.ragebot.step = function()
 	local timerText = timerValue and tostring(timerValue.Text or "") or ""
 	local finalResults = duelInterface and duelInterface:FindFirstChild("FinalResults")
 
-	-- Arm once the match countdown reaches 1:30. Keep the round active until
-	-- the result panel appears, regardless of whether the result is a win or loss.
-	if timerText == "1:30" then
-		ragebotRoundActive = true
-	end
-
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root then state.ragebot.updateLagMarker(root) end
 
-	if ragebotRoundActive and finalResults and finalResults.Visible then
-		ragebotSetMouseHeld(false)
-		ragebotSetNoclip(false)
-		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
+	-- A result panel permanently closes this round for Ragebot. Stay inert
+	-- until the next explicit 1:30 timer confirmation, even if the panel hides.
+	if finalResults and finalResults.Visible then
+		if ragebotRoundActive and root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyAngularVelocity = Vector3.zero
 			end)
-			ragebotReturnedToOriginal = true
 		end
+		ragebotResultLatched = true
 		ragebotRoundActive = false
 		ragebotResetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		if state.ragebot._lagMarker then
+			pcall(function() state.ragebot._lagMarker:Destroy() end)
+			state.ragebot._lagMarker = nil
+			state.ragebot._lagRoot = nil
+			table.clear(state.ragebot._positionHistory)
+		end
 		return
 	end
+
+	if ragebotResultLatched then
+		if timerText == "1:30" then
+			ragebotResultLatched = false
+			ragebotRoundActive = true
+		else
+			state.ragebot._statusActive = false
+			state.ragebot._statusTarget = nil
+			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			return
+		end
+	elseif timerText == "1:30" then
+		ragebotRoundActive = true
+	end
+
+	if root and ragebotRoundActive then state.ragebot.updateLagMarker(root) end
 
 	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
