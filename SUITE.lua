@@ -142,6 +142,7 @@ local state = {
 		voidhide = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
+		statusEnabled = false,
 	},
 	movement = {
 		enabled = false,
@@ -191,6 +192,7 @@ local connections = {}
 local rapidFireRestore = function() end
 local rapidFireHeld = false
 local gui, window = nil, nil
+local ragebotStatusLabel = nil
 local modalShield
 local menuKeyButton
 local themeBindings = {}
@@ -3738,6 +3740,25 @@ do
 	end
 end
 
+ragebotStatusLabel = Instance.new("TextLabel")
+ragebotStatusLabel.Name = "RagebotStatus"
+ragebotStatusLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+ragebotStatusLabel.Position = UDim2.new(0.5, 0, 0.5, 15)
+ragebotStatusLabel.Size = UDim2.fromOffset(500, 22)
+ragebotStatusLabel.BackgroundTransparency = 1
+ragebotStatusLabel.BorderSizePixel = 0
+ragebotStatusLabel.Font = Enum.Font.Arial
+ragebotStatusLabel.TextSize = 12
+ragebotStatusLabel.TextColor3 = Color3.new(1, 1, 1)
+ragebotStatusLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+ragebotStatusLabel.TextStrokeTransparency = 0
+ragebotStatusLabel.TextXAlignment = Enum.TextXAlignment.Center
+ragebotStatusLabel.TextYAlignment = Enum.TextYAlignment.Center
+ragebotStatusLabel.Text = "Ragebot searching for target"
+ragebotStatusLabel.Visible = false
+ragebotStatusLabel.ZIndex = 100
+ragebotStatusLabel.Parent = gui
+
 window = Instance.new("Frame")
 window.Visible = false
 window.Size = UDim2.fromOffset(620, 440)
@@ -3950,6 +3971,7 @@ end
 do
 	local section = makeSection(combatPage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
+	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
 	addSlider(section, "Attack interval", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
@@ -5031,6 +5053,7 @@ end
 ---------------------------------------------------------------------------
 
 local ragebotPhase = "hide"
+local ragebotStatusTarget = nil
 local ragebotRoundActive = false
 local ragebotAttackIntroPending = false
 local ragebotAttackIntroUntil = 0
@@ -5427,6 +5450,7 @@ state.ragebot.step = function()
 	end
 
 	local targetRoot = ragebotFindNearestEnemy(root)
+	ragbotStatusTarget = targetRoot and Players:GetPlayerFromCharacter(targetRoot.Parent) or nil
 	if not targetRoot then
 		ragebotSetMouseHeld(false)
 		ragebotSetNoclip(false)
@@ -5667,6 +5691,18 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	visualsStep()
 	flightStep(dt)
 	state.ragebot.step()
+	if ragebotStatusLabel then
+		ragbotStatusLabel.Visible = state.ragebot.statusEnabled == true
+		if ragebotStatusLabel.Visible then
+			if ragebotWasActive and ragebotPhase == "hide" then
+				ragbotStatusLabel.Text = "Ragebot hiding"
+			elseif ragebotWasActive and ragebotPhase == "attack" and ragebotStatusTarget then
+				ragbotStatusLabel.Text = "Ragebot attacking (" .. tostring(ragebotStatusTarget.DisplayName or ragebotStatusTarget.Name) .. ")"
+			else
+				ragbotStatusLabel.Text = "Ragebot searching for target"
+			end
+		end
+	end
 	noclipStep()
 	walkSpeedStep(dt)
 	slideMultiplierStep(dt)
