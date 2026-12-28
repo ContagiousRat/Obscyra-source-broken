@@ -5372,6 +5372,24 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 	return ok
 end
 
+state.ragebot.readAmmo = function()
+	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
+	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
+	local fighterInterfaces = mainFrame and mainFrame:FindFirstChild("FighterInterfaces")
+	local fighterInterface = fighterInterfaces and fighterInterfaces:FindFirstChild(LocalPlayer.Name)
+	local bottomRight = fighterInterface and fighterInterface:FindFirstChild("BottomRight")
+	local container = bottomRight and bottomRight:FindFirstChild("Container")
+	local equippedDisplay = container and container:FindFirstChild("EquippedDisplay")
+	local displayContainer = equippedDisplay and equippedDisplay:FindFirstChild("Container")
+	local details = displayContainer and displayContainer:FindFirstChild("Details")
+	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
+	local ammoTitle = ammoContainer and ammoContainer:FindFirstChild("Ammo")
+	ammoTitle = ammoTitle and ammoTitle:FindFirstChild("Title")
+	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
+	return tonumber(ammoText:match("%d+")) or 20
+end
+
 local function ragebotResetCycle()
 	state.ragebot._statusActive = false
 	ragebotSetClickSpam(false)
@@ -5469,6 +5487,21 @@ state.ragebot.step = function()
 	end
 
 	local now = os.clock()
+	local ammo = state.ragebot.readAmmo()
+	if ammo < 1 then
+		state.ragebot._ammoWasEmpty = true
+		if ragebotPhase == "attack" then
+			ragebotPhase = "hide"
+			ragebotAttackIntroPending = false
+			ragebotAttackPart = nil
+			ragebotSetClickSpam(false)
+		end
+		ragebotPhaseEndsAt = math.huge
+	elseif state.ragebot._ammoWasEmpty then
+		state.ragebot._ammoWasEmpty = false
+		ragebotPhase = "hide"
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000 + 0.5
+	end
 	if not ragebotWasActive then
 		if not ragebotOriginalCFrame then
 			ragebotOriginalCFrame = root.CFrame
@@ -5480,7 +5513,7 @@ state.ragebot.step = function()
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
-	if now >= ragebotPhaseEndsAt then
+	if ammo >= 1 and now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
 			ragebotPhase = "attack"
 			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
