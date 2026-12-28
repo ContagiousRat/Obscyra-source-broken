@@ -3801,7 +3801,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.1"
+buildCommitLabel.Text = "1.2.2"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5321,7 +5321,7 @@ local function ragebotAttackPartFits(part)
 	return dimensions[1] >= 5 and dimensions[2] >= 4 and dimensions[3] >= 1
 end
 
-local function ragebotAttackPartCFrame(part)
+state.ragebot.attackPartCFrame = function(part)
 	-- Stand the avatar along the part's longest axis, with its width along
 	-- the middle axis and its depth along the thinnest axis.
 	local axes = {
@@ -5336,7 +5336,7 @@ local function ragebotAttackPartCFrame(part)
 	return CFrame.fromMatrix(part.Position, right, up, back)
 end
 
-local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
 	local maxEnemyDistance = 15
@@ -5386,12 +5386,12 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 	-- Keep teleporting to the selected part's center with the fitted
 	-- character orientation for the remainder of this attack phase.
 	return pcall(function()
-		root.CFrame = ragebotAttackPartCFrame(part)
+		root.CFrame = state.ragebot.attackPartCFrame(part)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 end
-local function ragebotZeroVelocity(root)
+state.ragebot.zeroVelocity = function(root)
 	if not root then return end
 	pcall(function()
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -5399,7 +5399,7 @@ local function ragebotZeroVelocity(root)
 	end)
 end
 
-local function ragebotFindNearestEnemy(root)
+state.ragebot.findNearestEnemy = function(root)
 	local configuredDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -5416,7 +5416,7 @@ local function ragebotFindNearestEnemy(root)
 	return bestRoot
 end
 
-local function ragebotAimAt(targetRoot)
+state.ragebot.aimAt = function(targetRoot)
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
 	local aimPart
@@ -5434,7 +5434,7 @@ local function ragebotAimAt(targetRoot)
 	end
 end
 
-local function ragebotTeleportAboveEnemy(root, targetRoot)
+state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
 	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
@@ -5442,7 +5442,7 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 		root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
-	if ok then ragebotAimAt(targetRoot) end
+	if ok then state.ragebot.aimAt(targetRoot) end
 	return ok
 end
 
@@ -5516,7 +5516,7 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
-	if ok then ragebotAimAt(targetRoot) end
+	if ok then state.ragebot.aimAt(targetRoot) end
 	return ok
 end
 
@@ -5799,7 +5799,7 @@ state.ragebot.step = function()
 		state.ragebot._resultTimerMovedOffStart = false
 	end
 
-	local targetRoot = root and ragebotFindNearestEnemy(root) or nil
+	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
 	state.ragebot._roundGate = ragebotRoundActive and timerValue ~= nil
 		and targetRoot ~= nil and not resultShown
 	if not state.ragebot._roundGate then
@@ -5925,7 +5925,7 @@ state.ragebot.step = function()
 		ragebotLastHealth = humanoid.Health
 			ragebotSetNoclip(true, character)
 			ragebotTeleportToHidePart(root, character)
-			ragebotZeroVelocity(root)
+			state.ragebot.zeroVelocity(root)
 		end
 	else
 		if state.ragebot.knifeBackstab then
@@ -5944,22 +5944,22 @@ state.ragebot.step = function()
 				ragebotSetNoclip(false, character)
 			else
 				ragebotAttackIntroPending = false
-				local movedToPart = ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+				local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
 				ragebotSetNoclip(movedToPart, character)
 			end
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
-			ragebotTeleportAboveEnemy(root, targetRoot)
+			state.ragebot.teleportAboveEnemy(root, targetRoot)
 			ragebotSetNoclip(false)
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
-		ragebotAimAt(targetRoot)
+		state.ragebot.aimAt(targetRoot)
 		if state.ragebot.shootAutomatically and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
 			ragebotSetClickSpam(true)
 		else
 			ragebotSetClickSpam(false)
 		end
-		ragebotZeroVelocity(root)
+		state.ragebot.zeroVelocity(root)
 	end
 
 	-- Randomize the full avatar orientation on every render frame while
