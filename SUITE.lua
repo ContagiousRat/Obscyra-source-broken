@@ -1260,9 +1260,15 @@ local function ensureConfigFolder()
 end
 
 local function isBindObject(value)
-	return type(value) == "table"
-		and typeof(value.key) == "EnumItem"
-		and type(value.mode) == "string"
+	if type(value) ~= "table" then
+		return false
+	end
+	-- Executor wrappers can expose Roblox signals as table-like objects.
+	-- Probe bind fields safely so one unusual runtime object cannot abort a save.
+	local ok, key, mode = pcall(function()
+		return value.key, value.mode
+	end)
+	return ok and typeof(key) == "EnumItem" and type(mode) == "string"
 end
 
 local function serializeValue(value)
@@ -1282,7 +1288,14 @@ local function serializeValue(value)
 	end
 
 	if type(value) ~= "table" then
-		return value
+		-- JSON configs contain settings only, never live Roblox instances,
+		-- signals, connections, functions, threads, or other runtime objects.
+		local valueType = typeof(value)
+		if valueType == "nil" or valueType == "string" or valueType == "number"
+			or valueType == "boolean" then
+			return value
+		end
+		return nil
 	end
 
 	if isBindObject(value) then
@@ -1299,7 +1312,10 @@ local function serializeValue(value)
 	local out = {}
 	for key, child in pairs(value) do
 		if type(key) == "string" or type(key) == "number" then
-			out[key] = serializeValue(child)
+			local serialized = serializeValue(child)
+			if serialized ~= nil then
+				out[key] = serialized
+			end
 		end
 	end
 	return out
@@ -3803,7 +3819,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.5"
+buildCommitLabel.Text = "1.2.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
