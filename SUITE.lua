@@ -5382,8 +5382,8 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
-	-- Follow the exact equipped-display hierarchy. Do not use a recursive
-	-- search, which can select a stale/hidden duplicate counter on swaps.
+	-- Each weapon has its own Hotbar.Container.<Weapon>.Ammo.Title label.
+	-- Match the Tool currently parented to Character so swaps read the new slot.
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5393,15 +5393,22 @@ state.ragebot.readAmmo = function()
 	local container = bottomRight and bottomRight:FindFirstChild("Container")
 	local hotbar = container and container:FindFirstChild("Hotbar")
 	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
-	local equippedDisplay = hotbarContainer and hotbarContainer:FindFirstChild("EquippedDisplay")
-	local display = equippedDisplay and equippedDisplay:FindFirstChild("EquippedDisplay")
-	local displayContainer = display and display:FindFirstChild("Container")
-	local details = displayContainer and displayContainer:FindFirstChild("Details")
-	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
-	local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
-	local ammoTitle = ammo and ammo:FindFirstChild("Title")
-	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
-	state.ragebot._ammoRaw = ammoText
+	local character = LocalPlayer.Character
+	local ammoText = ""
+	if hotbarContainer and character then
+		for _, equippedTool in ipairs(character:GetChildren()) do
+			if equippedTool:IsA("Tool") then
+				local weaponSlot = hotbarContainer:FindFirstChild(equippedTool.Name)
+				local ammo = weaponSlot and weaponSlot:FindFirstChild("Ammo")
+				local ammoTitle = ammo and ammo:FindFirstChild("Title")
+				if ammoTitle and ammoTitle:IsA("TextLabel") then
+					ammoText = tostring(ammoTitle.Text or "")
+					break
+				end
+			end
+		end
+	end
+	state.ragebot._ammoRaw = ammoText ~= "" and ammoText or "<equipped weapon slot not found>"
 	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
 	local count = tonumber(plainAmmo:match("^(%d+)"))
 	state.ragebot._ammoCount = count or 20
