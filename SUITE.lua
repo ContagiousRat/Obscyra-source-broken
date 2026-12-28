@@ -5534,6 +5534,7 @@ end
 
 state.ragebot.resetCycle = function()
 	state.ragebot._statusActive = false
+	state.ragebot._attackTargetRoot = nil
 	state.ragebot._ammoWasEmpty = false
 	state.ragebot._lastAmmoTool = nil
 	ragebotSetClickSpam(false)
@@ -5631,7 +5632,9 @@ state.ragebot.step = function()
 
 	local targetRoot = ragebotFindNearestEnemy(root)
 	state.ragebot._statusTarget = targetRoot and Players:GetPlayerFromCharacter(targetRoot.Parent) or nil
+	state.ragebot._attackTargetRoot = targetRoot
 	if not targetRoot then
+		state.ragebot._attackTargetRoot = nil
 		ragebotSetMouseHeld(false)
 		ragebotSetNoclip(false)
 		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
@@ -5929,6 +5932,26 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		fovCircleSilent.Color = visualColor("fovSilent")
 		fovCircleSilent.Position = center
 	end
+end)
+
+-- Final per-frame attack-position correction. The phase timer above decides
+-- when attacking starts and ends; this independent last-priority pass keeps
+-- the attack position reapplied every rendered frame throughout that phase.
+RunService:BindToRenderStep("SuiteRagebotAttackHold", Enum.RenderPriority.Last.Value + 1, function()
+	if ragebotPhase ~= "attack" or not state.ragebot._statusActive then return end
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local targetRoot = state.ragebot._attackTargetRoot
+	if not (character and root and targetRoot and targetRoot.Parent) then return end
+
+	if state.ragebot.knifeBackstab then
+		ragebotTeleportBehindEnemy(root, targetRoot)
+	elseif state.ragebot.hideDuringAttack then
+		ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
+	else
+		ragebotTeleportAboveEnemy(root, targetRoot)
+	end
+	ragebotZeroVelocity(root)
 end)
 
 if autoloadConfigName then
