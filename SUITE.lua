@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.7"
+buildCommitLabel.Text = "1.0.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5611,8 +5611,8 @@ state.ragebot.step = function()
 				root.AssemblyAngularVelocity = Vector3.zero
 			end)
 		end
-		ragbotResultLatched = true
-		ragbotRoundActive = false
+		ragebotResultLatched = true
+		ragebotRoundActive = false
 		state.ragebot._resultPanelWasHidden = false
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
@@ -5629,8 +5629,8 @@ state.ragebot.step = function()
 
 	if ragebotResultLatched then
 		if timerText == "1:30" then
-			ragbotResultLatched = false
-			ragbotRoundActive = true
+			ragebotResultLatched = false
+			ragebotRoundActive = true
 			state.ragebot._resultPanelWasHidden = false
 		else
 			state.ragebot._statusActive = false
@@ -5639,7 +5639,7 @@ state.ragebot.step = function()
 			return
 		end
 	elseif timerText == "1:30" then
-		ragbotRoundActive = true
+		ragebotRoundActive = true
 		state.ragebot._resultPanelWasHidden = false
 	end
 	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
