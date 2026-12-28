@@ -149,6 +149,7 @@ local state = {
 		maxDistance = 1000,
 		statusEnabled = false,
 		_roundGate = false,
+		_roundStartCFrame = nil,
 	},
 	movement = {
 		enabled = false,
@@ -3799,7 +3800,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.5"
+buildCommitLabel.Text = "1.1.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5623,6 +5624,14 @@ state.ragebot.step = function()
 	-- A visible results panel ends the armed round immediately, even if the
 	-- timer text has already reset or the panel was never observed hidden.
 	if ragebotRoundActive and finalResults and finalResults.Visible then
+		-- Return to the position captured at the 1:30 start, before clearing cycle state.
+		if root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
 		state.ragebot._roundGate = false
@@ -5649,6 +5658,7 @@ state.ragebot.step = function()
 		if state.ragebot._resultTimerMovedOffStart
 			and timerText == "1:30" and not (finalResults and finalResults.Visible) then
 			ragebotResultLatched = false
+			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
 		else
@@ -5664,6 +5674,8 @@ state.ragebot.step = function()
 		end
 		if timerText == "1:30" and state.ragebot._roundSawTimerOffStart
 			and not (finalResults and finalResults.Visible) then
+			-- Snapshot the player's exact start position before Ragebot can move them.
+			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
 			state.ragebot._roundSawTimerOffStart = false
 		else
@@ -5692,6 +5704,14 @@ state.ragebot.step = function()
 	end
 
 	if resultShown and ragebotRoundActive then
+		-- Win/Lose text can be detected before the results frame becomes visible.
+		if root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
 		state.ragebot._resultTimerMovedOffStart = false
