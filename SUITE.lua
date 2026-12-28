@@ -5532,7 +5532,7 @@ state.ragebot.readAmmo = function()
 	return count
 end
 
-local function ragebotResetCycle()
+state.ragebot.resetCycle = function()
 	state.ragebot._statusActive = false
 	state.ragebot._ammoWasEmpty = false
 	state.ragebot._lastAmmoTool = nil
@@ -5558,7 +5558,7 @@ local function ragebotResetCycle()
 		table.clear(state.ragebot._positionHistory)
 	end
 end
-ragebotCleanup = ragebotResetCycle
+ragebotCleanup = state.ragebot.resetCycle
 
 state.ragebot.step = function()
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
@@ -5590,7 +5590,7 @@ state.ragebot.step = function()
 		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
-		ragebotResetCycle()
+		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
 		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
@@ -5625,7 +5625,7 @@ state.ragebot.step = function()
 	state.ragebot._statusActive = active
 
 	if not active then
-		ragebotResetCycle()
+		state.ragebot.resetCycle()
 		return
 	end
 
