@@ -5044,9 +5044,9 @@ local ragebotReturnedToOriginal = false
 local ragebotMouseHeld = false
 local ragebotHidePart = nil
 local ragebotLastHealth = nil
-local ragebotLagMarker = nil
-local ragebotLagRoot = nil
-local ragebotPositionHistory = {}
+state.ragebot._lagMarker = nil
+state.ragebot._lagRoot = nil
+state.ragebot._positionHistory = {}
 local ragebotNoclipOriginal = {}
 local ragebotOverlapParams = OverlapParams.new()
 ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -5277,9 +5277,9 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 	return ok
 end
 
-local function ragebotUpdateLagMarker(root)
+state.ragebot.updateLagMarker = function(root)
 	if not root or not root.Parent then return nil end
-	if not (ragebotLagMarker and ragebotLagMarker.Parent) then
+	if not (state.ragebot._lagMarker and state.ragebot._lagMarker.Parent) then
 		ragbotLagMarker = Instance.new("Part")
 		ragbotLagMarker.Name = "SuiteLocalPingDelayMarker"
 		ragbotLagMarker.Size = Vector3.new(0.2, 0.2, 0.2)
@@ -5292,22 +5292,22 @@ local function ragebotUpdateLagMarker(root)
 		ragbotLagMarker.Massless = true
 		ragbotLagMarker.Parent = workspace
 	end
-	if ragebotLagRoot ~= root then
+	if state.ragebot._lagRoot ~= root then
 		ragbotLagRoot = root
-		table.clear(ragebotPositionHistory)
+		table.clear(state.ragebot._positionHistory)
 		ragbotLagMarker.CFrame = root.CFrame
 	end
 	local now = os.clock()
-	table.insert(ragebotPositionHistory, { time = now, cframe = root.CFrame })
+	table.insert(state.ragebot._positionHistory, { time = now, cframe = root.CFrame })
 	local pingSeconds = 0
 	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 2 end)
 	local sampleTime = now - pingSeconds
-	while #ragebotPositionHistory > 2 and ragebotPositionHistory[2].time <= sampleTime do
-		table.remove(ragebotPositionHistory, 1)
+	while #state.ragebot._positionHistory > 2 and state.ragebot._positionHistory[2].time <= sampleTime do
+		table.remove(state.ragebot._positionHistory, 1)
 	end
-	local delayedCFrame = ragebotPositionHistory[1].cframe
-	for index = 1, #ragebotPositionHistory - 1 do
-		local older, newer = ragebotPositionHistory[index], ragebotPositionHistory[index + 1]
+	local delayedCFrame = state.ragebot._positionHistory[1].cframe
+	for index = 1, #state.ragebot._positionHistory - 1 do
+		local older, newer = state.ragebot._positionHistory[index], state.ragebot._positionHistory[index + 1]
 		if older.time <= sampleTime and sampleTime <= newer.time then
 			local span = newer.time - older.time
 			local alpha = span > 0 and math.clamp((sampleTime - older.time) / span, 0, 1) or 1
@@ -5317,13 +5317,13 @@ local function ragebotUpdateLagMarker(root)
 			delayedCFrame = newer.cframe
 		end
 	end
-	pcall(function() ragebotLagMarker.CFrame = delayedCFrame end)
-	return ragebotLagMarker
+	pcall(function() state.ragebot._lagMarker.CFrame = delayedCFrame end)
+	return state.ragebot._lagMarker
 end
 
 state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
 	if not root or not root.Parent then return false end
-	local marker = ragebotLagMarker
+	local marker = state.ragebot._lagMarker
 	return marker ~= nil and marker.Parent ~= nil
 		and (marker.Position - root.Position).Magnitude <= 6
 end
@@ -5367,11 +5367,11 @@ local function ragebotResetCycle()
 	ragebotHidePart = nil
 	ragebotLastHealth = nil
 	ragebotReturnedToOriginal = false
-	if unloadStarted and ragebotLagMarker then
-		pcall(function() ragebotLagMarker:Destroy() end)
+	if unloadStarted and state.ragebot._lagMarker then
+		pcall(function() state.ragebot._lagMarker:Destroy() end)
 		ragbotLagMarker = nil
 		ragbotLagRoot = nil
-		table.clear(ragebotPositionHistory)
+		table.clear(state.ragebot._positionHistory)
 	end
 end
 ragebotCleanup = ragebotResetCycle
@@ -5399,7 +5399,7 @@ state.ragebot.step = function()
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root then ragebotUpdateLagMarker(root) end
+	if root then state.ragebot.updateLagMarker(root) end
 
 	if ragebotRoundActive and finalResults and finalResults.Visible then
 		ragebotSetMouseHeld(false)
