@@ -3833,7 +3833,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.1"
+buildCommitLabel.Text = "1.3.2"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5800,6 +5800,10 @@ state.ragebot.step = function()
 	local timerFull = timerNumbers and timerNumbers:FindFirstChild("Full")
 	local timerValue = timerFull and timerFull:FindFirstChild("Value")
 	local timerText = timerValue and tostring(timerValue.Text or "") or ""
+	local timerMinutes, timerSecondsPart = timerText:match("^(%d+):(%d%d)$")
+	local timerTotalSeconds = timerMinutes and (tonumber(timerMinutes) * 60 + tonumber(timerSecondsPart)) or nil
+	-- Arm Ragebot when the round timer is anywhere from 1:30 down through 0:20.
+	local timerInStartWindow = timerTotalSeconds ~= nil and timerTotalSeconds <= 90 and timerTotalSeconds >= 20
 	local roundResult = duelTop and duelTop:FindFirstChild("RoundResult")
 	local resultStatus = roundResult and roundResult:FindFirstChild("Container")
 	resultStatus = resultStatus and resultStatus:FindFirstChild("Background")
@@ -5840,14 +5844,14 @@ state.ragebot.step = function()
 		return
 	end
 
-	-- After a result, ignore every timer value until it has moved away from
-	-- 1:30. Only a later 1:30 with the result panel hidden starts the next round.
+	-- After a result, ignore timer values until the timer has moved away from
+	-- 1:30. A later value in the 1:30-to-0:20 window starts the next round.
 	if ragebotResultLatched then
 		if timerText ~= "" and timerText ~= "1:30" then
 			state.ragebot._resultTimerMovedOffStart = true
 		end
 		if state.ragebot._resultTimerMovedOffStart
-			and timerText == "1:30" and not resultShown then
+			and timerInStartWindow and not resultShown then
 			ragebotResultLatched = false
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
@@ -5862,7 +5866,7 @@ state.ragebot.step = function()
 	elseif not ragebotRoundActive then
 		-- The timer never carries a stale value between rounds in this game:
 		-- arm immediately when the live timer reads 1:30.
-		if timerText == "1:30" and not resultShown then
+		if timerInStartWindow and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
 		else
