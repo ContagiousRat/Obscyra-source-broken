@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.6"
+buildCommitLabel.Text = "1.0.7"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5596,18 +5596,24 @@ state.ragebot.step = function()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 
-	-- A result panel permanently closes this round for Ragebot. Stay inert
-	-- until the next explicit 1:30 timer confirmation, even if the panel hides.
-	if finalResults and finalResults.Visible then
-		if ragebotRoundActive and root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
+	-- Only treat the results panel as a new result after it has been hidden
+	-- during this armed round. Some screens keep an old result panel visible
+	-- between rounds; that must not latch Ragebot before the next 1:30 starts.
+	if ragebotRoundActive and not (finalResults and finalResults.Visible) then
+		state.ragebot._resultPanelWasHidden = true
+	end
+
+	if ragebotRoundActive and finalResults and finalResults.Visible and state.ragebot._resultPanelWasHidden then
+		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyAngularVelocity = Vector3.zero
 			end)
 		end
-		ragebotResultLatched = true
-		ragebotRoundActive = false
+		ragbotResultLatched = true
+		ragbotRoundActive = false
+		state.ragebot._resultPanelWasHidden = false
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
@@ -5623,8 +5629,9 @@ state.ragebot.step = function()
 
 	if ragebotResultLatched then
 		if timerText == "1:30" then
-			ragebotResultLatched = false
-			ragebotRoundActive = true
+			ragbotResultLatched = false
+			ragbotRoundActive = true
+			state.ragebot._resultPanelWasHidden = false
 		else
 			state.ragebot._statusActive = false
 			state.ragebot._statusTarget = nil
@@ -5632,11 +5639,9 @@ state.ragebot.step = function()
 			return
 		end
 	elseif timerText == "1:30" then
-		ragebotRoundActive = true
+		ragbotRoundActive = true
+		state.ragebot._resultPanelWasHidden = false
 	end
-
-	if root and ragebotRoundActive then state.ragebot.updateLagMarker(root) end
-
 	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
@@ -5949,26 +5954,6 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		fovCircleSilent.Color = visualColor("fovSilent")
 		fovCircleSilent.Position = center
 	end
-end)
-
--- Reapply the attack position after each physics simulation step. A render-step
--- correction can be overwritten by character physics before the next frame is
--- displayed, so Heartbeat keeps the actual root CFrame pinned throughout attack.
-RunService.Heartbeat:Connect(function()
-	if ragebotPhase ~= "attack" or not state.ragebot._statusActive then return end
-	local character = LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local targetRoot = state.ragebot._attackTargetRoot
-	if not (character and root and targetRoot and targetRoot.Parent) then return end
-
-	if state.ragebot.knifeBackstab then
-		ragebotTeleportBehindEnemy(root, targetRoot)
-	elseif state.ragebot.hideDuringAttack then
-		ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
-	else
-		ragbotTeleportAboveEnemy(root, targetRoot)
-	end
-	ragbotZeroVelocity(root)
 end)
 
 if autoloadConfigName then
