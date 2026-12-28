@@ -5257,9 +5257,8 @@ state.ragebot.setPositionDesync = function(root, destinationCF, source)
 	source = source or "v2"
 	local clientCF = ragebotOriginalCFrame or root.CFrame
 	local ok = pcall(function()
-		-- UE's movement path first places the root at the requested destination,
-		-- then records the original/client and destination/server positions.
-		root.CFrame = destinationCF
+		-- Leave the character at its client/original transform. UE applies the
+		-- requested destination through its client/server position desync path.
 		root.AssemblyLinearVelocity = Vector3.zero
 		local genv = getgenv and getgenv() or _G
 		if type(genv.set_position_desync) == "function" then
@@ -5293,24 +5292,22 @@ end
 
 local function ragebotTeleportAboveEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Keep Suite's requested gun destination; use UE's V2 position bookkeeping
-	-- when moving the root there.
-	local targetCF = targetRoot.CFrame
-	local tpPos = (targetCF * CFrame.new(0, -7, -5)).Position
-	local strikeCF = CFrame.new(tpPos, targetCF.Position)
-	local ok = state.ragebot.setPositionDesync(root, strikeCF)
+	-- Preserve Suite's original configurable vertical destination and orientation.
+	local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
+	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
+	local strikeCF = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
+	local ok = state.ragebot.setPositionDesync(root, strikeCF, "v2")
 	if ok then ragebotAimAt(targetRoot) end
 	return ok
 end
 
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Keep Suite's requested 2.5-stud rear position and use the same UE V2
-	-- position bookkeeping for the move.
-	local targetCF = targetRoot.CFrame
-	local behindPos = (targetCF * CFrame.new(0, 0, 2.5)).Position
-	local strikeCF = CFrame.new(behindPos, targetCF.Position)
-	local ok = state.ragebot.setPositionDesync(root, strikeCF)
+	-- Match Suite's original backstab transform exactly: one stud behind
+	-- the enemy, retaining the enemy root's rotation.
+	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
+	local strikeCF = CFrame.new(destination) * targetRoot.CFrame.Rotation
+	local ok = state.ragebot.setPositionDesync(root, strikeCF, "v2")
 	if ok then ragebotAimAt(targetRoot) end
 	return ok
 end
