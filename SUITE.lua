@@ -5386,6 +5386,7 @@ state.ragebot.readAmmo = function()
 	-- Character:FindFirstChildOfClass("Tool") -> Tool.Ammo.Value pattern.
 	local character = LocalPlayer.Character
 	local equippedTool = character and character:FindFirstChildOfClass("Tool")
+	state.ragebot._equippedTool = equippedTool
 	state.ragebot._equippedWeapon = equippedTool and equippedTool.Name or "None"
 
 	local count = nil
@@ -5437,6 +5438,8 @@ end
 
 local function ragebotResetCycle()
 	state.ragebot._statusActive = false
+	state.ragebot._ammoWasEmpty = false
+	state.ragebot._lastAmmoTool = nil
 	ragebotSetClickSpam(false)
 	ragebotSetMouseHeld(false)
 	ragebotSetNoclip(false)
@@ -5544,6 +5547,16 @@ state.ragebot.step = function()
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
+	local currentAmmoTool = state.ragebot._equippedTool
+	local ammoWeaponChanged = currentAmmoTool ~= state.ragebot._lastAmmoTool
+	if ammoWeaponChanged then
+		state.ragebot._lastAmmoTool = currentAmmoTool
+	end
+
+	-- Track starvation independently of the weapon instance. Switching from an
+	-- empty primary to a loaded secondary clears the block and starts a fresh
+	-- 500 ms hidden grace period. Staying on the primary naturally waits for
+	-- that same primary Tool.Ammo.Value to refill.
 	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
 		ragebotPhase = "hide"
@@ -5554,6 +5567,8 @@ state.ragebot.step = function()
 	elseif state.ragebot._ammoWasEmpty then
 		state.ragebot._ammoWasEmpty = false
 		ragebotPhase = "hide"
+		ragebotAttackIntroPending = false
+		ragebotAttackPart = nil
 		ragebotPhaseEndsAt = now + 0.5
 	end
 
