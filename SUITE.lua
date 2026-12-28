@@ -192,7 +192,6 @@ local connections = {}
 local rapidFireRestore = function() end
 local rapidFireHeld = false
 local gui, window = nil, nil
-local ragebotStatusLabel = nil
 local modalShield
 local menuKeyButton
 local themeBindings = {}
@@ -3740,24 +3739,24 @@ do
 	end
 end
 
-ragebotStatusLabel = Instance.new("TextLabel")
-ragebotStatusLabel.Name = "RagebotStatus"
-ragebotStatusLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-ragebotStatusLabel.Position = UDim2.new(0.5, 0, 0.5, 15)
-ragebotStatusLabel.Size = UDim2.fromOffset(500, 22)
-ragebotStatusLabel.BackgroundTransparency = 1
-ragebotStatusLabel.BorderSizePixel = 0
-ragebotStatusLabel.Font = Enum.Font.Arial
-ragebotStatusLabel.TextSize = 12
-ragebotStatusLabel.TextColor3 = Color3.new(1, 1, 1)
-ragebotStatusLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
-ragebotStatusLabel.TextStrokeTransparency = 0
-ragebotStatusLabel.TextXAlignment = Enum.TextXAlignment.Center
-ragebotStatusLabel.TextYAlignment = Enum.TextYAlignment.Center
-ragebotStatusLabel.Text = "Ragebot searching for target"
-ragebotStatusLabel.Visible = false
-ragebotStatusLabel.ZIndex = 100
-ragebotStatusLabel.Parent = gui
+state.ragebot._statusLabel = Instance.new("TextLabel")
+state.ragebot._statusLabel.Name = "RagebotStatus"
+state.ragebot._statusLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+state.ragebot._statusLabel.Position = UDim2.new(0.5, 0, 0.5, 15)
+state.ragebot._statusLabel.Size = UDim2.fromOffset(500, 22)
+state.ragebot._statusLabel.BackgroundTransparency = 1
+state.ragebot._statusLabel.BorderSizePixel = 0
+state.ragebot._statusLabel.Font = Enum.Font.Arial
+state.ragebot._statusLabel.TextSize = 12
+state.ragebot._statusLabel.TextColor3 = Color3.new(1, 1, 1)
+state.ragebot._statusLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+state.ragebot._statusLabel.TextStrokeTransparency = 0
+state.ragebot._statusLabel.TextXAlignment = Enum.TextXAlignment.Center
+state.ragebot._statusLabel.TextYAlignment = Enum.TextYAlignment.Center
+state.ragebot._statusLabel.Text = "Ragebot searching for target"
+state.ragebot._statusLabel.Visible = false
+state.ragebot._statusLabel.ZIndex = 100
+state.ragebot._statusLabel.Parent = gui
 
 window = Instance.new("Frame")
 window.Visible = false
@@ -5053,7 +5052,6 @@ end
 ---------------------------------------------------------------------------
 
 local ragebotPhase = "hide"
-local ragebotStatusTarget = nil
 local ragebotRoundActive = false
 local ragebotAttackIntroPending = false
 local ragebotAttackIntroUntil = 0
@@ -5691,13 +5689,13 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	visualsStep()
 	flightStep(dt)
 	state.ragebot.step()
-	if ragebotStatusLabel then
+	if state.ragebot._statusLabel then
 		ragbotStatusLabel.Visible = state.ragebot.statusEnabled == true
-		if ragebotStatusLabel.Visible then
+		if state.ragebot._statusLabel.Visible then
 			if ragebotWasActive and ragebotPhase == "hide" then
 				ragbotStatusLabel.Text = "Ragebot hiding"
-			elseif ragebotWasActive and ragebotPhase == "attack" and ragebotStatusTarget then
-				ragbotStatusLabel.Text = "Ragebot attacking (" .. tostring(ragebotStatusTarget.DisplayName or ragebotStatusTarget.Name) .. ")"
+			elseif ragebotWasActive and ragebotPhase == "attack" and state.ragebot._statusTarget then
+				ragbotStatusLabel.Text = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
 			else
 				ragbotStatusLabel.Text = "Ragebot searching for target"
 			end
