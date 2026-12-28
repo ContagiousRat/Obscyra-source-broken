@@ -5382,6 +5382,8 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
+	-- This dedicated counter always follows the currently equipped item.
+	-- It avoids stale weapon-name labels and never reads reserve ammo.
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5389,23 +5391,21 @@ state.ragebot.readAmmo = function()
 	local fighterInterface = fighterInterfaces and fighterInterfaces:FindFirstChild(LocalPlayer.Name)
 	local bottomRight = fighterInterface and fighterInterface:FindFirstChild("BottomRight")
 	local container = bottomRight and bottomRight:FindFirstChild("Container")
-	local equippedDisplay = container and container:FindFirstChild("EquippedDisplay")
-	local displayContainer = equippedDisplay and equippedDisplay:FindFirstChild("Container")
-	local details = displayContainer and displayContainer:FindFirstChild("Details")
-	local nameContainer = details and details:FindFirstChild("NameContainer")
-	local nameTitle = nameContainer and nameContainer:FindFirstChild("Title")
-	local weaponName = nameTitle and tostring(nameTitle.Text or "") or ""
-	if weaponName == "" then return 20 end
-
-	-- Each hotbar entry is named after its weapon; read the currently
-	-- equipped weapon's own ammo instead of always reading the primary.
 	local hotbar = container and container:FindFirstChild("Hotbar")
 	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
-	local weaponSlot = hotbarContainer and hotbarContainer:FindFirstChild(weaponName)
-	local ammo = weaponSlot and weaponSlot:FindFirstChild("Ammo")
+	local equippedDisplay = hotbarContainer and hotbarContainer:FindFirstChild("EquippedDisplay")
+	local display = equippedDisplay and equippedDisplay:FindFirstChild("EquippedDisplay")
+	local displayContainer = display and display:FindFirstChild("Container")
+	local details = displayContainer and displayContainer:FindFirstChild("Details")
+	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
+	local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
 	local ammoTitle = ammo and ammo:FindFirstChild("Title")
 	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
-	return tonumber(ammoText:match("%d+")) or 20
+	-- Strip RichText tags before parsing so font-size/color attributes
+	-- cannot be mistaken for the magazine count. Empty melee/utility
+	-- counters retain the existing 20-ammo fallback.
+	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
+	return tonumber(plainAmmo:match("^(%d+)")) or 20
 end
 
 local function ragebotResetCycle()
