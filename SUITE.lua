@@ -5274,7 +5274,7 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 	return ok
 end
 
-local function ragebotIsWithinAttackPosition(root, targetRoot, now)
+state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
 	if not root or not targetRoot or not targetRoot.Parent then return false end
 
 	local destination
@@ -5492,7 +5492,7 @@ state.ragebot.step = function()
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		ragebotAimAt(targetRoot)
-		if state.ragebot.shootAutomatically and ragebotIsWithinAttackPosition(root, targetRoot, now) then
+		if state.ragebot.shootAutomatically and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
 			ragbotSetClickSpam(true)
 		else
 			ragbotSetClickSpam(false)
