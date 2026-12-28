@@ -138,6 +138,7 @@ local state = {
 		attackIntervalMs = 0,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
+		knifeBackstab = false,
 		voidhide = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
@@ -1449,6 +1450,8 @@ local function loadConfig(name)
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
+	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
+	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
 	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
@@ -1965,6 +1968,7 @@ local function addToggle(parent, text, get, set, colorKeys)
 	end)
 	table.insert(refreshers, refresh)
 	refresh()
+	return row
 end
 
 local function addSlider(parent, text, minValue, maxValue, get, set, suffix, step, formatValue)
@@ -3950,15 +3954,24 @@ do
 	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
 	addSlider(section, "Attack interval", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
-	addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v) state.ragebot.hideDuringAttack = v end)
+	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v)
+		state.ragebot.hideDuringAttack = v
+		if v then state.ragebot.knifeBackstab = false end
+	end)
+	local knifeBackstabRow = addToggle(section, "Knife backstab", function() return state.ragebot.knifeBackstab end, function(v)
+		state.ragebot.knifeBackstab = v
+		if v then state.ragebot.hideDuringAttack = false end
+	end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
 	addSlider(section, "Max enemy distance", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, function(v) return v == 0 and "Disabled" or tostring(math.floor(v)) end)
-	local function refreshRagebotDistanceSliders()
-		distanceSlider.Visible = not state.ragebot.hideDuringAttack
+	local function refreshRagebotModeControls()
+		hideDuringAttackRow.Visible = not state.ragebot.knifeBackstab
+		knifeBackstabRow.Visible = not state.ragebot.hideDuringAttack
+		distanceSlider.Visible = not state.ragebot.hideDuringAttack and not state.ragebot.knifeBackstab
 	end
-	table.insert(refreshers, refreshRagebotDistanceSliders)
-	refreshRagebotDistanceSliders()
+	table.insert(refreshers, refreshRagebotModeControls)
+	refreshRagebotModeControls()
 end
 
 -- Visuals
@@ -5256,6 +5269,19 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 	return ok
 end
 
+local function ragebotTeleportBehindEnemy(root, targetRoot)
+	if not targetRoot or not targetRoot.Parent then return false end
+	-- The enemy's LookVector points forward, so its negative is the backstab side.
+	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 3.5
+	local ok = pcall(function()
+		root.CFrame = CFrame.lookAt(destination, targetRoot.Position)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+	if ok then ragebotAimAt(targetRoot) end
+	return ok
+end
+
 local function ragebotResetCycle()
 	ragebotSetClickSpam(false)
 	ragebotSetMouseHeld(false)
@@ -5397,7 +5423,11 @@ local function ragebotStep()
 			ragebotZeroVelocity(root)
 		end
 	else
-		if state.ragebot.hideDuringAttack then
+		if state.ragebot.knifeBackstab then
+			ragebotAttackIntroPending = false
+			ragebotTeleportBehindEnemy(root, targetRoot)
+			ragebotSetNoclip(false, character)
+		elseif state.ragebot.hideDuringAttack then
 			if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
 				-- Keep the brief 15-stud intro position for one millisecond.
 				local destination = targetRoot.Position + Vector3.new(0, 15, 0)
@@ -5429,7 +5459,8 @@ local function ragebotStep()
 
 	-- Randomize the full avatar orientation on every render frame while
 	-- voidhiding or during the attack phase.
-	if (ragebotPhase == "hide" and state.ragebot.voidhide) or ragebotPhase == "attack" then
+	if (ragebotPhase == "hide" and state.ragebot.voidhide)
+		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab) then
 		pcall(function()
 			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
