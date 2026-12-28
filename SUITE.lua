@@ -5430,6 +5430,7 @@ state.ragebot.readAmmo = function()
 	local ammoText = selectedTitle and tostring(selectedTitle.Text or "") or ""
 	state.ragebot._ammoRaw = ammoText ~= "" and ammoText or "<equipped weapon ammo label not found>"
 	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
+	state.ragebot._ammoDisplay = plainAmmo ~= "" and plainAmmo or "unread"
 	local count = tonumber(plainAmmo:match("^(%d+)"))
 	-- Unknown ammo must fail closed so Ragebot cannot attack indefinitely.
 	state.ragebot._ammoCount = count or 0
@@ -5780,7 +5781,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 			else
 				statusText = "Ragebot searching for target"
 			end
-			state.ragebot._statusLabel.Text = statusText .. " | Ammo: " .. tostring(state.ragebot._ammoCount or 20) .. " (UI: " .. tostring(state.ragebot._ammoRaw or "unread") .. ")"
+			state.ragebot._statusLabel.Text = statusText .. " | Ammo: " .. tostring(state.ragebot._ammoCount or 20) .. " (UI: " .. tostring(state.ragebot._ammoDisplay or "unread") .. ")"
 		end
 	end
 	noclipStep()
