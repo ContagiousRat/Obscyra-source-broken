@@ -3800,7 +3800,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.6"
+buildCommitLabel.Text = "1.1.7"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5609,21 +5609,27 @@ state.ragebot.step = function()
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
 	local duelInterfaces = mainFrame and mainFrame:FindFirstChild("DuelInterfaces")
 	local duelInterface = duelInterfaces and duelInterfaces:FindFirstChild("DuelInterface")
-	local timer = duelInterface and duelInterface:FindFirstChild("Top")
-	timer = timer and timer:FindFirstChild("Timer")
+	local duelTop = duelInterface and duelInterface:FindFirstChild("Top")
+	local timer = duelTop and duelTop:FindFirstChild("Timer")
 	local timerNumbers = timer and timer:FindFirstChild("Numbers")
 	local timerFull = timerNumbers and timerNumbers:FindFirstChild("Full")
 	local timerValue = timerFull and timerFull:FindFirstChild("Value")
 	local timerText = timerValue and tostring(timerValue.Text or "") or ""
-	local finalResults = duelInterface and duelInterface:FindFirstChild("FinalResults")
+	local roundResult = duelTop and duelTop:FindFirstChild("RoundResult")
+	local resultStatus = roundResult and roundResult:FindFirstChild("Container")
+	resultStatus = resultStatus and resultStatus:FindFirstChild("Background")
+	resultStatus = resultStatus and resultStatus:FindFirstChild("Status")
+	local resultText = resultStatus and string.upper(tostring(resultStatus.Text or "")) or ""
+	local resultShown = roundResult ~= nil and roundResult.Visible
+		and (resultText == "WON" or resultText == "LOST")
 
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 
-	-- A visible results panel ends the armed round immediately, even if the
-	-- timer text has already reset or the panel was never observed hidden.
-	if ragebotRoundActive and finalResults and finalResults.Visible then
+	-- The live Top.RoundResult status is the authoritative per-round outcome.
+	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
+	if ragebotRoundActive and resultShown then
 		-- Return to the position captured at the 1:30 start, before clearing cycle state.
 		if root and state.ragebot._roundStartCFrame then
 			pcall(function()
@@ -5656,7 +5662,7 @@ state.ragebot.step = function()
 			state.ragebot._resultTimerMovedOffStart = true
 		end
 		if state.ragebot._resultTimerMovedOffStart
-			and timerText == "1:30" and not (finalResults and finalResults.Visible) then
+			and timerText == "1:30" and not resultShown then
 			ragebotResultLatched = false
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
@@ -5669,15 +5675,11 @@ state.ragebot.step = function()
 			return
 		end
 	elseif not ragebotRoundActive then
-		if timerText ~= "" and timerText ~= "1:30" then
-			state.ragebot._roundSawTimerOffStart = true
-		end
-		if timerText == "1:30" and state.ragebot._roundSawTimerOffStart
-			and not (finalResults and finalResults.Visible) then
-			-- Snapshot the player's exact start position before Ragebot can move them.
+		-- The timer never carries a stale value between rounds in this game:
+		-- arm immediately when the live timer reads 1:30.
+		if timerText == "1:30" and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			ragebotRoundActive = true
-			state.ragebot._roundSawTimerOffStart = false
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
@@ -5687,21 +5689,8 @@ state.ragebot.step = function()
 		end
 	end
 
-	-- The gate is false by default. It opens only after the round's 1:30
-	-- start has been observed and an enemy is currently detected. A visible
-	-- result panel or Win/Lose text closes it immediately.
-	local resultShown = finalResults ~= nil and finalResults.Visible
-	if finalResults then
-		for _, descendant in ipairs(finalResults:GetDescendants()) do
-			if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
-				local resultText = string.lower(tostring(descendant.Text or ""))
-				if resultText:find("win", 1, true) or resultText:find("lose", 1, true) then
-					resultShown = true
-					break
-				end
-			end
-		end
-	end
+	-- The gate stays closed until both the 1:30 round start and an enemy
+	-- are detected. The live RoundResult WON/LOST status closes it immediately.
 
 	if resultShown and ragebotRoundActive then
 		-- Win/Lose text can be detected before the results frame becomes visible.
