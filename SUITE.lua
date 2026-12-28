@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.9"
+buildCommitLabel.Text = "1.1.0"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5071,6 +5071,10 @@ end
 local ragebotPhase = "hide"
 local ragebotRoundActive = false
 local ragebotResultLatched = false
+-- A fresh execution may begin before the first round timer is rendered.
+-- Permit the first observed 1:30, then require a post-result timer transition
+-- before any later round can arm.
+state.ragebot._roundSawTimerOffStart = true
 local ragebotAttackIntroPending = false
 local ragebotAttackIntroUntil = 0
 local ragebotAttackPart = nil
@@ -5596,14 +5600,9 @@ state.ragebot.step = function()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 
-	-- Only treat the results panel as a new result after it has been hidden
-	-- during this armed round. Some screens keep an old result panel visible
-	-- between rounds; that must not latch Ragebot before the next 1:30 starts.
-	if ragebotRoundActive and not (finalResults and finalResults.Visible) then
-		state.ragebot._resultPanelWasHidden = true
-	end
-
-	if ragebotRoundActive and finalResults and finalResults.Visible and state.ragebot._resultPanelWasHidden then
+	-- A visible results panel ends the armed round immediately, even if the
+	-- timer text has already reset or the panel was never observed hidden.
+	if ragebotRoundActive and finalResults and finalResults.Visible then
 		if root and ragebotOriginalCFrame and ragebotEngaged and not ragebotReturnedToOriginal then
 			pcall(function()
 				root.CFrame = ragebotOriginalCFrame
@@ -5613,11 +5612,7 @@ state.ragebot.step = function()
 		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
-		-- Require the post-result timer to leave 1:30 before accepting a
-		-- subsequent 1:30 as a genuinely new round. Some inter-round screens
-		-- retain the previous timer value and must not re-arm Ragebot.
 		state.ragebot._resultTimerMovedOffStart = false
-		state.ragebot._resultPanelWasHidden = false
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
@@ -5631,9 +5626,9 @@ state.ragebot.step = function()
 		return
 	end
 
+	-- After a result, ignore every timer value until it has moved away from
+	-- 1:30. Only a later 1:30 with the result panel hidden starts the next round.
 	if ragebotResultLatched then
-		-- First observe a real post-result timer value other than 1:30. Only
-		-- then can a later 1:30 signal the next round's start.
 		if timerText ~= "" and timerText ~= "1:30" then
 			state.ragebot._resultTimerMovedOffStart = true
 		end
@@ -5642,17 +5637,30 @@ state.ragebot.step = function()
 			ragebotResultLatched = false
 			ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
-			state.ragebot._resultPanelWasHidden = false
 		else
+			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
 			state.ragebot._statusTarget = nil
 			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 			return
 		end
-	elseif timerText == "1:30" and not (finalResults and finalResults.Visible) then
-		ragebotRoundActive = true
-		state.ragebot._resultPanelWasHidden = false
+	elseif not ragebotRoundActive then
+		if timerText ~= "" and timerText ~= "1:30" then
+			state.ragebot._roundSawTimerOffStart = true
+		end
+		if timerText == "1:30" and state.ragebot._roundSawTimerOffStart
+			and not (finalResults and finalResults.Visible) then
+			ragebotRoundActive = true
+			state.ragebot._roundSawTimerOffStart = false
+		else
+			state.ragebot.resetCycle()
+			state.ragebot._statusActive = false
+			state.ragebot._statusTarget = nil
+			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			return
+		end
 	end
+
 	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
@@ -5990,7 +5998,7 @@ end
 		showTab("Combat")
 		applyTheme()
 		if gui then gui.Enabled = true end
-		if window then setMenuVisible(true) end
+		if window then setMenuVisible(false) end
 		-- The first visible open is the one-shot timer anchor. Do not reload
 		-- again on later menu toggles during this script session.
 		if not weaponChanger.savedPicksReloadScheduled then
@@ -6012,7 +6020,7 @@ end
 		warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
 		pcall(function()
 			if gui then gui.Enabled = true end
-			if window then setMenuVisible(true) end
+			if window then setMenuVisible(false) end
 		end)
 	end
 end)()
