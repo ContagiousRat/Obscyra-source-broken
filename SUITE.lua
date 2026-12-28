@@ -5215,14 +5215,17 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
 		and (part.Position - enemyPosition).Magnitude <= maxEnemyDistance) then
 		ragebotAttackPart = nil
-		local ok, descendants = pcall(workspace.GetDescendants, workspace)
-		if not ok or type(descendants) ~= "table" then return false end
+		-- Query only nearby geometry instead of scanning every descendant in
+		-- Workspace. A full-world scan can stall the client on large maps.
+		ragbotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+		local ok, nearbyParts = pcall(function()
+			return workspace:GetPartBoundsInRadius(enemyPosition, maxEnemyDistance, ragebotOverlapParams)
+		end)
+		if not ok or type(nearbyParts) ~= "table" then return false end
 		local nearestPart, nearestPlayerDistance = nil, math.huge
-		for _, candidate in ipairs(descendants) do
+		for _, candidate in ipairs(nearbyParts) do
 			if candidate:IsA("BasePart") and candidate.CanCollide
 				and candidate.Transparency < 1 and candidate.LocalTransparencyModifier < 1
-				and not candidate:IsDescendantOf(character)
-				and not candidate:IsDescendantOf(enemyCharacter)
 				and ragebotAttackPartFits(candidate) then
 				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
 				local playerDistance = (candidate.Position - root.Position).Magnitude
