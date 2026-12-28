@@ -5301,7 +5301,7 @@ local function ragebotResetCycle()
 end
 ragebotCleanup = ragebotResetCycle
 
-local function ragebotStep()
+state.ragebot.step = function()
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5589,7 +5589,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	silentStep(dt)
 	visualsStep()
 	flightStep(dt)
-	ragebotStep()
+	state.ragebot.step()
 	noclipStep()
 	walkSpeedStep(dt)
 	slideMultiplierStep(dt)
