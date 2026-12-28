@@ -113,6 +113,7 @@ local function newBind(key, mode)
 end
 
 local state = {
+	autoloadReady = false,
 	combat = {
 		enabled = true,
 		bind = newBind(Enum.UserInputType.MouseButton2, "Hold"),
@@ -3800,7 +3801,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.9"
+buildCommitLabel.Text = "1.1.10"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4684,6 +4685,9 @@ local function setMenuVisible(visible)
 				else
 					warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
 				end
+				refreshChams()
+				state.autoloadReady = true
+				warn("[SUITE] Features enabled after first-open autosave loading.")
 			end)
 		end
 		releaseMouseForMenu()
@@ -6022,6 +6026,21 @@ RunService:BindToRenderStep("SuiteMouseUnlock", Enum.RenderPriority.Last.Value, 
 RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	Camera = workspace.CurrentCamera
 	if not Camera then
+		return
+	end
+
+	-- Keep every gameplay feature and overlay inert until both autosaves have
+	-- finished their first-open load attempt.
+	if not state.autoloadReady then
+		for _, set in pairs(perPlayerDrawings) do
+			hideSet(set)
+		end
+		if fovCircleAim then fovCircleAim.Visible = false end
+		if fovCircleSilent then fovCircleSilent.Visible = false end
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		for character, highlight in pairs(chamsHighlights) do
+			if highlight and highlight.Parent then highlight.Enabled = false end
+		end
 		return
 	end
 
