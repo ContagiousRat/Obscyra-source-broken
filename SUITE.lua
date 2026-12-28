@@ -3799,7 +3799,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.3"
+buildCommitLabel.Text = "1.1.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5688,6 +5688,12 @@ state.ragebot.step = function()
 				end
 			end
 		end
+	end
+
+	if resultShown and ragebotRoundActive then
+		ragebotResultLatched = true
+		ragebotRoundActive = false
+		state.ragebot._resultTimerMovedOffStart = false
 	end
 
 	local targetRoot = root and ragebotFindNearestEnemy(root) or nil
