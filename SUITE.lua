@@ -5448,7 +5448,7 @@ state.ragebot.step = function()
 	end
 
 	local targetRoot = ragebotFindNearestEnemy(root)
-	ragbotStatusTarget = targetRoot and Players:GetPlayerFromCharacter(targetRoot.Parent) or nil
+	state.ragebot._statusTarget = targetRoot and Players:GetPlayerFromCharacter(targetRoot.Parent) or nil
 	if not targetRoot then
 		ragebotSetMouseHeld(false)
 		ragebotSetNoclip(false)
@@ -5690,14 +5690,14 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	flightStep(dt)
 	state.ragebot.step()
 	if state.ragebot._statusLabel then
-		ragbotStatusLabel.Visible = state.ragebot.statusEnabled == true
+		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true
 		if state.ragebot._statusLabel.Visible then
 			if ragebotWasActive and ragebotPhase == "hide" then
-				ragbotStatusLabel.Text = "Ragebot hiding"
+				state.ragebot._statusLabel.Text = "Ragebot hiding"
 			elseif ragebotWasActive and ragebotPhase == "attack" and state.ragebot._statusTarget then
-				ragbotStatusLabel.Text = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
+				state.ragebot._statusLabel.Text = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
 			else
-				ragbotStatusLabel.Text = "Ragebot searching for target"
+				state.ragebot._statusLabel.Text = "Ragebot searching for target"
 			end
 		end
 	end
