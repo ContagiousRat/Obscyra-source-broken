@@ -5279,7 +5279,7 @@ end
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	-- The enemy's LookVector points forward, so its negative is the backstab side.
-	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 3.5
+	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
 	local ok = pcall(function()
 		-- Copy the enemy's complete rotation exactly while keeping our backstab position.
 		root.CFrame = CFrame.new(destination) * targetRoot.CFrame.Rotation
