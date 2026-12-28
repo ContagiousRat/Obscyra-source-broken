@@ -3803,7 +3803,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.3"
+buildCommitLabel.Text = "1.2.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -3868,6 +3868,12 @@ state.showIntroSplash = function()
 	splashUnderline.BackgroundTransparency = 1
 	splashUnderline.ZIndex = 202
 	splashUnderline.Parent = splash
+
+	-- Start both autosave loads as soon as the startup logo is on screen,
+	-- without waiting for the user to open the menu or delaying the fade animation.
+	if state.loadStartupAutosaves then
+		task.spawn(state.loadStartupAutosaves)
+	end
 
 	local fadeIn = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local fadeOut = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -4715,6 +4721,39 @@ local function menuModalAction(_, inputState, inputObject)
 	return Enum.ContextActionResult.Sink
 end
 
+state.loadStartupAutosaves = function()
+	-- Run once per script execution, triggered by the startup logo rather than menu visibility.
+	if weaponChanger.firstOpenAutoLoadsDone then return end
+	weaponChanger.firstOpenAutoLoadsDone = true
+	if autoloadConfigName then
+		local configOk, configMessage = loadConfig(autoloadConfigName)
+		if configOk then
+			applyTheme()
+			warn("[SUITE] Autoloaded config during startup logo: " .. autoloadConfigName)
+		else
+			warn("[SUITE] Config autoload failed: " .. tostring(configMessage))
+		end
+	end
+	task.spawn(function()
+		while not weaponChanger._initialScanComplete and not unloadStarted and hookAlive do
+			task.wait(0.05)
+		end
+		if unloadStarted or not hookAlive then return end
+		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
+		if not weaponOk then
+			warn("[SUITE] Weapon autosave load failed: " .. tostring(weaponMessage))
+		elseif weaponChanger.weaponRefreshUi then
+			pcall(weaponChanger.weaponRefreshUi)
+			warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
+		else
+			warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
+		end
+		refreshChams()
+		state.autoloadReady = true
+		warn("[SUITE] Features enabled after startup autosave loading.")
+	end)
+end
+
 local function setMenuVisible(visible)
 	if window.Visible == visible then
 		return
@@ -4722,37 +4761,6 @@ local function setMenuVisible(visible)
 	window.Visible = visible
 	modalShield.Visible = visible
 	if visible then
-		-- Restore both saved config types on the first actual UI open only.
-		if not weaponChanger.firstOpenAutoLoadsDone then
-			weaponChanger.firstOpenAutoLoadsDone = true
-			if autoloadConfigName then
-				local configOk, configMessage = loadConfig(autoloadConfigName)
-				if configOk then
-					applyTheme()
-					warn("[SUITE] Autoloaded config on first UI open: " .. autoloadConfigName)
-				else
-					warn("[SUITE] Config autoload failed: " .. tostring(configMessage))
-				end
-			end
-			task.spawn(function()
-				while not weaponChanger._initialScanComplete and not unloadStarted and hookAlive do
-					task.wait(0.05)
-				end
-				if unloadStarted or not hookAlive then return end
-				local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
-				if not weaponOk then
-					warn("[SUITE] Weapon autosave load failed: " .. tostring(weaponMessage))
-				elseif weaponChanger.weaponRefreshUi then
-					pcall(weaponChanger.weaponRefreshUi)
-					warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
-				else
-					warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
-				end
-				refreshChams()
-				state.autoloadReady = true
-				warn("[SUITE] Features enabled after first-open autosave loading.")
-			end)
-		end
 		releaseMouseForMenu()
 		ContextActionService:BindActionAtPriority(
 			"SuiteModalInputBlock",
