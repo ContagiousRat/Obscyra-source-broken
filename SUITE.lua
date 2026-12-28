@@ -1272,7 +1272,11 @@ local function isBindObject(value)
 	return ok and typeof(key) == "EnumItem" and type(mode) == "string"
 end
 
-local function serializeValue(value)
+local function serializeValue(value, seen, depth)
+	depth = depth or 0
+	if depth > 32 then
+		return nil
+	end
 	if typeof(value) == "EnumItem" then
 		-- tostring(EnumItem.EnumType) can vary by executor: some return
 		-- "Enum.KeyCode", while others return only "KeyCode".
@@ -1299,26 +1303,35 @@ local function serializeValue(value)
 		return nil
 	end
 
+	seen = seen or {}
+	if seen[value] then
+		return nil
+	end
+	seen[value] = true
+
 	if isBindObject(value) then
-		return {
+		local serializedBind = {
 			__suiteType = "Bind",
-			key = serializeValue(value.key),
+			key = serializeValue(value.key, seen, depth + 1),
 			mode = value.mode,
 			toggled = value.toggled == true,
 			-- A held key cannot truthfully remain held after loading a config.
 			holding = value.holding == true,
 		}
+		seen[value] = nil
+		return serializedBind
 	end
 
 	local out = {}
 	for key, child in pairs(value) do
 		if type(key) == "string" or type(key) == "number" then
-			local serialized = serializeValue(child)
+			local serialized = serializeValue(child, seen, depth + 1)
 			if serialized ~= nil then
 				out[key] = serialized
 			end
 		end
 	end
+	seen[value] = nil
 	return out
 end
 
@@ -3820,7 +3833,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.0"
+buildCommitLabel.Text = "1.3.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4633,7 +4646,13 @@ do
 			saveButton.MouseButton1Click:Connect(function()
 				local callOk, ok, message = pcall(saveConfig, configName)
 				if not callOk then
-					statusLabel.Text = "Save failed: " .. tostring(ok)
+					local errorText = "Unknown save error"
+					local stringifyOk, stringified = pcall(tostring, ok)
+					if stringifyOk and type(stringified) == "string" then
+						errorText = stringified
+					end
+					statusLabel.Text = "Save failed: " .. errorText
+					warn("[SUITE] Config save failed: " .. errorText)
 					return
 				end
 				statusLabel.Text = message or (ok and ("Saved \"" .. configName .. "\".") or "Save failed.")
