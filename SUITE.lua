@@ -5382,8 +5382,8 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
-	-- Resolve the live equipped-item display, then search only inside it
-	-- for its magazine counter (never a hotbar slot or reserve counter).
+	-- Follow the exact equipped-display hierarchy. Do not use a recursive
+	-- search, which can select a stale/hidden duplicate counter on swaps.
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5395,7 +5395,9 @@ state.ragebot.readAmmo = function()
 	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
 	local equippedDisplay = hotbarContainer and hotbarContainer:FindFirstChild("EquippedDisplay")
 	local display = equippedDisplay and equippedDisplay:FindFirstChild("EquippedDisplay")
-	local ammoContainer = display and display:FindFirstChild("AmmoContainer", true)
+	local displayContainer = display and display:FindFirstChild("Container")
+	local details = displayContainer and displayContainer:FindFirstChild("Details")
+	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
 	local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
 	local ammoTitle = ammo and ammo:FindFirstChild("Title")
 	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
