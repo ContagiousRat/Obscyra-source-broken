@@ -5382,8 +5382,8 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
-	-- This dedicated counter always follows the currently equipped item.
-	-- It avoids stale weapon-name labels and never reads reserve ammo.
+	-- Resolve the live equipped-item display, then search only inside it
+	-- for its magazine counter (never a hotbar slot or reserve counter).
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5395,17 +5395,13 @@ state.ragebot.readAmmo = function()
 	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
 	local equippedDisplay = hotbarContainer and hotbarContainer:FindFirstChild("EquippedDisplay")
 	local display = equippedDisplay and equippedDisplay:FindFirstChild("EquippedDisplay")
-	local displayContainer = display and display:FindFirstChild("Container")
-	local details = displayContainer and displayContainer:FindFirstChild("Details")
-	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
+	local ammoContainer = display and display:FindFirstChild("AmmoContainer", true)
 	local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
 	local ammoTitle = ammo and ammo:FindFirstChild("Title")
 	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
-	-- Strip RichText tags before parsing so font-size/color attributes
-	-- cannot be mistaken for the magazine count. Empty melee/utility
-	-- counters retain the existing 20-ammo fallback.
 	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
-	return tonumber(plainAmmo:match("^(%d+)")) or 20
+	local count = tonumber(plainAmmo:match("^(%d+)"))
+	return count or 20
 end
 
 local function ragebotResetCycle()
@@ -5505,21 +5501,6 @@ state.ragebot.step = function()
 	end
 
 	local now = os.clock()
-	state.ragebot._ammoCount = state.ragebot.readAmmo()
-	if state.ragebot._ammoCount < 1 then
-		state.ragebot._ammoWasEmpty = true
-		if ragebotPhase == "attack" then
-			ragebotPhase = "hide"
-			ragebotAttackIntroPending = false
-			ragebotAttackPart = nil
-			ragebotSetClickSpam(false)
-		end
-		ragebotPhaseEndsAt = math.huge
-	elseif state.ragebot._ammoWasEmpty then
-		state.ragebot._ammoWasEmpty = false
-		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = now + 0.5
-	end
 	if not ragebotWasActive then
 		if not ragebotOriginalCFrame then
 			ragebotOriginalCFrame = root.CFrame
@@ -5529,6 +5510,20 @@ state.ragebot.step = function()
 		ragebotWasActive = true
 		ragebotPhase = "hide"
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+	end
+
+	state.ragebot._ammoCount = state.ragebot.readAmmo()
+	if state.ragebot._ammoCount < 1 then
+		state.ragebot._ammoWasEmpty = true
+		ragebotPhase = "hide"
+		ragebotAttackIntroPending = false
+		ragebotAttackPart = nil
+		ragebotPhaseEndsAt = math.huge
+		ragebotSetClickSpam(false)
+	elseif state.ragebot._ammoWasEmpty then
+		state.ragebot._ammoWasEmpty = false
+		ragebotPhase = "hide"
+		ragebotPhaseEndsAt = now + 0.5
 	end
 
 	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
