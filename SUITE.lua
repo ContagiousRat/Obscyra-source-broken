@@ -3746,7 +3746,7 @@ state.ragebot._statusLabel.Position = UDim2.new(0.5, 0, 0.5, 15)
 state.ragebot._statusLabel.Size = UDim2.fromOffset(500, 22)
 state.ragebot._statusLabel.BackgroundTransparency = 1
 state.ragebot._statusLabel.BorderSizePixel = 0
-state.ragebot._statusLabel.Font = Enum.Font.Arial
+state.ragebot._statusLabel.Font = Enum.Font.Arcade
 state.ragebot._statusLabel.TextSize = 12
 state.ragebot._statusLabel.TextColor3 = Color3.new(1, 1, 1)
 state.ragebot._statusLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
@@ -5373,6 +5373,7 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 local function ragebotResetCycle()
+	state.ragebot._statusActive = false
 	ragebotSetClickSpam(false)
 	ragebotSetMouseHeld(false)
 	ragebotSetNoclip(false)
@@ -5441,6 +5442,7 @@ state.ragebot.step = function()
 	local active = ragebotRoundActive and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
+	state.ragebot._statusActive = active
 
 	if not active then
 		ragebotResetCycle()
@@ -5690,7 +5692,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	flightStep(dt)
 	state.ragebot.step()
 	if state.ragebot._statusLabel then
-		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true
+		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true and state.ragebot._statusActive == true
 		if state.ragebot._statusLabel.Visible then
 			if ragebotWasActive and ragebotPhase == "hide" then
 				state.ragebot._statusLabel.Text = "Ragebot hiding"
