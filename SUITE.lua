@@ -98,6 +98,11 @@ local env = (getgenv and getgenv()) or _G
 if env.__SuiteUnload then
 	pcall(env.__SuiteUnload)
 end
+-- Each execution gets a new session token. A previously queued teleport payload
+-- is valid only while this exact session remains active.
+env.__SuiteTeleportSessionToken = tostring(DateTime.now().UnixTimestampMillis)
+	.. "-" .. tostring(math.random(100000, 999999))
+env.__SuiteTeleportQueueRegistered = nil
 
 ---------------------------------------------------------------------------
 -- State
@@ -500,6 +505,12 @@ local weaponsCleanup
 local function unload()
 	if unloadStarted then return end
 	unloadStarted = true
+
+	-- Invalidate any executor-queued teleport payload. Most executors do not
+	-- expose a queue cancellation API, so the queued payload checks this token
+	-- before doing anything and becomes a no-op after unload.
+	env.__SuiteTeleportSessionToken = nil
+	env.__SuiteTeleportQueueRegistered = nil
 
 	-- Disable all features before removing their UI and connections.
 	state.combat.enabled = false
@@ -3689,7 +3700,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	return applied > 0, applied, pending, detailText
 end
 
-local function loadWeaponConfig()
+local function loadWeaponConfig(skipRescan)
 	if type(readfile) ~= "function" then return false, "File read support is unavailable." end
 	local readOk, raw = pcall(readfile, WEAPON_CONFIG_PATH)
 	if not readOk or type(raw) ~= "string" or raw == "" then
@@ -3701,7 +3712,12 @@ local function loadWeaponConfig()
 	end
 	weaponChanger.weaponSavedConfig = data
 	weaponChanger.weaponAutoApplyPending = true
-	weaponChangerRescan()
+	-- The startup scanner already builds the asset index at ~2 seconds.
+	-- Reuse it for the automatic 4-second load instead of walking the entire
+	-- ViewModels tree a second time during startup.
+	if not skipRescan then
+		weaponChangerRescan()
+	end
 	local _, applied, pending, details = weaponChanger.weaponTryApplySavedConfig()
 	local message = "Loaded loadout: " .. tostring(applied) .. " skin(s) applied"
 	if pending > 0 then message ..= ", " .. tostring(pending) .. " pending" end
@@ -3781,7 +3797,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.0"
+buildCommitLabel.Text = "1.1.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6005,7 +6021,7 @@ end
 			weaponChanger.savedPicksReloadScheduled = true
 			task.delay(4, function()
 				if unloadStarted or not hookAlive then return end
-				local reloadOk, reloadMessage = pcall(loadWeaponConfig)
+				local reloadOk, reloadMessage = pcall(loadWeaponConfig, true)
 				if not reloadOk then
 					warn("[SUITE] Delayed saved-picks reload failed: " .. tostring(reloadMessage))
 				elseif weaponChanger.weaponRefreshUi then
@@ -6050,13 +6066,15 @@ end)()
 		-- A previous session may have left an older payload registered; returning
 		-- early here would preserve that stale code across every later teleport.
 
+		local sessionToken = env.__SuiteTeleportSessionToken
+		if not sessionToken or unloadStarted then return end
 		local queuedCode = [=[
 local teleportEnv = (getgenv and getgenv()) or _G
-if teleportEnv then
-	teleportEnv.__SuiteTeleportQueueRegistered = nil
+if not teleportEnv or teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[" then
+	return
 end
-
-local deadline = os.clock() + 90
+if teleportEnv.__SuiteUnload == nil then return end
+]=] .. [=[local deadline = os.clock() + 90
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local player
@@ -6190,6 +6208,9 @@ if not source then
 	return
 end
 
+-- Unload may have happened while the queued payload was waiting/downloading.
+if not teleportEnv or teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[" then return end
+
 local compiler = loadstring or load
 if type(compiler) ~= "function" then
 	warn("[SUITE] loadstring unavailable after teleport.")
@@ -6208,6 +6229,7 @@ if not runOk then
 end
 ]=]
 
+		if unloadStarted or env.__SuiteTeleportSessionToken ~= sessionToken then return end
 		local queueOk, queueError = pcall(queueFunction, queuedCode)
 		if not queueOk then
 			warn("[SUITE] Could not register teleport re-execution: " .. tostring(queueError))
