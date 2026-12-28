@@ -3430,7 +3430,9 @@ local oldNamecall
 oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
 
-    local isCombatAimActive = flags.silent_aim_enabled or flags.ragebot_enabled or flags.ragebot
+    local genv = getgenv()
+    local suiteVirtualAttackActive = genv.position_desync_source == "v2" and typeof(fakePos.FakeCF) == "CFrame"
+    local isCombatAimActive = flags.silent_aim_enabled or flags.ragebot_enabled or flags.ragebot or suiteVirtualAttackActive
     if not checkcaller() and isCombatAimActive and method == "Raycast" and self == Workspace then
         local origin, dir, rayParams = ...
         if typeof(origin) == "Vector3" and typeof(dir) == "Vector3" and dir.Magnitude >= 35 then
@@ -3471,8 +3473,26 @@ oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
                         local startPos = origin
                         local targetDir = (target.HitPart.Position - startPos).Unit * math.max(dir.Magnitude, 1000)
 
-                        if isTpBullet then
+                        -- Suite supplies its original CFrame destination through UE's
+                        -- position-desync helper. Use it as the virtual shot origin
+                        -- while leaving the local character at its real position.
+                        local suiteVirtualCF = suiteVirtualAttackActive and fakePos.FakeCF or nil
+                        if suiteVirtualCF then
+                            startPos = suiteVirtualCF.Position
+                            local diff = target.HitPart.Position - startPos
+                            if diff.Magnitude > 0.5 then
+                                targetDir = diff.Unit * math.max(dir.Magnitude, 1000)
+                            end
+                        elseif isTpBullet then
                             startPos = target.HitPart.Position + Vector3.new(0, 1.2, 0)
+                            targetDir = Vector3.new(0, -2.5, 0)
+                        elseif fakePos.Enabled and fakePos.VirtualCF then
+                            startPos = fakePos.VirtualCF.Position
+                            local diff = target.HitPart.Position - startPos
+                            if diff.Magnitude > 0.5 then
+                                targetDir = diff.Unit * math.max(dir.Magnitude, 1000)
+                            end
+                        end
                             targetDir = Vector3.new(0, -2.5, 0)
                         elseif fakePos.Enabled and fakePos.VirtualCF then
                             startPos = fakePos.VirtualCF.Position
