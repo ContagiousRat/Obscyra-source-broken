@@ -5382,59 +5382,57 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
-	-- Prefer the slot matching the equipped Tool. If the game's Tool name
-	-- differs from its hotbar label, use the one active/visible ammo label.
-	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
-	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
-	local fighterInterfaces = mainFrame and mainFrame:FindFirstChild("FighterInterfaces")
-	local fighterInterface = fighterInterfaces and fighterInterfaces:FindFirstChild(LocalPlayer.Name)
-	local bottomRight = fighterInterface and fighterInterface:FindFirstChild("BottomRight")
-	local container = bottomRight and bottomRight:FindFirstChild("Container")
-	local hotbar = container and container:FindFirstChild("Hotbar")
-	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
+	-- Read the actual equipped Tool first. The reference hub uses the same
+	-- Character:FindFirstChildOfClass("Tool") -> Tool.Ammo.Value pattern.
 	local character = LocalPlayer.Character
-	local selectedTitle = nil
+	local equippedTool = character and character:FindFirstChildOfClass("Tool")
+	state.ragebot._equippedWeapon = equippedTool and equippedTool.Name or "None"
 
-	if hotbarContainer then
-		if character then
-			for _, equippedTool in ipairs(character:GetChildren()) do
-				if equippedTool:IsA("Tool") then
-					local weaponSlot = hotbarContainer:FindFirstChild(equippedTool.Name)
-					local ammo = weaponSlot and weaponSlot:FindFirstChild("Ammo")
-					local title = ammo and ammo:FindFirstChild("Title")
-					if title and title:IsA("TextLabel") then
-						selectedTitle = title
-						break
-					end
-				end
-			end
-		end
-
-		-- Fallback: find the active slot's visible ammo label when Tool.Name
-		-- does not exactly match the display name used by the hotbar.
-		if not selectedTitle then
-			for _, weaponSlot in ipairs(hotbarContainer:GetChildren()) do
-				if weaponSlot.Name ~= "EquippedDisplay" then
-					local ammo = weaponSlot:FindFirstChild("Ammo")
-					local title = ammo and ammo:FindFirstChild("Title")
-					if title and title:IsA("TextLabel") and title.Visible then
-						selectedTitle = title
-						break
-					end
-				end
-			end
-		end
+	local count = nil
+	local ammoValue = equippedTool and equippedTool:FindFirstChild("Ammo", true)
+	if ammoValue then
+		pcall(function()
+			count = tonumber(ammoValue.Value)
+		end)
 	end
 
-	local ammoText = selectedTitle and tostring(selectedTitle.Text or "") or ""
-	state.ragebot._ammoRaw = ammoText ~= "" and ammoText or "<equipped weapon ammo label not found>"
-	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
-	state.ragebot._ammoDisplay = plainAmmo ~= "" and plainAmmo or "unread"
-	local count = tonumber(plainAmmo:match("^(%d+)"))
-	-- Unknown ammo must fail closed so Ragebot cannot attack indefinitely.
-	state.ragebot._ammoCount = count or 0
-	return state.ragebot._ammoCount
+	local ammoText = ""
+	local ammoSource = "Tool.Ammo"
+	if count == nil then
+		-- UI fallback is restricted to the equipped-display hierarchy. Do not
+		-- scan every hotbar slot or pick an arbitrary visible/stale label.
+		local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
+		local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
+		local fighterInterfaces = mainFrame and mainFrame:FindFirstChild("FighterInterfaces")
+		local fighterInterface = fighterInterfaces and fighterInterfaces:FindFirstChild(LocalPlayer.Name)
+		local bottomRight = fighterInterface and fighterInterface:FindFirstChild("BottomRight")
+		local bottomContainer = bottomRight and bottomRight:FindFirstChild("Container")
+		local hotbar = bottomContainer and bottomContainer:FindFirstChild("Hotbar")
+		local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
+		local equippedDisplay = hotbarContainer and hotbarContainer:FindFirstChild("EquippedDisplay")
+		local display = equippedDisplay and equippedDisplay:FindFirstChild("EquippedDisplay")
+		local displayContainer = display and display:FindFirstChild("Container")
+		local details = displayContainer and displayContainer:FindFirstChild("Details")
+		local ammoContainer = details and details:FindFirstChild("AmmoContainer")
+		local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
+		local title = ammo and ammo:FindFirstChild("Title")
+		ammoText = title and tostring(title.Text or "") or ""
+		local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
+		count = tonumber(plainAmmo:match("^(%d+)"))
+		ammoSource = title and "EquippedDisplay UI" or "No ammo counter"
+	end
+
+	-- No ammo-bearing Tool/counter means a melee or utility item: treat it as 20.
+	if count == nil then
+		count = 20
+		if ammoText == "" then ammoText = "20 (fallback)" end
+	end
+	state.ragebot._ammoRaw = ammoText ~= "" and ammoText or tostring(count)
+	state.ragebot._ammoDisplay = tostring(count)
+	state.ragebot._ammoSource = ammoSource
+	state.ragebot._ammoCount = count
+	return count
 end
 
 local function ragebotResetCycle()
