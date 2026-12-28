@@ -5148,12 +5148,8 @@ local function ragebotTeleportToHidePart(root, character)
 		ragebotHidePart = part
 	end
 	if not part or not part.Parent then return false end
-	return pcall(function()
-		-- No containment test: force the cached hide destination every frame.
-		root.CFrame = CFrame.new(part.Position) * root.CFrame.Rotation
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-	end)
+	-- No containment test: force the cached hide destination every frame.
+	return ragebotSetPositionDesync(root, CFrame.new(part.Position) * root.CFrame.Rotation, "void")
 end
 
 local function ragebotAttackPartFits(part)
@@ -5215,20 +5211,12 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 
 	if not part then
 		local destination = enemyPosition + Vector3.new(0, 14, 0)
-		return pcall(function()
-			root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end)
+		return ragebotSetPositionDesync(root, CFrame.lookAt(destination, destination + root.CFrame.LookVector), "v2")
 	end
 
 	-- Keep teleporting to the selected part's center with the fitted
 	-- character orientation for the remainder of this attack phase.
-	return pcall(function()
-		root.CFrame = ragebotAttackPartCFrame(part)
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-	end)
+	return ragebotSetPositionDesync(root, ragebotAttackPartCFrame(part), "v2")
 end
 local function ragebotZeroVelocity(root)
 	if not root then return end
@@ -5264,19 +5252,43 @@ local function ragebotAimAt(targetRoot)
 	end
 end
 
-local function ragebotSetPositionDesync(root, destinationCF)
+local function ragebotSetPositionDesync(root, destinationCF, source)
 	if not root or not destinationCF then return false end
+	source = source or "v2"
 	local clientCF = ragebotOriginalCFrame or root.CFrame
 	local ok = pcall(function()
+		-- UE's movement path first places the root at the requested destination,
+		-- then records the original/client and destination/server positions.
 		root.CFrame = destinationCF
 		root.AssemblyLinearVelocity = Vector3.zero
 		local genv = getgenv and getgenv() or _G
-		genv.position_desync_source = "v2"
-		genv.client_position = clientCF.Position
-		genv.server_position = destinationCF.Position
-		genv.v2_tp_pos = destinationCF.Position
+		if type(genv.set_position_desync) == "function" then
+			genv.set_position_desync(source, clientCF, destinationCF)
+		else
+			-- Match UE's exported set_position_desync bookkeeping when UE's
+			-- helper is not present in this executor environment.
+			genv.position_desync_source = source
+			genv.client_position = clientCF.Position
+			genv.server_position = destinationCF.Position
+			genv.v2_tp_pos = source == "v2" and destinationCF.Position or nil
+		end
 	end)
 	return ok
+end
+
+local function ragebotClearPositionDesync(root)
+	local genv = getgenv and getgenv() or _G
+	pcall(function()
+		if type(genv.clear_position_desync) == "function" then
+			genv.clear_position_desync()
+		else
+			local position = root and root.Parent and root.Position or nil
+			genv.position_desync_source = nil
+			genv.client_position = position
+			genv.server_position = position
+			genv.v2_tp_pos = nil
+		end
+	end)
 end
 
 local function ragebotTeleportAboveEnemy(root, targetRoot)
@@ -5319,6 +5331,7 @@ local function ragebotResetCycle()
 	ragebotHidePart = nil
 	ragebotLastHealth = nil
 	ragebotReturnedToOriginal = false
+	ragebotClearPositionDesync(nil)
 end
 ragebotCleanup = ragebotResetCycle
 
@@ -5428,9 +5441,7 @@ state.ragebot.step = function()
 			if ragebotVoidHidePosition then
 				ragebotSetNoclip(false, character)
 				pcall(function()
-					root.CFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.AssemblyAngularVelocity = Vector3.zero
+					ragebotSetPositionDesync(root, CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector), "void")
 				end)
 			end
 		else
@@ -5454,9 +5465,7 @@ state.ragebot.step = function()
 				-- Keep the brief 15-stud intro position for one millisecond.
 				local destination = targetRoot.Position + Vector3.new(0, 15, 0)
 				pcall(function()
-					root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.AssemblyAngularVelocity = Vector3.zero
+					ragebotSetPositionDesync(root, CFrame.lookAt(destination, destination + root.CFrame.LookVector), "v2")
 				end)
 				ragebotSetNoclip(false, character)
 			else
@@ -5484,11 +5493,11 @@ state.ragebot.step = function()
 	if (ragebotPhase == "hide" and state.ragebot.voidhide)
 		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab) then
 		pcall(function()
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
+			ragebotSetPositionDesync(root, CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2
-			)
+			), ragebotPhase == "hide" and "void" or "v2")
 		end)
 	end
 end
