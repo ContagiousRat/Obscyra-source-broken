@@ -3958,7 +3958,7 @@ do
 		state.ragebot.hideDuringAttack = v
 		if v then state.ragebot.knifeBackstab = false end
 	end)
-	local knifeBackstabRow = addToggle(section, "Knife backstab", function() return state.ragebot.knifeBackstab end, function(v)
+	local knifeBackstabRow = addToggle(section, "Knife", function() return state.ragebot.knifeBackstab end, function(v)
 		state.ragebot.knifeBackstab = v
 		if v then state.ragebot.hideDuringAttack = false end
 	end)
@@ -5056,10 +5056,17 @@ ragebotRaycastParams.RespectCanCollide = true
 local function ragebotSetMouseHeld(held)
 	if ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
+	if held then
+		state.ragebot.mouseButton = state.ragebot.knifeBackstab and 1 or 0
+	end
+	local button = state.ragebot.mouseButton or 0
 	local ok = pcall(function()
-		VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, 0, held, game, 0)
+		VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, button, held, game, 0)
 	end)
-	if ok then ragebotMouseHeld = held end
+	if ok then
+		ragebotMouseHeld = held
+		if not held then state.ragebot.mouseButton = nil end
+	end
 end
 
 local ragebotClickSpamActive = false
