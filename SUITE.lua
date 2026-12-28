@@ -5044,6 +5044,9 @@ local ragebotReturnedToOriginal = false
 local ragebotMouseHeld = false
 local ragebotHidePart = nil
 local ragebotLastHealth = nil
+local ragebotLagMarker = nil
+local ragebotLagRoot = nil
+local ragebotPositionHistory = {}
 local ragebotNoclipOriginal = {}
 local ragebotOverlapParams = OverlapParams.new()
 ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -5274,33 +5277,57 @@ local function ragebotTeleportAboveEnemy(root, targetRoot)
 	return ok
 end
 
-state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
-	if not root or not targetRoot or not targetRoot.Parent then return false end
-
-	local destination
-	if state.ragebot.knifeBackstab then
-		destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
-	elseif state.ragebot.hideDuringAttack then
-		if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
-			destination = targetRoot.Position + Vector3.new(0, 15, 0)
-		elseif ragebotAttackPart and ragebotAttackPart.Parent then
-			destination = ragebotAttackPartCFrame(ragebotAttackPart).Position
-		else
-			destination = targetRoot.Position + Vector3.new(0, 14, 0)
-		end
-	else
-		local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
-		destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
+local function ragebotUpdateLagMarker(root)
+	if not root or not root.Parent then return nil end
+	if not (ragebotLagMarker and ragebotLagMarker.Parent) then
+		ragbotLagMarker = Instance.new("Part")
+		ragbotLagMarker.Name = "SuiteLocalPingDelayMarker"
+		ragbotLagMarker.Size = Vector3.new(0.2, 0.2, 0.2)
+		ragbotLagMarker.Transparency = 1
+		ragbotLagMarker.Anchored = true
+		ragbotLagMarker.CanCollide = false
+		ragbotLagMarker.CanTouch = false
+		ragbotLagMarker.CanQuery = false
+		ragbotLagMarker.CastShadow = false
+		ragbotLagMarker.Massless = true
+		ragbotLagMarker.Parent = workspace
 	end
-
-	-- A client cannot directly read the server's authoritative character transform.
-	-- root.Position is the locally observed position used to confirm arrival.
-	local observedPosition = root.Position
-	local targetVelocity = targetRoot.AssemblyLinearVelocity
-	local scaledVelocity = targetVelocity.Magnitude * 0.2
-	local allowedDistance = scaledVelocity < 1 and 5 or 5 * scaledVelocity
-	return (observedPosition - destination).Magnitude <= allowedDistance
+	if ragebotLagRoot ~= root then
+		ragbotLagRoot = root
+		table.clear(ragebotPositionHistory)
+		ragbotLagMarker.CFrame = root.CFrame
+	end
+	local now = os.clock()
+	table.insert(ragebotPositionHistory, { time = now, cframe = root.CFrame })
+	local pingSeconds = 0
+	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 2 end)
+	local sampleTime = now - pingSeconds
+	while #ragebotPositionHistory > 2 and ragebotPositionHistory[2].time <= sampleTime do
+		table.remove(ragebotPositionHistory, 1)
+	end
+	local delayedCFrame = ragebotPositionHistory[1].cframe
+	for index = 1, #ragebotPositionHistory - 1 do
+		local older, newer = ragebotPositionHistory[index], ragebotPositionHistory[index + 1]
+		if older.time <= sampleTime and sampleTime <= newer.time then
+			local span = newer.time - older.time
+			local alpha = span > 0 and math.clamp((sampleTime - older.time) / span, 0, 1) or 1
+			delayedCFrame = older.cframe:Lerp(newer.cframe, alpha)
+			break
+		elseif sampleTime >= newer.time then
+			delayedCFrame = newer.cframe
+		end
+	end
+	pcall(function() ragebotLagMarker.CFrame = delayedCFrame end)
+	return ragebotLagMarker
 end
+
+state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
+	if not root or not root.Parent then return false end
+	local marker = ragebotLagMarker
+	return marker ~= nil and marker.Parent ~= nil
+		and (marker.Position - root.Position).Magnitude <= 6
+end
+
 
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
@@ -5340,6 +5367,12 @@ local function ragebotResetCycle()
 	ragebotHidePart = nil
 	ragebotLastHealth = nil
 	ragebotReturnedToOriginal = false
+	if unloadStarted and ragebotLagMarker then
+		pcall(function() ragebotLagMarker:Destroy() end)
+		ragbotLagMarker = nil
+		ragbotLagRoot = nil
+		table.clear(ragebotPositionHistory)
+	end
 end
 ragebotCleanup = ragebotResetCycle
 
@@ -5366,6 +5399,7 @@ state.ragebot.step = function()
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root then ragebotUpdateLagMarker(root) end
 
 	if ragebotRoundActive and finalResults and finalResults.Visible then
 		ragebotSetMouseHeld(false)
@@ -5493,9 +5527,9 @@ state.ragebot.step = function()
 		-- Keep the camera tracking the target in both attack positioning modes.
 		ragebotAimAt(targetRoot)
 		if state.ragebot.shootAutomatically and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
-			ragbotSetClickSpam(true)
+			ragebotSetClickSpam(true)
 		else
-			ragbotSetClickSpam(false)
+			ragebotSetClickSpam(false)
 		end
 		ragebotZeroVelocity(root)
 	end
