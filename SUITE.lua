@@ -5647,7 +5647,7 @@ state.ragebot.step = function()
 
 	-- Track starvation independently of the weapon instance. Switching from an
 	-- empty primary to a loaded secondary clears the block and starts a fresh
-	-- 500 ms hidden grace period. Staying on the primary naturally waits for
+	-- 1000 ms hidden grace period. Staying on the primary naturally waits for
 	-- that same primary Tool.Ammo.Value to refill.
 	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
@@ -5661,7 +5661,7 @@ state.ragebot.step = function()
 		ragebotPhase = "hide"
 		ragebotAttackIntroPending = false
 		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = now + 0.5
+		ragebotPhaseEndsAt = now + 1
 	end
 
 	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
