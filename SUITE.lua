@@ -5401,9 +5401,11 @@ state.ragebot.readAmmo = function()
 	local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
 	local ammoTitle = ammo and ammo:FindFirstChild("Title")
 	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
+	state.ragebot._ammoRaw = ammoText
 	local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
 	local count = tonumber(plainAmmo:match("^(%d+)"))
-	return count or 20
+	state.ragebot._ammoCount = count or 20
+	return state.ragebot._ammoCount
 end
 
 local function ragebotResetCycle()
@@ -5742,13 +5744,15 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	if state.ragebot._statusLabel then
 		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true and state.ragebot._statusActive == true
 		if state.ragebot._statusLabel.Visible then
+			local statusText
 			if ragebotWasActive and ragebotPhase == "hide" then
-				state.ragebot._statusLabel.Text = "Ragebot hiding"
+				statusText = "Ragebot hiding"
 			elseif ragebotWasActive and ragebotPhase == "attack" and state.ragebot._statusTarget then
-				state.ragebot._statusLabel.Text = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
+				statusText = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
 			else
-				state.ragebot._statusLabel.Text = "Ragebot searching for target"
+				statusText = "Ragebot searching for target"
 			end
+			state.ragebot._statusLabel.Text = statusText .. " | Ammo: " .. tostring(state.ragebot._ammoCount or 20) .. " (UI: " .. tostring(state.ragebot._ammoRaw or "unread") .. ")"
 		end
 	end
 	noclipStep()
