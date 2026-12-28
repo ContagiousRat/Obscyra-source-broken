@@ -3770,8 +3770,8 @@ addCorner(window, 10)
 
 local buildCommitLabel = Instance.new("TextLabel")
 buildCommitLabel.Name = "BuildCommit"
-buildCommitLabel.AnchorPoint = Vector2.new(1, 1)
-buildCommitLabel.Position = UDim2.new(1, -8, 1, -5)
+buildCommitLabel.AnchorPoint = Vector2.new(0, 1)
+buildCommitLabel.Position = UDim2.new(0, 8, 1, -5)
 buildCommitLabel.Size = UDim2.fromOffset(44, 12)
 buildCommitLabel.BackgroundTransparency = 1
 buildCommitLabel.BorderSizePixel = 0
