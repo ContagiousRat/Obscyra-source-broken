@@ -5330,7 +5330,7 @@ state.ragebot.updateLagMarker = function(root)
 	local now = os.clock()
 	table.insert(state.ragebot._positionHistory, { time = now, cframe = root.CFrame })
 	local pingSeconds = 0
-	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 2 end)
+	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 1.2 end)
 	local sampleTime = now - pingSeconds
 	while #state.ragebot._positionHistory > 2 and state.ragebot._positionHistory[2].time <= sampleTime do
 		table.remove(state.ragebot._positionHistory, 1)
