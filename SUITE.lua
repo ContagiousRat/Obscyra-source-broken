@@ -3801,7 +3801,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.0"
+buildCommitLabel.Text = "1.2.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -3826,6 +3826,67 @@ logoUnderline.Position = UDim2.new(0.5, 0, 0, 46)
 logoUnderline.BorderSizePixel = 0
 logoUnderline.Parent = sidebar
 bindTheme(logoUnderline, "BackgroundColor3", "Accent")
+
+-- Non-blocking SUITE startup splash. The UI is rebuilt once per execution,
+-- including queued teleport executions, so this runs once for each fresh client.
+state.showIntroSplash = function()
+	if state._introShown then return end
+	state._introShown = true
+
+	local splash = Instance.new("Frame")
+	splash.Name = "SuiteIntroBackdrop"
+	splash.Size = UDim2.fromScale(1, 1)
+	splash.Position = UDim2.fromScale(0, 0)
+	splash.BackgroundColor3 = Color3.new(0, 0, 0)
+	splash.BackgroundTransparency = 1
+	splash.BorderSizePixel = 0
+	splash.Active = false
+	splash.Selectable = false
+	splash.ZIndex = 200
+	splash.Parent = gui
+
+	local splashLogo = logo:Clone()
+	splashLogo.Name = "SuiteIntroLogo"
+	splashLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+	splashLogo.Position = UDim2.fromScale(0.5, 0.5)
+	splashLogo.Size = UDim2.fromOffset(320, 76)
+	splashLogo.TextSize = 48
+	splashLogo.TextTransparency = 1
+	splashLogo.TextStrokeTransparency = 1
+	splashLogo.Active = false
+	splashLogo.Selectable = false
+	splashLogo.ZIndex = 202
+	splashLogo.Parent = splash
+
+	local splashUnderline = logoUnderline:Clone()
+	splashUnderline.Name = "SuiteIntroUnderline"
+	splashUnderline.AnchorPoint = Vector2.new(0.5, 0)
+	splashUnderline.Position = UDim2.new(0.5, 0, 0.5, 48)
+	splashUnderline.Size = UDim2.fromOffset(116, 4)
+	splashUnderline.BackgroundTransparency = 1
+	splashUnderline.ZIndex = 202
+	splashUnderline.Parent = splash
+
+	local fadeIn = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fadeOut = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local backdropIn = TweenService:Create(splash, fadeIn, { BackgroundTransparency = 0.5 })
+	local logoIn = TweenService:Create(splashLogo, fadeIn, { TextTransparency = 0, TextStrokeTransparency = 0 })
+	local underlineIn = TweenService:Create(splashUnderline, fadeIn, { BackgroundTransparency = 0 })
+	backdropIn:Play()
+	logoIn:Play()
+	underlineIn:Play()
+
+	task.wait(2)
+
+	local backdropOut = TweenService:Create(splash, fadeOut, { BackgroundTransparency = 1 })
+	local logoOut = TweenService:Create(splashLogo, fadeOut, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	local underlineOut = TweenService:Create(splashUnderline, fadeOut, { BackgroundTransparency = 1 })
+	backdropOut:Play()
+	logoOut:Play()
+	underlineOut:Play()
+	backdropOut.Completed:Wait()
+	splash:Destroy()
+end
 
 local tabHolder = Instance.new("Frame")
 tabHolder.Size = UDim2.new(1, -16, 1, -112)
@@ -6091,6 +6152,9 @@ end)
 		applyTheme()
 		if gui then gui.Enabled = true end
 		if window then setMenuVisible(false) end
+		if state.showIntroSplash then
+			task.spawn(state.showIntroSplash)
+		end
 	end)
 	if uiStartupOk then
 		warn("[SUITE] UI startup complete.")
