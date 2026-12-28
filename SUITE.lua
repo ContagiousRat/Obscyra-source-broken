@@ -5487,8 +5487,8 @@ state.ragebot.step = function()
 	end
 
 	local now = os.clock()
-	local ammo = state.ragebot.readAmmo()
-	if ammo < 1 then
+	state.ragebot._ammoCount = state.ragebot.readAmmo()
+	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
 		if ragebotPhase == "attack" then
 			ragebotPhase = "hide"
@@ -5513,7 +5513,7 @@ state.ragebot.step = function()
 		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
-	if ammo >= 1 and now >= ragebotPhaseEndsAt then
+	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
 			ragebotPhase = "attack"
 			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
