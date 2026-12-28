@@ -3800,7 +3800,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.8"
+buildCommitLabel.Text = "1.1.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6066,7 +6066,7 @@ end)
 
 -- Finish UI startup defensively. Keep startup temporaries out of the main
 -- chunk's local-register table; this file is close to Luau's 200-local limit.
-(function()
+;(function()
 	local uiStartupOk, uiStartupError = pcall(function()
 		showTab("Combat")
 		applyTheme()
