@@ -5383,9 +5383,18 @@ state.ragebot.readAmmo = function()
 	local equippedDisplay = container and container:FindFirstChild("EquippedDisplay")
 	local displayContainer = equippedDisplay and equippedDisplay:FindFirstChild("Container")
 	local details = displayContainer and displayContainer:FindFirstChild("Details")
-	local ammoContainer = details and details:FindFirstChild("AmmoContainer")
-	local ammoTitle = ammoContainer and ammoContainer:FindFirstChild("Ammo")
-	ammoTitle = ammoTitle and ammoTitle:FindFirstChild("Title")
+	local nameContainer = details and details:FindFirstChild("NameContainer")
+	local nameTitle = nameContainer and nameContainer:FindFirstChild("Title")
+	local weaponName = nameTitle and tostring(nameTitle.Text or "") or ""
+	if weaponName == "" then return 20 end
+
+	-- Each hotbar entry is named after its weapon; read the currently
+	-- equipped weapon's own ammo instead of always reading the primary.
+	local hotbar = container and container:FindFirstChild("Hotbar")
+	local hotbarContainer = hotbar and hotbar:FindFirstChild("Container")
+	local weaponSlot = hotbarContainer and hotbarContainer:FindFirstChild(weaponName)
+	local ammo = weaponSlot and weaponSlot:FindFirstChild("Ammo")
+	local ammoTitle = ammo and ammo:FindFirstChild("Title")
 	local ammoText = ammoTitle and tostring(ammoTitle.Text or "") or ""
 	return tonumber(ammoText:match("%d+")) or 20
 end
