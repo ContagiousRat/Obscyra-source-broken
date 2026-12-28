@@ -5779,7 +5779,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 			else
 				statusText = "Ragebot searching for target"
 			end
-			state.ragebot._statusLabel.Text = statusText .. " | Ammo: " .. tostring(state.ragebot._ammoCount or 20) .. " (UI: " .. tostring(state.ragebot._ammoDisplay or "unread") .. ")"
+			state.ragebot._statusLabel.Text = statusText .. " | Weapon: " .. tostring(state.ragebot._equippedWeapon or "None") .. " | Ammo: " .. tostring(state.ragebot._ammoCount or 20) .. " [" .. tostring(state.ragebot._ammoSource or "unknown") .. "]"
 		end
 	end
 	noclipStep()
