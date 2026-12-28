@@ -5382,16 +5382,74 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 end
 
 state.ragebot.readAmmo = function()
-	-- Read the actual equipped Tool first. The reference hub uses the same
-	-- Character:FindFirstChildOfClass("Tool") -> Tool.Ammo.Value pattern.
 	local character = LocalPlayer.Character
-	local equippedTool = character and character:FindFirstChildOfClass("Tool")
-	state.ragebot._equippedTool = equippedTool
-	state.ragebot._equippedWeapon = equippedTool and equippedTool.Name or "None"
+	local fighter = nil
+	local fighterController = nil
+	local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+	local controllerModule = controllers and controllers:FindFirstChild("FighterController")
+
+	-- Follow the game's own equipped-item model before looking for a Tool.
+	pcall(function()
+		if type(getgenv) == "function" then
+			local globalController = rawget(getgenv(), "FighterController")
+			if globalController and globalController.GetFighter then
+				fighterController = globalController
+			end
+		end
+	end)
+	if not fighterController and controllerModule then
+		pcall(function()
+			if controllerModule:IsA("ModuleScript") then
+				fighterController = require(controllerModule)
+			else
+				fighterController = controllerModule
+			end
+		end)
+	end
+	pcall(function()
+		if fighterController and fighterController.GetFighter then
+			fighter = fighterController:GetFighter(LocalPlayer)
+		end
+	end)
+
+	local equippedItem = fighter and fighter.EquippedItem or nil
+	local equippedName = equippedItem and tostring(equippedItem.Name or "") or ""
+	local equippedTool = nil
+
+	-- Prefer the Tool whose name matches FighterController.EquippedItem.
+	-- FindFirstChildOfClass("Tool") alone can return a stale/other Tool when
+	-- more than one Tool is parented to the character.
+	if character then
+		if equippedName ~= "" then
+			local candidate = character:FindFirstChild(equippedName)
+			if candidate and candidate:IsA("Tool") then
+				equippedTool = candidate
+			end
+		end
+		if not equippedTool then
+			for _, child in ipairs(character:GetChildren()) do
+				if child:IsA("Tool") and child:GetAttribute("Equipped") == true then
+					equippedTool = child
+					break
+				end
+			end
+		end
+		if not equippedTool and equippedName == "" then
+			equippedTool = character:FindFirstChildOfClass("Tool")
+		end
+	end
+
+	local currentItem = equippedItem or equippedTool
+	state.ragebot._equippedTool = currentItem
+	state.ragebot._equippedWeapon = equippedName ~= "" and equippedName or (equippedTool and equippedTool.Name or "None")
 
 	local count = nil
-	-- Match the reference weapon system: Tool.Ammo.Value is the loaded magazine.
-	-- Do not recursively search; nested ammo/reserve objects can report a different count.
+	local ammoText = ""
+	local ammoSource = "Tool.Ammo"
+
+	-- The reference hub's magazine source is the direct Ammo child of the
+	-- currently held character Tool, not a recursive search through reserves.
 	local ammoValue = equippedTool and equippedTool:FindFirstChild("Ammo")
 	if ammoValue then
 		pcall(function()
@@ -5399,11 +5457,33 @@ state.ragebot.readAmmo = function()
 		end)
 	end
 
-	local ammoText = ""
-	local ammoSource = "Tool.Ammo"
+	-- Some game builds expose the active item's ammo through its item object.
+	if count == nil and equippedItem then
+		pcall(function()
+			local itemAmmo = equippedItem.Ammo
+			if typeof(itemAmmo) == "Instance" then
+				count = tonumber(itemAmmo.Value)
+			elseif itemAmmo ~= nil then
+				count = tonumber(itemAmmo)
+			end
+		end)
+		if count == nil then
+			pcall(function()
+				if type(equippedItem.Get) == "function" then
+					local itemAmmo = equippedItem:Get("Ammo")
+					if typeof(itemAmmo) == "Instance" then
+						count = tonumber(itemAmmo.Value)
+					elseif itemAmmo ~= nil then
+						count = tonumber(itemAmmo)
+					end
+				end
+			end)
+		end
+	end
+
 	if count == nil then
-		-- UI fallback is restricted to the equipped-display hierarchy. Do not
-		-- scan every hotbar slot or pick an arbitrary visible/stale label.
+		-- Only use the equipped-display counter when it can be associated with
+		-- the current fighter item; otherwise a stale primary counter is unsafe.
 		local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 		local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 		local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -5420,10 +5500,20 @@ state.ragebot.readAmmo = function()
 		local ammoContainer = details and details:FindFirstChild("AmmoContainer")
 		local ammo = ammoContainer and ammoContainer:FindFirstChild("Ammo")
 		local title = ammo and ammo:FindFirstChild("Title")
-		ammoText = title and tostring(title.Text or "") or ""
-		local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
-		count = tonumber(plainAmmo:match("^(%d+)"))
-		ammoSource = title and "EquippedDisplay UI" or "No ammo counter"
+		local displayName = ""
+		pcall(function()
+			local nameLabel = details and (details:FindFirstChild("ItemName") or details:FindFirstChild("Name") or details:FindFirstChild("Title"))
+			if nameLabel and nameLabel:IsA("TextLabel") then displayName = tostring(nameLabel.Text or "") end
+		end)
+		local displayMatches = equippedName == "" or displayName == "" or displayName == equippedName
+		if title and displayMatches then
+			ammoText = tostring(title.Text or "")
+			local plainAmmo = ammoText:gsub("<[^>]->", ""):gsub("^%s+", "")
+			count = tonumber(plainAmmo:match("^(%d+)"))
+			ammoSource = "EquippedDisplay UI"
+		else
+			ammoSource = "No matching equipped ammo counter"
+		end
 	end
 
 	-- No ammo-bearing Tool/counter means a melee or utility item: treat it as 20.
