@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.7"
+buildCommitLabel.Text = "1.0.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5235,7 +5235,7 @@ local function ragebotTeleportToNearestEnemyPart(root, character, targetRoot)
 		ragebotAttackPart = nil
 		-- Query only nearby geometry instead of scanning every descendant in
 		-- Workspace. A full-world scan can stall the client on large maps.
-		ragbotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 		local ok, nearbyParts = pcall(function()
 			return workspace:GetPartBoundsInRadius(enemyPosition, maxEnemyDistance, ragebotOverlapParams)
 		end)
@@ -5710,6 +5710,11 @@ state.ragebot.step = function()
 		ragebotAttackPart = nil
 		ragebotPhaseEndsAt = now + 1
 	end
+
+	-- Sample the real client root every active frame so the invisible marker can
+	-- represent the position from ping * 1.2 seconds ago. This history must also
+	-- run during hide; otherwise the marker has no delayed path when attack begins.
+	state.ragebot.updateLagMarker(root)
 
 	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
