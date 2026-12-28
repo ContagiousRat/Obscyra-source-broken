@@ -115,6 +115,7 @@ end
 
 local state = {
 	autoloadReady = false,
+	introComplete = false,
 	combat = {
 		enabled = true,
 		bind = newBind(Enum.UserInputType.MouseButton2, "Hold"),
@@ -3819,7 +3820,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.6"
+buildCommitLabel.Text = "1.2.7"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -3904,6 +3905,7 @@ state.showIntroSplash = function()
 	underlineOut:Play()
 	backdropOut.Completed:Wait()
 	splash:Destroy()
+	state.introComplete = true
 
 	-- Begin autosave loading immediately after the startup logo has disappeared.
 	if state.loadStartupAutosaves then
@@ -4770,6 +4772,8 @@ state.loadStartupAutosaves = function()
 end
 
 local function setMenuVisible(visible)
+	-- Keep the menu locked closed until the intro fade-out has fully completed.
+	if visible and not state.introComplete then return end
 	if window.Visible == visible then
 		return
 	end
@@ -5367,31 +5371,24 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	local maxEnemyDistance = 15
 	local enemyPosition = targetRoot.Position
 
-	-- Only use a hiding part when its center keeps the character within
-	-- 15 studs of the enemy. Otherwise stay 14 studs above the enemy.
+	-- Choose the nearby BasePart whose center is closest to the enemy root.
+	-- Part size, collision and transparency do not affect the selection.
 	local part = ragebotAttackPart
-	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
-		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
-		and ragebotAttackPartFits(part)
+	if not (part and part.Parent and part:IsA("BasePart")
 		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
 		and (part.Position - enemyPosition).Magnitude <= maxEnemyDistance) then
 		ragebotAttackPart = nil
-		-- Query only nearby geometry instead of scanning every descendant in
-		-- Workspace. A full-world scan can stall the client on large maps.
 		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 		local ok, nearbyParts = pcall(function()
 			return workspace:GetPartBoundsInRadius(enemyPosition, maxEnemyDistance, ragebotOverlapParams)
 		end)
 		if not ok or type(nearbyParts) ~= "table" then return false end
-		local nearestPart, nearestPlayerDistance = nil, math.huge
+		local nearestPart, nearestEnemyDistance = nil, math.huge
 		for _, candidate in ipairs(nearbyParts) do
-			if candidate:IsA("BasePart") and candidate.CanCollide
-				and candidate.Transparency < 1 and candidate.LocalTransparencyModifier < 1
-				and ragebotAttackPartFits(candidate) then
+			if candidate:IsA("BasePart") then
 				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
-				local playerDistance = (candidate.Position - root.Position).Magnitude
-				if enemyDistance <= maxEnemyDistance and playerDistance < nearestPlayerDistance then
-					nearestPart, nearestPlayerDistance = candidate, playerDistance
+				if enemyDistance < nearestEnemyDistance then
+					nearestPart, nearestEnemyDistance = candidate, enemyDistance
 				end
 			end
 		end
@@ -5408,8 +5405,7 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 		end)
 	end
 
-	-- Keep teleporting to the selected part's center with the fitted
-	-- character orientation for the remainder of this attack phase.
+	-- Stay at the selected part's center for the remainder of this phase.
 	return pcall(function()
 		root.CFrame = state.ragebot.attackPartCFrame(part)
 		root.AssemblyLinearVelocity = Vector3.zero
