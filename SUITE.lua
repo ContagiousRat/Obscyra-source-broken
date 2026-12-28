@@ -3820,7 +3820,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.7"
+buildCommitLabel.Text = "1.2.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5347,12 +5347,12 @@ local function ragebotAttackPartFits(part)
 	if not part or not part:IsA("BasePart") then return false end
 	local dimensions = { part.Size.X, part.Size.Y, part.Size.Z }
 	table.sort(dimensions, function(a, b) return a > b end)
-	return dimensions[1] >= 5 and dimensions[2] >= 4 and dimensions[3] >= 1
+	return dimensions[1] >= 5 and dimensions[2] >= 4 and dimensions[3] >= 2
 end
 
 state.ragebot.attackPartCFrame = function(part)
-	-- Stand the avatar along the part's longest axis, with its width along
-	-- the middle axis and its depth along the thinnest axis.
+	-- Align the avatar's height, width and depth with the part's three local axes.
+	-- Pivot the whole model so every body part shares this orientation.
 	local axes = {
 		{ size = part.Size.X, direction = part.CFrame.RightVector },
 		{ size = part.Size.Y, direction = part.CFrame.UpVector },
@@ -5366,51 +5366,55 @@ state.ragebot.attackPartCFrame = function(part)
 end
 
 state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
-	if not targetRoot or not targetRoot.Parent then return false end
+	if not targetRoot or not targetRoot.Parent or not character or not character.Parent then return false end
 	local enemyCharacter = targetRoot.Parent
-	local maxEnemyDistance = 15
-	local enemyPosition = targetRoot.Position
+	local enemyHead = enemyCharacter:FindFirstChild("Head")
+	local referencePosition = enemyHead and enemyHead:IsA("BasePart") and enemyHead.Position or targetRoot.Position
 
-	-- Choose the nearby BasePart whose center is closest to the enemy root.
-	-- Part size, collision and transparency do not affect the selection.
-	local part = ragebotAttackPart
-	if not (part and part.Parent and part:IsA("BasePart")
-		and not part:IsDescendantOf(character) and not part:IsDescendantOf(enemyCharacter)
-		and (part.Position - enemyPosition).Magnitude <= maxEnemyDistance) then
-		ragebotAttackPart = nil
-		ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
-		local ok, nearbyParts = pcall(function()
-			return workspace:GetPartBoundsInRadius(enemyPosition, maxEnemyDistance, ragebotOverlapParams)
-		end)
-		if not ok or type(nearbyParts) ~= "table" then return false end
-		local nearestPart, nearestEnemyDistance = nil, math.huge
-		for _, candidate in ipairs(nearbyParts) do
-			if candidate:IsA("BasePart") then
-				local enemyDistance = (candidate.Position - enemyPosition).Magnitude
-				if enemyDistance < nearestEnemyDistance then
-					nearestPart, nearestEnemyDistance = candidate, enemyDistance
-				end
+	-- Query world parts out to 2,000 studs. Measure from each part's CENTER
+	-- to the enemy head, not from its surface or bounding-box edge.
+	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+	local ok, nearbyParts = pcall(function()
+		return workspace:GetPartBoundsInRadius(referencePosition, 2000, ragebotOverlapParams)
+	end)
+	if not ok or type(nearbyParts) ~= "table" then return false end
+
+	local nearestFittingPart, nearestFittingDistance = nil, math.huge
+	local nearestAnyPart, nearestAnyDistance = nil, math.huge
+	for _, candidate in ipairs(nearbyParts) do
+		if candidate:IsA("BasePart")
+			and not candidate:IsDescendantOf(character)
+			and not candidate:IsDescendantOf(enemyCharacter) then
+			local centerDistance = (candidate.Position - referencePosition).Magnitude
+			if centerDistance <= 2000 and centerDistance < nearestAnyDistance then
+				nearestAnyPart, nearestAnyDistance = candidate, centerDistance
+			end
+			if centerDistance <= 20 and ragebotAttackPartFits(candidate)
+				and centerDistance < nearestFittingDistance then
+				nearestFittingPart, nearestFittingDistance = candidate, centerDistance
 			end
 		end
-		ragebotAttackPart = nearestPart
-		part = nearestPart
 	end
 
-	if not part then
-		local destination = enemyPosition + Vector3.new(0, 14, 0)
-		return pcall(function()
-			root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end)
+	-- Prefer a 5x4x2-or-larger part within 20 studs of the enemy head.
+	-- Otherwise choose the closest-center part of any size within 2,000 studs.
+	local part = nearestFittingPart or nearestAnyPart
+	if not part or not part.Parent then
+		ragebotAttackPart = nil
+		return false
 	end
+	ragebotAttackPart = part
 
-	-- Stay at the selected part's center for the remainder of this phase.
-	return pcall(function()
-		root.CFrame = state.ragebot.attackPartCFrame(part)
+	-- Noclip before moving; pivot the entire avatar to the part center and
+	-- clear linear/angular velocity on every frame of the attack interval.
+	ragebotSetNoclip(true, character)
+	local destination = state.ragebot.attackPartCFrame(part)
+	local moved = pcall(function()
+		character:PivotTo(destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
+	return moved
 end
 state.ragebot.zeroVelocity = function(root)
 	if not root then return end
@@ -5954,19 +5958,10 @@ state.ragebot.step = function()
 			ragebotTeleportBehindEnemy(root, targetRoot)
 			ragebotSetNoclip(false, character)
 		elseif state.ragebot.hideDuringAttack then
-			if ragebotAttackIntroPending and now < ragebotAttackIntroUntil then
-				-- Keep the brief 15-stud intro position for one millisecond.
-				local destination = targetRoot.Position + Vector3.new(0, 15, 0)
-				pcall(function()
-					root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.AssemblyAngularVelocity = Vector3.zero
-				end)
+			ragebotAttackIntroPending = false
+			local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
+			if not movedToPart then
 				ragebotSetNoclip(false, character)
-			else
-				ragebotAttackIntroPending = false
-				local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
-				ragebotSetNoclip(movedToPart, character)
 			end
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
@@ -5986,7 +5981,7 @@ state.ragebot.step = function()
 	-- Randomize the full avatar orientation on every render frame while
 	-- voidhiding or during the attack phase.
 	if (ragebotPhase == "hide" and state.ragebot.voidhide)
-		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab) then
+		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
 			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
