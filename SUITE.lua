@@ -5264,32 +5264,41 @@ local function ragebotAimAt(targetRoot)
 	end
 end
 
+local function ragebotSetPositionDesync(root, destinationCF)
+	if not root or not destinationCF then return false end
+	local clientCF = ragebotOriginalCFrame or root.CFrame
+	local ok = pcall(function()
+		root.CFrame = destinationCF
+		root.AssemblyLinearVelocity = Vector3.zero
+		local genv = getgenv and getgenv() or _G
+		genv.position_desync_source = "v2"
+		genv.client_position = clientCF.Position
+		genv.server_position = destinationCF.Position
+		genv.v2_tp_pos = destinationCF.Position
+	end)
+	return ok
+end
+
 local function ragebotTeleportAboveEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Match UE's Teleport V2 gun positioning: apply the configured local-space
-	-- offset to the target, then face the target from the resulting position.
+	-- Keep Suite's requested gun destination; use UE's V2 position bookkeeping
+	-- when moving the root there.
 	local targetCF = targetRoot.CFrame
 	local tpPos = (targetCF * CFrame.new(0, -7, -5)).Position
 	local strikeCF = CFrame.new(tpPos, targetCF.Position)
-	local ok = pcall(function()
-		root.CFrame = strikeCF
-		root.AssemblyLinearVelocity = Vector3.zero
-	end)
+	local ok = ragebotSetPositionDesync(root, strikeCF)
 	if ok then ragebotAimAt(targetRoot) end
 	return ok
 end
 
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- Match UE's Teleport V2 melee positioning: 2.5 studs behind the
-	-- target's local forward axis, facing the target.
+	-- Keep Suite's requested 2.5-stud rear position and use the same UE V2
+	-- position bookkeeping for the move.
 	local targetCF = targetRoot.CFrame
 	local behindPos = (targetCF * CFrame.new(0, 0, 2.5)).Position
 	local strikeCF = CFrame.new(behindPos, targetCF.Position)
-	local ok = pcall(function()
-		root.CFrame = strikeCF
-		root.AssemblyLinearVelocity = Vector3.zero
-	end)
+	local ok = ragebotSetPositionDesync(root, strikeCF)
 	if ok then ragebotAimAt(targetRoot) end
 	return ok
 end
