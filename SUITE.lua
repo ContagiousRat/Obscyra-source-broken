@@ -5266,10 +5266,13 @@ end
 
 local function ragebotTeleportAboveEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
-	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
+	-- Match UE's Teleport V2 gun positioning: apply the configured local-space
+	-- offset to the target, then face the target from the resulting position.
+	local targetCF = targetRoot.CFrame
+	local tpPos = (targetCF * CFrame.new(0, -7, -5)).Position
+	local strikeCF = CFrame.new(tpPos, targetCF.Position)
 	local ok = pcall(function()
-		root.CFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
+		root.CFrame = strikeCF
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	if ok then ragebotAimAt(targetRoot) end
@@ -5278,21 +5281,14 @@ end
 
 local function ragebotTeleportBehindEnemy(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- The enemy's LookVector points forward, so its negative is the backstab side.
-	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
-	local targetTransform = CFrame.new(destination) * targetRoot.CFrame.Rotation
+	-- Match UE's Teleport V2 melee positioning: 2.5 studs behind the
+	-- target's local forward axis, facing the target.
+	local targetCF = targetRoot.CFrame
+	local behindPos = (targetCF * CFrame.new(0, 0, 2.5)).Position
+	local strikeCF = CFrame.new(behindPos, targetCF.Position)
 	local ok = pcall(function()
-		-- Use both instant-position APIs: set the root position, then pivot the full character
-		-- to the same transform so its rotation matches the target as well.
-		root.Position = destination
-		local character = root.Parent
-		if character and character:IsA("Model") then
-			character:PivotTo(targetTransform)
-		else
-			root.Position = destination
-		end
+		root.CFrame = strikeCF
 		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 	if ok then ragebotAimAt(targetRoot) end
 	return ok
