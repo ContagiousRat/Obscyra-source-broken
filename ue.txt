@@ -1,0 +1,1286 @@
+--[[
+  Unnamed Enhancements — load / settings fix
+  - Skips ABSCX / WZXUQ / AIWLGP / failed-to-load Kick gates (script never reached settings)
+  - Softens missing-executor / optional-file kicks
+  - pcall around SaveManager/ThemeManager settings tab build
+]]
+-- discord.gg/H898XfAMH5
+
+local function noop(...)
+    return nil
+end
+
+local a, aa = (function()
+    return {
+        createMainColorGradientUpdater = function(a)
+            return function()
+                return ColorSequence.new{
+                    ColorSequenceKeypoint.new(0, a:GetDarkerColor(a.MainColor)),
+                    ColorSequenceKeypoint.new(1, a.MainColor),
+                }
+            end
+        end,
+        createWindowDragHandler = function(a, b, c, d, e, g, h)
+            return function(j)
+                if j.UserInputType == Enum.UserInputType.MouseButton1 or j.UserInputType == Enum.UserInputType.Touch then
+                    if a == true and b.CantDragForced == true then
+                        return
+                    end
+
+                    local k = Vector2.new(c.X - d.AbsolutePosition.X, c.Y - d.AbsolutePosition.Y)
+
+                    if k.Y > (e or 40) then
+                        return
+                    end
+
+                    while g:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) do
+                        d.Position = UDim2.new(0, c.X - k.X + (d.Size.X.Offset * d.AnchorPoint.X), 0, c.Y - k.Y + (d.Size.Y.Offset * d.AnchorPoint.Y))
+
+                        h:Wait()
+                    end
+                end
+            end
+        end,
+        createSaturationValueDragHandler = function(a, b, c, d, e, g)
+            return function(h)
+                if a.IsDragging then
+                    return
+                end
+                if h.UserInputType == Enum.UserInputType.MouseButton1 or h.UserInputType == Enum.UserInputType.Touch then
+                    local j, k = true
+
+                    if h.UserInputType == Enum.UserInputType.Touch then
+                        k = h.Changed:Connect(function()
+                            if h.UserInputState == Enum.UserInputState.End then
+                                j = false
+                            end
+                        end)
+                    end
+
+                    while j and ((h.UserInputType == Enum.UserInputType.MouseButton1 and b:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) or h.UserInputType == Enum.UserInputType.Touch) do
+                        local l, m, n, o, p, q = (h.UserInputType == Enum.UserInputType.MouseButton1) and c.X or h.Position.X, (h.UserInputType == Enum.UserInputType.MouseButton1) and c.Y or h.Position.Y, d.AbsolutePosition.X, d.AbsolutePosition.X + d.AbsoluteSize.X, d.AbsolutePosition.Y, d.AbsolutePosition.Y + d.AbsoluteSize.Y
+                        local r, s = math.clamp(l, n, o), math.clamp(m, p, q)
+
+                        e.Sat = (r - n) / (o - n)
+                        e.Vib = 1 - ((s - p) / (q - p))
+
+                        e:Display()
+                        g:Wait()
+                    end
+
+                    if k then
+                        k:Disconnect()
+                    end
+
+                    a:AttemptSave()
+                end
+            end
+        end,
+        createHueDragHandler = function(a, b, c, d, e, g)
+            return function(h)
+                if a.IsDragging then
+                    return
+                end
+                if h.UserInputType == Enum.UserInputType.MouseButton1 or h.UserInputType == Enum.UserInputType.Touch then
+                    local j, k = true
+
+                    if h.UserInputType == Enum.UserInputType.Touch then
+                        k = h.Changed:Connect(function()
+                            if h.UserInputState == Enum.UserInputState.End then
+                                j = false
+                            end
+                        end)
+                    end
+
+                    while j and ((h.UserInputType == Enum.UserInputType.MouseButton1 and b:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) or h.UserInputType == Enum.UserInputType.Touch) do
+                        local m, n, o = (h.UserInputType == Enum.UserInputType.MouseButton1) and c.Y or h.Position.Y, d.AbsolutePosition.Y, d.AbsolutePosition.Y + d.AbsoluteSize.Y
+                        local p = math.clamp(m, n, o)
+
+                        e.Hue = ((p - n) / (o - n))
+
+                        e:Display()
+                        g:Wait()
+                    end
+
+                    if k then
+                        k:Disconnect()
+                    end
+
+                    a:AttemptSave()
+                end
+            end
+        end,
+        createSlider = function(a, b, c, d, e, g, h)
+            return function(j, k, m, n)
+                assert(m.Default, 'AddSlider: Missing default value.')
+                assert(m.Text, 'AddSlider: Missing slider text.')
+                assert(m.Min, 'AddSlider: Missing minimum value.')
+                assert(m.Max, 'AddSlider: Missing maximum value.')
+                assert(m.Rounding, 'AddSlider: Missing rounding value.')
+
+                local o, p, q = {}, {
+                    Value = m.Default,
+                    Min = m.Min,
+                    Max = m.Max,
+                    Rounding = m.Rounding,
+                    MaxSize = 232,
+                    Type = 'Slider',
+                    Callback = m.Callback or noop,
+                    Increment = m.Increment,
+                    Idx = k,
+                    ChangedFuncs = {},
+                    Parent = n,
+                }, n and n.Outer or j.Container
+
+                if not m.Compact then
+                    local r = g:CreateLabel{
+                        Size = UDim2.new(1, 0, 0, 10),
+                        Position = n and UDim2.new(1, 4, 0, -12) or UDim2.new(),
+                        TextSize = 14,
+                        Text = m.Text,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextYAlignment = Enum.TextYAlignment.Bottom,
+                        ZIndex = 5,
+                        Parent = q,
+                    }
+
+                    table.insert(o, r)
+                    table.insert(o, j:AddBlank(3))
+                end
+
+                local r = n and n.HolderFrame or g:Create('Frame', {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, -6, 0, 13),
+                    ZIndex = 5,
+                    Parent = q,
+                })
+
+                p.HolderFrame = r
+
+                local s = n and n.Layout or g:Create('UIGridLayout', {
+                    CellSize = UDim2.fromScale(1, 1),
+                    CellPadding = UDim2.new(0, 6, 0, 0),
+                    FillDirection = Enum.FillDirection.Vertical,
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = r,
+                })
+
+                p.Layout = s
+
+                local t = g:Create('Frame', {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 5,
+                    Parent = r,
+                })
+
+                p.Frame = t
+
+                local u = #r:GetChildren() - 1
+
+                if u > 1 then
+                    local v = 6 * (u - 1) / u
+
+                    s.CellPadding = UDim2.new(0, if u % 2 == 1 then 7 else 6, 0, 0)
+                    s.CellSize = UDim2.new(1 / u, -v, 1, 0)
+                end
+
+                local v = g:Create('Frame', {
+                    BackgroundColor3 = Color3.new(0, 0, 0),
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Position = UDim2.fromScale(0, 0),
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 5,
+                    Parent = t,
+                })
+
+                v:GetPropertyChangedSignal'AbsoluteSize':Connect(function()
+                    p.MaxSize = v.AbsoluteSize.X - 2
+                end)
+
+                p.Outer = v
+
+                g:AddToRegistry(v, {
+                    BorderColor3 = 'Black',
+                })
+
+                local x = g:Create('Frame', {
+                    BackgroundColor3 = g.MainColor,
+                    BorderColor3 = g.OutlineColor,
+                    BorderMode = Enum.BorderMode.Inset,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 6,
+                    Parent = v,
+                })
+
+                g:AddToRegistry(x, {
+                    BackgroundColor3 = 'MainColor',
+                    BorderColor3 = 'OutlineColor',
+                })
+
+                local y = g:Create('Frame', {
+                    BackgroundColor3 = g.AccentColor,
+                    BorderColor3 = g.AccentColorDark,
+                    Size = UDim2.new(0, 0, 1, 0),
+                    ZIndex = 7,
+                    Parent = x,
+                })
+
+                g:AddToRegistry(y, {
+                    BackgroundColor3 = 'AccentColor',
+                    BorderColor3 = 'AccentColorDark',
+                })
+
+                local z = g:Create('Frame', {
+                    BackgroundColor3 = g.AccentColor,
+                    BorderSizePixel = 0,
+                    Position = UDim2.new(1, 0, 0, 0),
+                    Size = UDim2.new(0, 1, 1, 0),
+                    ZIndex = 8,
+                    Parent = y,
+                })
+
+                g:AddToRegistry(z, {
+                    BackgroundColor3 = 'AccentColor',
+                })
+
+                local A = g:CreateLabel{
+                    Size = UDim2.new(1, 0, 1, 0),
+                    TextSize = 14,
+                    Text = 'Infinite',
+                    ZIndex = 9,
+                    Parent = x,
+                }
+
+                g:OnHighlight(v, v, {
+                    BorderColor3 = 'AccentColor',
+                }, {
+                    BorderColor3 = 'Black',
+                })
+
+                if type(m.Tooltip) == 'string' then
+                    g:AddToolTip(m.Tooltip, v)
+                end
+
+                local B
+
+                function p.UpdateColors(C)
+                    y.BackgroundColor3 = g.AccentColor
+                    y.BorderColor3 = g.AccentColorDark
+                end
+                function p.Display(C)
+                    local D = m.Suffix or ''
+
+                    if m.Compact then
+                        A.Text = m.Text .. ': ' .. p.Value .. D
+                    elseif m.HideMax then
+                        A.Text = string.format('%s', p.Value .. D)
+                    else
+                        A.Text = string.format('%s/%s', p.Value .. D, p.Max .. D)
+                    end
+
+                    local E = g:MapValue(p.Value, p.Min, p.Max, 0, 1)
+
+                    if B then
+                        B:Cancel()
+                    end
+
+                    B = c:Create(y, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Size = UDim2.new(E, 0, 1, 0),
+                    })
+
+                    B:Play()
+
+                    z.Visible = not (E == 1 or E == 0)
+                end
+                function p.OnChanged(C, D)
+                    table.insert(p.ChangedFuncs, D)
+                    D(p.Value)
+                end
+
+                local function roundValue(C)
+                    if p.Increment then
+                        return tonumber(string.format('%.10f', math.round(C / p.Increment) * p.Increment))
+                    elseif p.Rounding == 0 then
+                        return math.floor(C)
+                    end
+
+                    return tonumber(string.format('%.' .. p.Rounding .. 'f', C))
+                end
+
+                function p.GetValueFromXOffset(C, D)
+                    return roundValue(g:MapValue(D, 0, p.MaxSize, p.Min, p.Max)) + 0
+                end
+                function p.Remove(C)
+                    for D, E in o do
+                        E:Destroy()
+                    end
+
+                    a[k] = nil
+
+                    p.HolderFrame:Destroy()
+                    table.clear(p)
+                    j:Resize()
+                end
+                function p.SetValue(C, D)
+                    local E = tonumber(D)
+
+                    if not E then
+                        return
+                    end
+
+                    E = math.clamp(E, p.Min, p.Max)
+                    p.Value = E
+
+                    p:Display()
+                    g:SafeCallback(p.Callback, p.Value)
+
+                    for F, G in C.ChangedFuncs do
+                        g:SafeCallback(G, E)
+                    end
+                end
+                function p.AddSlider(C, D, E)
+                    return h.AddSlider(j, D, E, p)
+                end
+
+                x.InputBegan:Connect(function(C)
+                    if g.IsDragging then
+                        return
+                    end
+                    if C.UserInputType == Enum.UserInputType.MouseButton1 and not g:MouseIsOverOpenedFrame() then
+                        local D, E = e.X, y.Size.X.Offset
+                        local F = D - (y.AbsolutePosition.X + E)
+
+                        while b:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) do
+                            local G = math.clamp(E + (e.X - D) + F, 0, p.MaxSize)
+                            local H, I = p:GetValueFromXOffset(G), p.Value
+
+                            p.Value = H
+
+                            p:Display()
+
+                            if H ~= I then
+                                g:SafeCallback(p.Callback, p.Value)
+
+                                for J, K in p.ChangedFuncs do
+                                    g:SafeCallback(K, H)
+                                end
+                            end
+
+                            d:Wait()
+                        end
+
+                        g:AttemptSave()
+                    end
+                    if C.UserInputType == Enum.UserInputType.Touch and not g:MouseIsOverOpenedFrame() then
+                        local D, E = C.Position.X, y.Size.X.Offset
+                        local F, G = D - (y.AbsolutePosition.X + E), true
+                        local H = C.Changed:Connect(function()
+                            if C.UserInputState == Enum.UserInputState.End then
+                                G = false
+                            end
+                        end)
+
+                        while G do
+                            local I = math.clamp(E + (C.Position.X - D) + F, 0, p.MaxSize)
+                            local J, K = p:GetValueFromXOffset(I), p.Value
+
+                            p.Value = J
+
+                            p:Display()
+
+                            if J ~= K then
+                                g:SafeCallback(p.Callback, p.Value)
+
+                                for L, M in p.ChangedFuncs do
+                                    g:SafeCallback(M, J)
+                                end
+                            end
+
+                            d:Wait()
+                        end
+
+                        if H then
+                            H:Disconnect()
+                        end
+
+                        g:AttemptSave()
+                    end
+                end)
+
+                if g.FlagCopying then
+                    local C = g:AddContextMenu(x)
+
+                    C:AddOption('Copy Flag', function()
+                        pcall(setclipboard, p.Idx)
+                        task.wait()
+                        g:Notify('Copied flag to clipboard!', 2)
+                        C:Hide()
+                    end)
+                end
+
+                p:Display()
+
+                if not n then
+                    table.insert(o, j:AddBlank(m.BlankSize or 6))
+                    j:Resize()
+                end
+
+                a[k] = p
+
+                return p
+            end
+        end,
+        createDependencyBox = function(a, b)
+            return function(c)
+                local d, e = {Dependencies = {}}, c.Container
+                local g = a:Create(frameClass, {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    Visible = false,
+                    Parent = e,
+                })
+                local h = a:Create(frameClass, {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    Visible = true,
+                    Parent = g,
+                })
+                local j = a:Create('UIListLayout', {
+                    FillDirection = Enum.FillDirection.Vertical,
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = h,
+                })
+
+                do
+                    function d.Resize(k)
+                        g.Size = UDim2.new(1, 0, 0, j.AbsoluteContentSize.Y)
+
+                        c:Resize()
+                    end
+
+                    j:GetPropertyChangedSignal'AbsoluteContentSize':Connect(function()
+                        d:Resize()
+                    end)
+                    g:GetPropertyChangedSignal'Visible':Connect(function()
+                        d:Resize()
+                    end)
+
+                    function d.Update(k)
+                        local m = false
+
+                        for n, o in next, d.Dependencies do
+                            if o[1].Value == o[2] then
+                                m = true
+
+                                break
+                            end
+                        end
+
+                        g.Visible = m
+
+                        d:Resize()
+                    end
+                    function d.SetupDependencies(k, m)
+                        for n, o in next, m do
+                            assert(type(o) == 'table', 'SetupDependencies: Dependency is not of type `table`.')
+                            assert(o[1], 'SetupDependencies: Dependency is missing element argument.')
+                            assert(o[2] ~= nil, 'SetupDependencies: Dependency is missing value argument.')
+                        end
+
+                        d.Dependencies = m
+
+                        d:Update()
+                    end
+                    function d.Remove(k)
+                        table.remove(a.DependencyBoxes, table.find(a.DependencyBoxes, d))
+                        table.clear(d)
+                        g:Destroy()
+                        c:Resize()
+                    end
+
+                    d.Container = h
+
+                    setmetatable(d, b)
+                    table.insert(a.DependencyBoxes, d)
+                end
+
+                return d
+            end
+        end,
+        createColorPicker = function(a, b, c, d, e, g)
+            return function(h, j, k)
+                local m = h.TextLabel
+
+                assert(k.Default, 'AddColorPicker: Missing default value.')
+
+                local n = {
+                    Value = k.Default,
+                    Transparency = k.Transparency or 0,
+                    Type = 'ColorPicker',
+                }
+
+                n.Title = type(k.Title) == 'string' and k.Title or 'Color picker'
+                n.HasTransparency = not not k.Transparency
+                n.Callback = k.Callback or noop
+                n.Parent = h
+                n.Idx = j
+                n.SetHSVFromRGB = function(o, p)
+                    local q, r, s = Color3.toHSV(p)
+
+                    n.Hue = q
+                    n.Sat = r
+                    n.Vib = s
+                end
+
+                n:SetHSVFromRGB(n.Value)
+
+                local o = g:Create(frameClass, {
+                    BackgroundColor3 = n.Value,
+                    BorderColor3 = g:GetDarkerColor(n.Value),
+                    BorderMode = Enum.BorderMode.Inset,
+                    Size = UDim2.new(0, 28, 0, 14),
+                    ZIndex = 6,
+                    Parent = m,
+                })
+
+                g:Create('ImageLabel', {
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(0, 27, 0, 13),
+                    ZIndex = 5,
+                    Image = 'http://www.roblox.com/asset/?id=12977615774',
+                    Visible = not not k.Transparency,
+                    Parent = o,
+                })
+
+                local p = g:Create('ImageButton', {
+                    Name = 'Color',
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Position = UDim2.fromOffset(o.AbsolutePosition.X, o.AbsolutePosition.Y + 18),
+                    Size = UDim2.fromOffset(230, k.Transparency and 271 or 253),
+                    Visible = false,
+                    ZIndex = 15,
+                    Parent = e,
+                    Image = '',
+                    Active = false,
+                    AutoButtonColor = false,
+                })
+
+                o:GetPropertyChangedSignal'AbsolutePosition':Connect(function()
+                    p.Position = UDim2.fromOffset(o.AbsolutePosition.X, o.AbsolutePosition.Y + 18)
+                end)
+
+                local q = g:Create(frameClass, {
+                    BackgroundColor3 = g.BackgroundColor,
+                    BorderColor3 = g.OutlineColor,
+                    BorderMode = Enum.BorderMode.Inset,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 16,
+                    Parent = p,
+                })
+                local r, s = g:Create(frameClass, {
+                    BackgroundColor3 = g.AccentColor,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 0, 2),
+                    ZIndex = 17,
+                    Parent = q,
+                }), g:Create(frameClass, {
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Position = UDim2.new(0, 4, 0, 25),
+                    Size = UDim2.new(0, 200, 0, 200),
+                    ZIndex = 17,
+                    Parent = q,
+                })
+                local t = g:Create(frameClass, {
+                    BackgroundColor3 = g.BackgroundColor,
+                    BorderColor3 = g.OutlineColor,
+                    BorderMode = Enum.BorderMode.Inset,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 18,
+                    Parent = s,
+                })
+                local u = g:Create('ImageLabel', {
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 18,
+                    Image = 'rbxassetid://4155801252',
+                    Parent = t,
+                })
+                local v = g:Create('ImageLabel', {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Size = UDim2.new(0, 6, 0, 6),
+                    BackgroundTransparency = 1,
+                    Image = 'http://www.roblox.com/asset/?id=9619665977',
+                    ImageColor3 = Color3.new(0, 0, 0),
+                    ZIndex = 19,
+                    Parent = u,
+                })
+
+                g:Create('ImageLabel', {
+                    Size = UDim2.new(0, v.Size.X.Offset - 2, 0, v.Size.Y.Offset - 2),
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BackgroundTransparency = 1,
+                    Image = 'http://www.roblox.com/asset/?id=9619665977',
+                    ZIndex = 20,
+                    Parent = v,
+                })
+
+                local x = g:Create(frameClass, {
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Position = UDim2.new(0, 208, 0, 25),
+                    Size = UDim2.new(0, 15, 0, 200),
+                    ZIndex = 17,
+                    Parent = q,
+                })
+                local y = g:Create(frameClass, {
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 18,
+                    Parent = x,
+                })
+                local z, A = g:Create(frameClass, {
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 1),
+                    ZIndex = 18,
+                    Parent = y,
+                }), g:Create(frameClass, {
+                    BorderColor3 = Color3.new(0, 0, 0),
+                    Position = UDim2.fromOffset(4, 228),
+                    Size = UDim2.new(0.5, -6, 0, 20),
+                    ZIndex = 18,
+                    Parent = q,
+                })
+                local B = g:Create(frameClass, {
+                    BackgroundColor3 = g.MainColor,
+                    BorderColor3 = g.OutlineColor,
+                    BorderMode = Enum.BorderMode.Inset,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 18,
+                    Parent = A,
+                })
+
+                g:Create('UIGradient', {
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(212, 212, 212)),
+                    },
+                    Rotation = 90,
+                    Parent = B,
+                })
+
+                local C = g:Create('TextBox', {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 5, 0, 0),
+                    Size = UDim2.new(1, -5, 1, 0),
+                    Font = g.Font,
+                    PlaceholderColor3 = Color3.fromRGB(190, 190, 190),
+                    PlaceholderText = 'Hex color',
+                    Text = '#FFFFFF',
+                    TextColor3 = g.FontColor,
+                    TextSize = 14,
+                    TextStrokeTransparency = 0,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 20,
+                    Parent = B,
+                })
+
+                g:ApplyTextStroke(C)
+
+                local D, E = g:Create(A:Clone(), {
+                    Position = UDim2.new(0.5, 2, 0, 228),
+                    Size = UDim2.new(0.5, -6, 0, 20),
+                    Parent = q,
+                }), {
+                    Text = '255, 255, 255',
+                    PlaceholderText = 'RGB color',
+                    TextColor3 = g.FontColor,
+                }
+                local F, G, H, I = (g:Create(D.Frame:FindFirstChild'TextBox', E))
+
+                if k.Transparency then
+                    G = g:Create(frameClass, {
+                        BorderColor3 = Color3.new(0, 0, 0),
+                        Position = UDim2.fromOffset(4, 251),
+                        Size = UDim2.new(1, -8, 0, 15),
+                        ZIndex = 19,
+                        Parent = q,
+                    })
+                    H = g:Create(frameClass, {
+                        BackgroundColor3 = n.Value,
+                        BorderColor3 = g.OutlineColor,
+                        BorderMode = Enum.BorderMode.Inset,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        ZIndex = 19,
+                        Parent = G,
+                    })
+
+                    g:AddToRegistry(H, {BorderColor3 = outlineColorProperty})
+                    g:Create('ImageLabel', {
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        Image = 'http://www.roblox.com/asset/?id=12978095818',
+                        ZIndex = 20,
+                        Parent = H,
+                    })
+
+                    I = g:Create(frameClass, {
+                        BackgroundColor3 = Color3.new(1, 1, 1),
+                        AnchorPoint = Vector2.new(0.5, 0),
+                        BorderColor3 = Color3.new(0, 0, 0),
+                        Size = UDim2.new(0, 1, 1, 0),
+                        ZIndex = 21,
+                        Parent = H,
+                    })
+                end
+
+                g:CreateLabel{
+                    Size = UDim2.new(1, 0, 0, 14),
+                    Position = UDim2.fromOffset(5, 5),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextSize = 14,
+                    Text = n.Title,
+                    TextWrapped = false,
+                    ZIndex = 16,
+                    Parent = q,
+                }
+
+                local J = g:AddContextMenu(o)
+
+                J:AddOption('Make gradient', function()
+                    local K = {}
+
+                    for L, M in h.Addons do
+                        if M.Type == 'ColorPicker' then
+                            table.insert(K, M)
+                        end
+                    end
+
+                    if #K < 3 then
+                        J:Hide()
+
+                        return g:Notify('not enough colors for a gradient.', 2)
+                    end
+
+                    local L, M = K[1].Value, K[#K].Value
+
+                    for N = 2, #K - 1 do
+                        local O = K[N]
+
+                        O:SetValueRGB(L:Lerp(M, N / #K), O.Transparency)
+                    end
+
+                    g:Notify('created gradient!', 2)
+                    J:Hide()
+                end)
+                J:AddOption('Match color', function()
+                    local K = {}
+
+                    for L, M in h.Addons do
+                        if M.Type == 'ColorPicker' then
+                            table.insert(K, M)
+                        end
+                    end
+                    for L, M in K do
+                        M:SetValueRGB(n.Value, M.Transparency)
+                    end
+
+                    g:Notify('matched all colors!', 2)
+                    J:Hide()
+                end)
+                J:AddOption('Copy color', function()
+                    g.ColorClipboard = n
+
+                    g:Notify('Copied color!', 2)
+                    J:Hide()
+                end)
+                J:AddOption('Paste color', function()
+                    if not g.ColorClipboard then
+                        return g:Notify('You have not copied a color!', 2)
+                    end
+
+                    n:SetValueRGB(g.ColorClipboard.Value, g.ColorClipboard.Transparency)
+                    J:Hide()
+                end)
+
+                if g.FlagCopying then
+                    J:AddOption('Copy Flag', function()
+                        pcall(setclipboard, n.Idx)
+                        task.wait()
+                        g:Notify('Copied flag to clipboard!', 2)
+                        J:Hide()
+                    end)
+                end
+
+                g:AddToRegistry(q, {
+                    BackgroundColor3 = 'BackgroundColor',
+                    BorderColor3 = outlineColorProperty,
+                })
+                g:AddToRegistry(r, {
+                    BackgroundColor3 = 'AccentColor',
+                })
+                g:AddToRegistry(t, {
+                    BackgroundColor3 = 'BackgroundColor',
+                    BorderColor3 = outlineColorProperty,
+                })
+                g:AddToRegistry(B, {
+                    BackgroundColor3 = 'MainColor',
+                    BorderColor3 = outlineColorProperty,
+                })
+                g:AddToRegistry(D.Frame, {
+                    BackgroundColor3 = 'MainColor',
+                    BorderColor3 = outlineColorProperty,
+                })
+                g:AddToRegistry(F, {
+                    TextColor3 = 'FontColor',
+                })
+                g:AddToRegistry(C, {
+                    TextColor3 = 'FontColor',
+                })
+
+                local K = {}
+
+                for L = 0, 1, 0.1 do
+                    table.insert(K, ColorSequenceKeypoint.new(L, Color3.fromHSV(L, 1, 1)))
+                end
+
+                g:Create('UIGradient', {
+                    Color = ColorSequence.new(K),
+                    Rotation = 90,
+                    Parent = y,
+                })
+                C.FocusLost:Connect(function(L)
+                    if L then
+                        local M, N = pcall(Color3.fromHex, C.Text)
+
+                        if M and typeof(N) == 'Color3' then
+                            n.Hue, n.Sat, n.Vib = Color3.toHSV(N)
+                        end
+                    end
+
+                    n:Display()
+                end)
+                F.FocusLost:Connect(function(L)
+                    if L then
+                        local M, N, O = F.Text:match'(%d+),%s*(%d+),%s*(%d+)'
+
+                        if M and N and O then
+                            n.Hue, n.Sat, n.Vib = Color3.toHSV(Color3.fromRGB(M, N, O))
+                        end
+                    end
+
+                    n:Display()
+                end)
+
+                function n.Display(L)
+                    n.Value = Color3.fromHSV(n.Hue, n.Sat, n.Vib)
+                    u.BackgroundColor3 = Color3.fromHSV(n.Hue, 1, 1)
+
+                    g:Create(o, {
+                        BackgroundColor3 = n.Value,
+                        BackgroundTransparency = n.Transparency,
+                        BorderColor3 = g:GetDarkerColor(n.Value),
+                    })
+
+                    if H then
+                        H.BackgroundColor3 = n.Value
+                        I.Position = UDim2.new(1 - n.Transparency, 0, 0, 0)
+                    end
+
+                    v.Position = UDim2.new(n.Sat, 0, 1 - n.Vib, 0)
+                    z.Position = UDim2.new(0, 0, n.Hue, 0)
+                    C.Text = '#' .. n.Value:ToHex()
+                    F.Text = table.concat({
+                        math.floor(n.Value.R * 255),
+                        math.floor(n.Value.G * 255),
+                        math.floor(n.Value.B * 255),
+                    }, ', ')
+
+                    g:SafeCallback(n.Callback, n.Value)
+                    g:SafeCallback(n.Changed, n.Value)
+                end
+                function n.OnChanged(L, M)
+                    n.Changed = M
+
+                    M(n.Value)
+                end
+
+                local L = false
+
+                function n.Show(M)
+                    L = true
+
+                    for N, O in next, g.OpenedFrames do
+                        if N.Name == 'Color' then
+                            N.Visible = false
+                            g.OpenedFrames[N] = nil
+                        end
+                    end
+
+                    p.Visible = true
+                    g.OpenedFrames[p] = true
+                end
+                function n.Hide(M)
+                    L = false
+                    p.Visible = false
+                    g.OpenedFrames[p] = nil
+                end
+                function n.SetValue(M, N, O)
+                    local P = Color3.fromHSV(N[1], N[2], N[3])
+
+                    n.Transparency = O or 0
+
+                    n:SetHSVFromRGB(P)
+                    n:Display()
+                end
+                function n.Remove(M)
+                    a[j] = nil
+
+                    table.clear(n)
+                end
+                function n.SetValueRGB(M, N, O)
+                    n.Transparency = O or 0
+
+                    n:SetHSVFromRGB(N)
+                    n:Display()
+                end
+
+                u.InputBegan:Connect(CommonCallbacks.createSaturationValueDragHandler(g, b, d, u, n, c))
+                y.InputBegan:Connect(CommonCallbacks.createHueDragHandler(g, b, d, y, n, c))
+                o.InputBegan:Connect(function(M)
+                    if g.IsDragging then
+                        return
+                    end
+                    if M.UserInputType == Enum.UserInputType.MouseButton1 or M.UserInputType == Enum.UserInputType.Touch then
+                        if not g:MouseIsOverOpenedFrame() then
+                            if p.Visible then
+                                n:Hide()
+                            else
+                                n:Show()
+                            end
+                        end
+                    elseif M.UserInputType == Enum.UserInputType.MouseButton2 and not g:MouseIsOverOpenedFrame() then
+                        n:Hide()
+                    end
+                end)
+
+                if H then
+                    H.InputBegan:Connect(function(M)
+                        if g.IsDragging then
+                            return
+                        end
+                        if M.UserInputType == Enum.UserInputType.MouseButton1 or M.UserInputType == Enum.UserInputType.Touch then
+                            local N, O = true
+
+                            if M.UserInputType == Enum.UserInputType.Touch then
+                                O = M.Changed:Connect(function()
+                                    if M.UserInputState == Enum.UserInputState.End then
+                                        N = false
+                                    end
+                                end)
+                            end
+
+                            while N and ((M.UserInputType == Enum.UserInputType.MouseButton1 and b:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) or M.UserInputType == Enum.UserInputType.Touch) do
+                                local P, R, S = (M.UserInputType == Enum.UserInputType.MouseButton1) and d.X or M.Position.X, H.AbsolutePosition.X, H.AbsolutePosition.X + H.AbsoluteSize.X
+                                local U = math.clamp(P, R, S)
+
+                                n.Transparency = 1 - ((U - R) / (S - R))
+
+                                n:Display()
+                                c:Wait()
+                            end
+
+                            if O then
+                                O:Disconnect()
+                            end
+
+                            g:AttemptSave()
+                        end
+                    end)
+                end
+
+                local M = function()
+                    if not L then
+                        return
+                    end
+
+                    local M, N = p.AbsolutePosition, p.AbsoluteSize
+
+                    if d.X < M.X or d.X > M.X + N.X or d.Y < (M.Y - 20 - 1) or d.Y > M.Y + N.Y then
+                        n:Hide()
+                    end
+                end
+
+                for N, O in {
+                    Enum.UserInputType.MouseButton1,
+                    Enum.UserInputType.MouseButton2,
+                }do
+                    g:BindToInput(O, M)
+                end
+
+                n:Display()
+
+                n.DisplayFrame = o
+                a[j] = n
+                h.Addons = h.Addons or {}
+
+                table.insert(h.Addons, n)
+
+                if h.ToggleRegion then
+                    h.ColorPickerCount = h.ColorPickerCount + 1
+
+                    if h.ColorPickerCount > 2 then
+                        h.ToggleRegion.Size = h.ToggleRegion.Size - UDim2.new(0, 32, 0, 0)
+                    end
+                end
+
+                return h
+            end
+        end,
+        createButton = function(a)
+            return function(b, c, d)
+                local e = if typeof(c) == 'table'then c else{
+                    Text = c,
+                    Func = d,
+                }
+
+                assert(typeof(e.Func) == 'function', 'AddButton: `Func` callback is missing.')
+
+                local g = b.Container
+
+                local function createButtonFrames(h)
+                    local j = a:Create(frameClass, {
+                        BackgroundColor3 = Color3.new(0, 0, 0),
+                        BorderColor3 = Color3.new(0, 0, 0),
+                        Size = UDim2.new(1, -4, 0, 20),
+                        ZIndex = 5,
+                    })
+                    local k = a:Create(frameClass, {
+                        BackgroundColor3 = a.MainColor,
+                        BorderColor3 = a.OutlineColor,
+                        BorderMode = Enum.BorderMode.Inset,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        ZIndex = 6,
+                        Parent = j,
+                    })
+                    local m = a:CreateLabel{
+                        Size = UDim2.new(1, 0, 1, -1),
+                        TextSize = 14,
+                        Text = h.Text,
+                        ZIndex = 6,
+                        Parent = k,
+                    }
+
+                    a:Create('UIGradient', {
+                        Color = ColorSequence.new{
+                            ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+                            ColorSequenceKeypoint.new(1, Color3.fromRGB(212, 212, 212)),
+                        },
+                        Rotation = 90,
+                        Parent = k,
+                    })
+                    a:AddToRegistry(j, {
+                        BorderColor3 = 'Black',
+                    })
+                    a:AddToRegistry(k, {
+                        BackgroundColor3 = 'MainColor',
+                        BorderColor3 = outlineColorProperty,
+                    })
+                    a:OnHighlight(j, j, {BorderColor3 = outlineColorProperty}, {
+                        BorderColor3 = 'Black',
+                    })
+
+                    return j, k, m
+                end
+                local function connectButton(h)
+                    local function waitForClick(j, k, m)
+                        local n, o = Instance.new(eventClass), false
+                        local p = j:Once(function(...)
+                            local p = typeof(m) == 'function' and not not m(...)
+
+                            if o then
+                                return
+                            end
+
+                            o = true
+
+                            n:Fire(p)
+                        end)
+
+                        task.delay(k, function()
+                            if not o then
+                                o = true
+
+                                p:Disconnect()
+                                n:Fire(false)
+                            end
+                        end)
+
+                        local q = n.Event:Wait()
+
+                        p:Disconnect()
+                        n:Destroy()
+
+                        return q
+                    end
+                    local function acceptClick(j)
+                        if not a:MouseIsOverOpenedFrame(j) then
+                            if j.UserInputType == Enum.UserInputType.MouseButton1 then
+                                return true
+                            end
+                            if j.UserInputType == Enum.UserInputType.Touch then
+                                return true
+                            end
+
+                            return false
+                        end
+
+                        return false
+                    end
+
+                    h.Outer.InputBegan:Connect(function(j)
+                        if acceptClick(j) then
+                            if not h.Locked then
+                                if not h.DoubleClick then
+                                    a:SafeCallback(h.Func)
+
+                                    return
+                                end
+
+                                a:RemoveFromRegistry(h.Label)
+                                a:AddToRegistry(h.Label, {
+                                    TextColor3 = 'RiskColor',
+                                })
+
+                                h.Label.TextColor3 = a.RiskColor
+                                h.Label.Text = 'Are you sure?'
+                                h.Locked = true
+
+                                local k = waitForClick(h.Outer.InputBegan, 1, acceptClick)
+
+                                a:RemoveFromRegistry(h.Label)
+                                a:AddToRegistry(h.Label, {
+                                    TextColor3 = 'FontColor',
+                                })
+
+                                h.Label.TextColor3 = a.FontColor
+                                h.Label.Text = h.Text
+
+                                task.defer(rawset, h, 'Locked', false)
+
+                                if k then
+                                    a:SafeCallback(h.Func)
+                                end
+
+                                return
+                            end
+
+                            return
+                        end
+                    end)
+                end
+
+                local h, j, k = createButtonFrames(e)
+
+                e.Outer = h
+                e.Inner = j
+                e.Label = k
+                e.Outer.Parent = g
+
+                connectButton(e)
+
+                e.AddTooltip = function(m, n)
+                    if typeof(n) == 'string' then
+                        a:AddToolTip(n, m.Outer)
+                    end
+
+                    return m
+                end
+
+                do
+                    function e.AddButton(m, ...)
+                        local n = typeof(select(1, ...)) == 'table' and select(1, ...) or {
+                            Text = select(1, ...),
+                            Func = select(2, ...),
+                        }
+
+                        assert(typeof(n.Func) == 'function', 'AddButton: `Func` callback is missing.')
+
+                        m.Outer.Size = UDim2.new(0.5, -2, 0, 20)
+                        n.Outer, n.Inner, n.Label = createButtonFrames(n)
+                        n.Outer.Position = UDim2.new(1, 3, 0, 0)
+                        n.Outer.Size = UDim2.new(1, -3, 1, 0)
+                        n.Outer.Parent = m.Outer
+
+                        function n.AddTooltip(o, p)
+                            if typeof(p) == 'string' then
+                                a:AddToolTip(p, o.Outer)
+                            end
+
+                            return n
+                        end
+
+                        if typeof(n.Tooltip) == 'string' then
+                            n:AddTooltip(n.Tooltip)
+                        end
+
+                        connectButton(n)
+
+                        return n
+                    end
+
+                    local m = {}
+
+                    function e.Remove(n)
+                        for o, p in m do
+                            p:Destroy()
+                        end
+
+                        e.Outer:Destroy()
+                        table.clear(e)
+                        b:Resize()
+                    end
+
+                    if typeof(e.Tooltip) == 'string' then
+                        e:AddTooltip(e.Tooltip)
+                    end
+
+                    table.insert(m, b:AddBlank(5))
+                    b:Resize()
+                end
+
+                return e
+            end
+        end,
+        initializeThemeManager = function(a, b)
+            return function()
+                local c = cloneref or function(c)
+                    return c
+                end
+                local d = c(game:GetService'HttpService')
+
+                a.Folder = ''
+                a.Library = nil
+                a.BuiltInThemes = {
+                    Default = {
+                        1,
+                        d:JSONDecode'{\n\t\t\t\t"FontColor":"ffffff",\n\t\t\t\t"MainColor":"131313",\n\t\t\t\t"AccentColor":"a2cdff",\n\t\t\t\t"BackgroundColor":"151515",\n\t\t\t\t"OutlineColor":"212121",\n\t\t\t\t"RiskColor":"ff7425",\n\n\t\t\t\t"ItemType":"Unnamed Enhancements",\n\t\t\t\t"SwordColor":"ffffff",\n\t\t\t\t"SwordTransparency":"0",\n\t\t\t\t"SwordReflectance":"0",\n\t\t\t\t"SwordSpeed":"0.15",\n\t\t\t\t"SwordMaterial":"Neon",\n\n\t\t\t\t"Contrast":"0",\n\t\t\t\t"Saturation":"0",\n\t\t\t\t"Brightness":"0",\n\n\t\t\t\t"BackColor":"000000",\n\t\t\t\t"BlurSize":"15",\n\t\t\t\t"BackTransparency":"0.7"\n\t\t\t}',
+                    },
+                    ['Tokyo Night'] = {
+                        1,
+                        d:JSONDecode'{\n\t\t\t\t"FontColor":"ffffff",\n\t\t\t\t"MainColor":"191925",\n\t\t\t\t"AccentColor":"6956cb",\n\t\t\t\t"BackgroundColor":"15151e",\n\t\t\t\t"OutlineColor":"272727",\n\t\t\t\t"RiskColor":"fb5f5f",\n\n\t\t\t\t"ItemType":"Unnamed Enhancements",\n\t\t\t\t"SwordColor":"ffffff",\n\t\t\t\t"SwordTransparency":"0",\n\t\t\t\t"SwordReflectance":"0",\n\t\t\t\t"SwordSpeed":"0.15",\n\t\t\t\t"SwordMaterial":"Neon",\n\n\t\t\t\t"Contrast":"0",\n\t\t\t\t"Saturation":"0",\n\t\t\t\t"Brightness":"0",\n\n\n\t\t\t\t"BackColor":"000000",\n\t\t\t\t"BlurSize":"15",\n\t\t\t\t"BackTransparency":"0.7"\n\t\t\t}',
+                    },
+                    Nord = {
+                        1,
+                        d:JSONDecode'{\n\t\t\t\t"FontColor":"ffffff",\n\t\t\t\t"MainColor":"1c1e20",\n\t\t\t\t"AccentColor":"9effc8",\n\t\t\t\t"BackgroundColor":"1c1e20",\n\t\t\t\t"OutlineColor":"24282d",\n\t\t\t\t"RiskColor":"ff7a00",\n\n\t\t\t\t"ItemType":"Unnamed Enhancements",\n\t\t\t\t"SwordColor":"ffffff",\n\t\t\t\t"SwordTransparency":"0",\n\t\t\t\t"SwordReflectance":"0",\n\t\t\t\t"SwordSpeed":"0.15",\n\t\t\t\t"SwordMaterial":"Neon",\n\n\t\t\t\t"Contrast":"0",\n\t\t\t\t"Saturation":"0",\n\t\t\t\t"Brightness":"0",\n\n\n\t\t\t\t"BackColor":"000000",\n\t\t\t\t"BlurSize":"15",\n\t\t\t\t"BackTransparency":"0.7"\n\t\t\t}',
+                    },
+                    Skeet = {
+                        1,
+                        d:JSONDecode'{\n\t\t\t\t"FontColor":"ffffff",\n\t\t\t\t"MainColor":"131313",\n\t\t\t\t"AccentColor":"81ff54",\n\t\t\t\t"BackgroundColor":"151515",\n\t\t\t\t"OutlineColor":"2a2a2a",\n\t\t\t\t"RiskColor":"e50000",\n\n\t\t\t\t"ItemType":"Unnamed Enhancements",\n\t\t\t\t"SwordColor":"ffffff",\n\t\t\t\t"SwordTransparency":"0",\n\t\t\t\t"SwordReflectance":"0",\n\t\t\t\t"SwordSpeed":"0.15",\n\t\t\t\t"SwordMaterial":"Neon",\n\n\t\t\t\t"Contrast":"0",\n\t\t\t\t"Saturation":"0",\n\t\t\t\t"Brightness":"0",\n\n\n\t\t\t\t"BackColor":"000000",\n\t\t\t\t"BlurSize":"15",\n\t\t\t\t"BackTransparency":"0.7"\n\t\t\t}',
+                    },
+                    Fatality = {
+                        1,
+                        d:JSONDecode'{\n\t\t\t\t"FontColor":"ffffff",\n\t\t\t\t"MainColor":"181537",\n\t\t\t\t"AccentColor":"ca0756",\n\t\t\t\t"BackgroundColor":"201c46",\n\t\t\t\t"OutlineColor":"39335a",\n\t\t\t\t"RiskColor":"e50000",\n\... (3 MB left)
