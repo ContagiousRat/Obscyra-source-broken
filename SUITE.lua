@@ -3797,7 +3797,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.1.1"
+buildCommitLabel.Text = "1.1.2"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4271,10 +4271,12 @@ end
 
 -- Discover cosmetics after startup; the saved picks are reloaded once,
 -- four seconds after the UI is first shown.
+weaponChanger._initialScanComplete = false
 task.spawn(function()
 	task.wait(2)
 	if type(readfile) == "function" then weaponEnsureConfigFolder() end
 	local initialOk, initialErr = pcall(weaponChangerRescan)
+	weaponChanger._initialScanComplete = true
 	if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 
@@ -6021,6 +6023,12 @@ end
 			weaponChanger.savedPicksReloadScheduled = true
 			task.delay(4, function()
 				if unloadStarted or not hookAlive then return end
+				-- Avoid racing the one expensive startup asset scan. The 4-second
+				-- reload still runs automatically, using its completed index.
+				while not weaponChanger._initialScanComplete and not unloadStarted and hookAlive do
+					task.wait(0.05)
+				end
+				if unloadStarted or not hookAlive then return end
 				local reloadOk, reloadMessage = pcall(loadWeaponConfig, true)
 				if not reloadOk then
 					warn("[SUITE] Delayed saved-picks reload failed: " .. tostring(reloadMessage))
@@ -6073,7 +6081,6 @@ local teleportEnv = (getgenv and getgenv()) or _G
 if not teleportEnv or teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[" then
 	return
 end
-if teleportEnv.__SuiteUnload == nil then return end
 ]=] .. [=[local deadline = os.clock() + 90
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
