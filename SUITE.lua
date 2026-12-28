@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.8"
+buildCommitLabel.Text = "1.0.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5613,6 +5613,10 @@ state.ragebot.step = function()
 		end
 		ragebotResultLatched = true
 		ragebotRoundActive = false
+		-- Require the post-result timer to leave 1:30 before accepting a
+		-- subsequent 1:30 as a genuinely new round. Some inter-round screens
+		-- retain the previous timer value and must not re-arm Ragebot.
+		state.ragebot._resultTimerMovedOffStart = false
 		state.ragebot._resultPanelWasHidden = false
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
@@ -5628,9 +5632,16 @@ state.ragebot.step = function()
 	end
 
 	if ragebotResultLatched then
-		if timerText == "1:30" and not (finalResults and finalResults.Visible) then
+		-- First observe a real post-result timer value other than 1:30. Only
+		-- then can a later 1:30 signal the next round's start.
+		if timerText ~= "" and timerText ~= "1:30" then
+			state.ragebot._resultTimerMovedOffStart = true
+		end
+		if state.ragebot._resultTimerMovedOffStart
+			and timerText == "1:30" and not (finalResults and finalResults.Visible) then
 			ragebotResultLatched = false
 			ragebotRoundActive = true
+			state.ragebot._resultTimerMovedOffStart = false
 			state.ragebot._resultPanelWasHidden = false
 		else
 			state.ragebot._statusActive = false
