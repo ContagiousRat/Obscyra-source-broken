@@ -3781,7 +3781,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment patch for each update (1.0.9 -> 1.1.0).
-buildCommitLabel.Text = "1.0.8"
+buildCommitLabel.Text = "1.0.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5628,7 +5628,7 @@ state.ragebot.step = function()
 	end
 
 	if ragebotResultLatched then
-		if timerText == "1:30" then
+		if timerText == "1:30" and not (finalResults and finalResults.Visible) then
 			ragebotResultLatched = false
 			ragebotRoundActive = true
 			state.ragebot._resultPanelWasHidden = false
