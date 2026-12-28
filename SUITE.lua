@@ -3803,7 +3803,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.4"
+buildCommitLabel.Text = "1.2.5"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -3869,12 +3869,6 @@ state.showIntroSplash = function()
 	splashUnderline.ZIndex = 202
 	splashUnderline.Parent = splash
 
-	-- Start both autosave loads as soon as the startup logo is on screen,
-	-- without waiting for the user to open the menu or delaying the fade animation.
-	if state.loadStartupAutosaves then
-		task.spawn(state.loadStartupAutosaves)
-	end
-
 	local fadeIn = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local fadeOut = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	local backdropIn = TweenService:Create(splash, fadeIn, { BackgroundTransparency = 0.5 })
@@ -3894,6 +3888,11 @@ state.showIntroSplash = function()
 	underlineOut:Play()
 	backdropOut.Completed:Wait()
 	splash:Destroy()
+
+	-- Begin autosave loading immediately after the startup logo has disappeared.
+	if state.loadStartupAutosaves then
+		task.spawn(state.loadStartupAutosaves)
+	end
 end
 
 local tabHolder = Instance.new("Frame")
