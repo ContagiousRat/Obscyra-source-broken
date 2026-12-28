@@ -100,6 +100,7 @@ if env.__SuiteUnload then
 end
 -- Each execution gets a new session token. A previously queued teleport payload
 -- is valid only while this exact session remains active.
+env.__SuiteTeleportCancelledToken = nil
 env.__SuiteTeleportSessionToken = tostring(DateTime.now().UnixTimestampMillis)
 	.. "-" .. tostring(math.random(100000, 999999))
 env.__SuiteTeleportQueueRegistered = nil
@@ -512,6 +513,7 @@ local function unload()
 	-- Invalidate any executor-queued teleport payload. Most executors do not
 	-- expose a queue cancellation API, so the queued payload checks this token
 	-- before doing anything and becomes a no-op after unload.
+	env.__SuiteTeleportCancelledToken = env.__SuiteTeleportSessionToken
 	env.__SuiteTeleportSessionToken = nil
 	env.__SuiteTeleportQueueRegistered = nil
 
@@ -3801,7 +3803,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.2.2"
+buildCommitLabel.Text = "1.2.3"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6196,7 +6198,9 @@ end)()
 		if not sessionToken or unloadStarted then return end
 		local queuedCode = [=[
 local teleportEnv = (getgenv and getgenv()) or _G
-if not teleportEnv or teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[" then
+if not teleportEnv
+	or teleportEnv.__SuiteTeleportCancelledToken == "]=] .. sessionToken .. [=["
+	or (teleportEnv.__SuiteTeleportSessionToken ~= nil and teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[") then
 	return
 end
 ]=] .. [=[local deadline = os.clock() + 90
@@ -6334,7 +6338,9 @@ if not source then
 end
 
 -- Unload may have happened while the queued payload was waiting/downloading.
-if not teleportEnv or teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[" then return end
+if not teleportEnv
+	or teleportEnv.__SuiteTeleportCancelledToken == "]=] .. sessionToken .. [=["
+	or (teleportEnv.__SuiteTeleportSessionToken ~= nil and teleportEnv.__SuiteTeleportSessionToken ~= "]=] .. sessionToken .. [=[") then return end
 
 local compiler = loadstring or load
 if type(compiler) ~= "function" then
