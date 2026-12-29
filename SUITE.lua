@@ -3850,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.5"
+buildCommitLabel.Text = "1.3.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6234,21 +6234,34 @@ state.world.step = function()
 		lighting.FogStart = 0
 		lighting.FogEnd = math.max(30, 1800 - (intensity ^ 1.25) * 1725)
 		lighting.FogColor = lighting.Ambient:Lerp(Color3.fromRGB(155, 170, 190), 0.35)
+		if not runtime.fogAtmosphere or not runtime.fogAtmosphere.Parent then
+			runtime.fogAtmosphere = Instance.new("Atmosphere")
+			runtime.fogAtmosphere.Name = "SuiteFogAtmosphere"
+			runtime.fogAtmosphere.Parent = lighting
+		end
+		-- Lighting fog does not haze the skybox; Atmosphere adds distance haze to the sky as well.
+		runtime.fogAtmosphere.Density = intensity * 0.55
+		runtime.fogAtmosphere.Haze = intensity * 3
+		runtime.fogAtmosphere.Glare = intensity * 0.15
+		runtime.fogAtmosphere.Color = Color3.fromRGB(190, 200, 215)
+		runtime.fogAtmosphere.Decay = Color3.fromRGB(105, 120, 145)
 		runtime.fogApplied = true
 	elseif runtime.fogApplied then
 		lighting.FogStart = runtime.originalFogStart
 		lighting.FogEnd = runtime.originalFogEnd
 		lighting.FogColor = runtime.originalFogColor
+		if runtime.fogAtmosphere then runtime.fogAtmosphere:Destroy(); runtime.fogAtmosphere = nil end
 		runtime.fogApplied = false
 	end
-	local camera = workspace.CurrentCamera
-	if camera and (runtime.camera ~= camera or not runtime.weatherAttachment or not runtime.weatherAttachment.Parent) then
+	local character = LocalPlayer.Character
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+	if rootPart and (runtime.rootPart ~= rootPart or not runtime.weatherAttachment or not runtime.weatherAttachment.Parent) then
 		if runtime.weatherAttachment then runtime.weatherAttachment:Destroy() end
-		runtime.camera = camera
+		runtime.rootPart = rootPart
 		runtime.weatherAttachment = Instance.new("Attachment")
 		runtime.weatherAttachment.Name = "SuiteWeatherAttachment"
-		runtime.weatherAttachment.Position = Vector3.new(0, 42, 0)
-		runtime.weatherAttachment.Parent = camera
+		runtime.weatherAttachment.Position = Vector3.new(0, 50, 0)
+		runtime.weatherAttachment.Parent = rootPart
 		runtime.snowEmitter = Instance.new("ParticleEmitter")
 		runtime.snowEmitter.Name = "SuiteSnow"
 		runtime.snowEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
@@ -6308,6 +6321,7 @@ state.world.cleanup = function()
 		if runtime.originalFogColor ~= nil then lighting.FogColor = runtime.originalFogColor end
 	end
 	if runtime.ambienceEffect then pcall(function() runtime.ambienceEffect:Destroy() end) end
+	if runtime.fogAtmosphere then pcall(function() runtime.fogAtmosphere:Destroy() end) end
 	if runtime.weatherAttachment then pcall(function() runtime.weatherAttachment:Destroy() end) end
 	env.__SuiteWorldRuntime = nil
 end
