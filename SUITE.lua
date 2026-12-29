@@ -3850,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.9"
+buildCommitLabel.Text = "1.4.0"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5395,7 +5395,11 @@ state.ragebot.clearServerCFrame = function()
 	controller.clearRequested = true
 	local oldRoot, oldCFrame = controller.oldRoot, controller.oldCFrame
 	controller.oldRoot, controller.oldCFrame = nil, nil
-	if oldRoot and oldRoot.Parent and oldCFrame then pcall(function() oldRoot.CFrame = oldCFrame end) end
+	local skipRestore = state.ragebot._skipServerCFrameRestore == true
+	state.ragebot._skipServerCFrameRestore = nil
+	if not skipRestore and oldRoot and oldRoot.Parent and oldCFrame then
+		pcall(function() oldRoot.CFrame = oldCFrame end)
+	end
 	if controller.heartbeat then controller.heartbeat:Disconnect() end
 	if controller.renderStepName then pcall(function() RunService:UnbindFromRenderStep(controller.renderStepName) end) end
 	state.ragebot._serverCFrameController = nil
@@ -5858,10 +5862,15 @@ state.ragebot.step = function()
 	-- latch through respawn so Ragebot cannot restart during the same round;
 	-- clear it only after the timer leaves the active round-start window.
 	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
-	if ragebotRoundActive and playerDead then
-		ragebotDeathLatched = true
+	if playerDead then
+		if ragebotRoundActive or ragebotWasActive or state.ragebot._serverCFrameController then
+			ragebotDeathLatched = true
+		end
 		ragebotRoundActive = false
 		state.ragebot._roundGate = false
+		-- Do not let resetCycle restore a staged pre-death CFrame onto the
+		-- dead character. Death must stop movement, not trigger a final move.
+		state.ragebot._skipServerCFrameRestore = true
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
