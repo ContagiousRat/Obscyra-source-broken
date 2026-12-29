@@ -6161,7 +6161,15 @@ state.ragebot.step = function()
 	-- Pause the normal attack cycle while the current enemy is deflecting.
 	-- Keep the avatar in the existing hide phase and resume only after the
 	-- game's own melee IsDeflecting() state becomes false.
-	if not state.ragebot.knifeBackstab and state.ragebot.isEnemyKatanaDeflecting(targetRoot) then
+	local targetDeflecting = not state.ragebot.knifeBackstab
+		and state.ragebot.isEnemyKatanaDeflecting(targetRoot)
+	if targetDeflecting then
+		-- Save the exact phase and remaining time once, then freeze the cycle
+		-- while the target's katana is actively deflecting.
+		if not state.ragebot._katanaDeflectPaused then
+			state.ragebot._katanaDeflectResumePhase = ragebotPhase
+			state.ragebot._katanaDeflectResumeRemaining = math.max(0, ragebotPhaseEndsAt - now)
+		end
 		state.ragebot._katanaDeflectPaused = true
 		ragebotPhase = "hide"
 		ragebotAttackIntroPending = false
@@ -6169,12 +6177,15 @@ state.ragebot.step = function()
 		ragebotPhaseEndsAt = math.huge
 		ragebotSetClickSpam(false)
 	elseif state.ragebot._katanaDeflectPaused then
+		-- Resume the interrupted phase rather than forcing a fresh attack phase.
 		state.ragebot._katanaDeflectPaused = false
-		ragebotPhase = "attack"
-		ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+		ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
+		ragebotAttackIntroPending = ragebotPhase == "attack" and state.ragebot.hideDuringAttack
 		ragebotAttackIntroUntil = now + 0.001
 		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
+		ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
+		state.ragebot._katanaDeflectResumePhase = nil
+		state.ragebot._katanaDeflectResumeRemaining = nil
 		ragebotSetClickSpam(false)
 	end
 
@@ -6545,20 +6556,12 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		local pendingCharacter = LocalPlayer.Character
 		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
 		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
-		local pendingCamera = workspace.CurrentCamera
-		-- A respawned Humanoid can exist a frame or two before the game camera
-		-- releases spectator mode and binds to the new character. Keep the config
-		-- queued until that handoff is complete, so config refreshes cannot race it.
-		local pendingCameraSubject = pendingCamera and pendingCamera.CameraSubject
-		local pendingCameraReady = pendingCamera ~= nil
-			and pendingHumanoid ~= nil
-			and pendingCamera.CameraType ~= Enum.CameraType.Scriptable
-			and pendingCameraSubject ~= nil
-			and (pendingCameraSubject == pendingHumanoid
-				or pendingCameraSubject:IsDescendantOf(pendingCharacter))
-		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot and pendingCameraReady then
+		-- Character readiness, not camera ownership, decides when a queued
+		-- config can load. RIVALS may keep the camera in spectator/scriptable
+		-- mode briefly after respawn; waiting for CameraSubject could strand the
+		-- queued config forever.
+		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot then
 			local pendingName = state._pendingConfigName
-			state._pendingConfigName = nil
 			local loaded, loadMessage = loadConfig(pendingName)
 			if not loaded then warn("[SUITE] Queued config load failed: " .. tostring(loadMessage)) end
 		end
