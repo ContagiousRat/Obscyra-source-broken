@@ -5538,6 +5538,60 @@ state.ragebot.zeroVelocity = function(root)
 	end)
 end
 
+-- Match Kicia's enemy melee check: resolve the target's fighter, obtain its
+-- equipped melee through ItemObserver, then use the game's IsDeflecting state.
+state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
+	if not targetRoot or not targetRoot.Parent then return false end
+	local targetPlayer = Players:GetPlayerFromCharacter(targetRoot.Parent)
+	if not targetPlayer then return false end
+
+	local fighterController = state.ragebot._fighterController
+	if not fighterController then
+		pcall(function()
+			if type(getgenv) == "function" then
+				local globalController = rawget(getgenv(), "FighterController")
+				if globalController and globalController.GetFighter then
+					fighterController = globalController
+				end
+			end
+		end)
+		if not fighterController then
+			local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+			local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+			local controllerModule = controllers and controllers:FindFirstChild("FighterController")
+			if controllerModule and controllerModule:IsA("ModuleScript") then
+				pcall(function() fighterController = require(controllerModule) end)
+			end
+		end
+		if fighterController then
+			state.ragebot._fighterController = fighterController
+		end
+	end
+	if not (fighterController and type(fighterController.GetFighter) == "function") then
+		state.ragebot._katanaDeflectCheckAvailable = false
+		return false
+	end
+
+	local fighter
+	local melee
+	local ok = pcall(function()
+		fighter = fighterController:GetFighter(targetPlayer)
+		local itemObserver = fighter and fighter.ItemObserver
+		if itemObserver and type(itemObserver.EquippedItemAsMelee) == "function" then
+			melee = itemObserver:EquippedItemAsMelee()
+		end
+	end)
+	if not ok then
+		state.ragebot._katanaDeflectCheckAvailable = false
+		return false
+	end
+	state.ragebot._katanaDeflectCheckAvailable = melee ~= nil
+	if not melee or type(melee.IsDeflecting) ~= "function" then return false end
+	local isDeflecting = false
+	pcall(function() isDeflecting = melee:IsDeflecting() == true end)
+	return isDeflecting
+end
+
 state.ragebot.findNearestEnemy = function(root)
 	local configuredDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
@@ -6090,6 +6144,25 @@ state.ragebot.step = function()
 	-- represent the position from ping * 1.2 seconds ago. This history must also
 	-- run during hide; otherwise the marker has no delayed path when attack begins.
 	state.ragebot.updateLagMarker(root)
+
+	-- Pause the normal attack cycle while the current enemy is deflecting.
+	-- Keep the avatar in the existing hide phase and resume only after the
+	-- game's own melee IsDeflecting() state becomes false.
+	if not state.ragebot.knifeBackstab and state.ragebot.isEnemyKatanaDeflecting(targetRoot) then
+		state.ragebot._katanaDeflectPaused = true
+		ragebotPhase = "hide"
+		ragebotAttackIntroPending = false
+		ragebotAttackPart = nil
+		ragebotPhaseEndsAt = math.huge
+		ragebotSetClickSpam(false)
+	elseif state.ragebot._katanaDeflectPaused then
+		state.ragebot._katanaDeflectPaused = false
+		ragebotPhase = "hide"
+		ragebotAttackIntroPending = false
+		ragebotAttackPart = nil
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		ragebotSetClickSpam(false)
+	end
 
 	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
 		if ragebotPhase == "hide" then
