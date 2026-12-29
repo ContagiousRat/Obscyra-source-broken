@@ -6545,7 +6545,15 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		local pendingCharacter = LocalPlayer.Character
 		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
 		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
-		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot then
+		local pendingCamera = workspace.CurrentCamera
+		-- A respawned Humanoid can exist a frame or two before the game camera
+		-- releases spectator mode and binds to the new character. Keep the config
+		-- queued until that handoff is complete, so config refreshes cannot race it.
+		local pendingCameraReady = pendingCamera ~= nil
+			and pendingHumanoid ~= nil
+			and pendingCamera.CameraSubject == pendingHumanoid
+			and pendingCamera.CameraType ~= Enum.CameraType.Scriptable
+		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot and pendingCameraReady then
 			local pendingName = state._pendingConfigName
 			state._pendingConfigName = nil
 			local loaded, loadMessage = loadConfig(pendingName)
