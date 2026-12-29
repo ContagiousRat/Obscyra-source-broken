@@ -5877,31 +5877,31 @@ end
 
 state.ragebot.resetCycle = function()
 	state.ragebot.clearServerCFrame()
-	-- Release Ragebot's direct camera-CFrame override. If the saved subject was
-	-- the character that just died, bind the normal camera to the new Humanoid.
+	-- On death, the game owns the transition into spectator mode. Do not restore
+	-- a pre-death camera type, subject, CFrame or Focus over that transition.
 	if state.ragebot._cameraOverrideActive then
-		local currentCamera = workspace.CurrentCamera
-		local currentCharacter = LocalPlayer.Character
-		local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
-		local previousSubject = state.ragebot._cameraPreviousSubject
-		if currentCamera then
-			pcall(function()
-				currentCamera.CameraType = state.ragebot._cameraPreviousType or Enum.CameraType.Custom
-				if previousSubject and previousSubject.Parent
-					and currentCharacter and previousSubject:IsDescendantOf(currentCharacter) then
-					currentCamera.CameraSubject = previousSubject
-				elseif currentHumanoid then
-					currentCamera.CameraSubject = currentHumanoid
-				elseif previousSubject and previousSubject.Parent then
-					currentCamera.CameraSubject = previousSubject
-				end
-				-- Put the camera back at its pre-override position/focus after
-				-- restoring its controller and subject.
-				local previousCFrame = state.ragebot._cameraPreviousCFrame
-				local previousFocus = state.ragebot._cameraPreviousFocus
-				if previousCFrame then currentCamera.CFrame = previousCFrame end
-				if previousFocus then currentCamera.Focus = previousFocus end
-			end)
+		if not ragebotDeathLatched then
+			local currentCamera = workspace.CurrentCamera
+			local currentCharacter = LocalPlayer.Character
+			local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+			local previousSubject = state.ragebot._cameraPreviousSubject
+			if currentCamera then
+				pcall(function()
+					currentCamera.CameraType = state.ragebot._cameraPreviousType or Enum.CameraType.Custom
+					if previousSubject and previousSubject.Parent
+						and currentCharacter and previousSubject:IsDescendantOf(currentCharacter) then
+						currentCamera.CameraSubject = previousSubject
+					elseif currentHumanoid and currentHumanoid.Health > 0 then
+						currentCamera.CameraSubject = currentHumanoid
+					elseif previousSubject and previousSubject.Parent then
+						currentCamera.CameraSubject = previousSubject
+					end
+					local previousCFrame = state.ragebot._cameraPreviousCFrame
+					local previousFocus = state.ragebot._cameraPreviousFocus
+					if previousCFrame then currentCamera.CFrame = previousCFrame end
+					if previousFocus then currentCamera.Focus = previousFocus end
+				end)
+			end
 		end
 		state.ragebot._cameraPreviousType = nil
 		state.ragebot._cameraPreviousSubject = nil
