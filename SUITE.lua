@@ -1498,6 +1498,12 @@ local function loadConfig(name)
 			end
 		end
 	end
+	-- A config load can replace Ragebot settings while its previous cycle is still steering the camera.
+	-- Release that cycle before merging, so an enabled-to-enabled config switch starts cleanly.
+	if state.ragebot and (state.ragebot.enabled == true or state.ragebot._cameraOverrideActive == true)
+		and type(state.ragebot.resetCycle) == "function" then
+		pcall(state.ragebot.resetCycle)
+	end
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
 	state.combat.targetPartIndex = math.clamp(tonumber(state.combat.targetPartIndex) or 1, 1, #TARGET_PARTS)
