@@ -1468,6 +1468,15 @@ local function saveConfig(name)
 end
 
 local function loadConfig(name)
+	-- Queue config loads requested during death; do not apply settings yet.
+	local currentCharacter = LocalPlayer.Character
+	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot then
+		state._pendingConfigName = name
+		return true, "Queued \"" .. name .. "\". It will load when you respawn."
+	end
+	state._pendingConfigName = nil
 	if not HAS_FS then
 		return false, "This executor has no file functions."
 	end
@@ -3850,7 +3859,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.4.0"
+buildCommitLabel.Text = "1.4.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5863,9 +5872,8 @@ state.ragebot.step = function()
 	-- clear it only after the timer leaves the active round-start window.
 	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
 	if playerDead then
-		if ragebotRoundActive or ragebotWasActive or state.ragebot._serverCFrameController then
-			ragebotDeathLatched = true
-		end
+		-- Death always overrides the timer, even if Ragebot had not armed yet.
+		ragebotDeathLatched = true
 		ragebotRoundActive = false
 		state.ragebot._roundGate = false
 		-- Do not let resetCycle restore a staged pre-death CFrame onto the
@@ -6412,6 +6420,19 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 			if highlight and highlight.Parent then highlight.Enabled = false end
 		end
 		return
+	end
+
+	-- Apply the latest queued config once a living character is available.
+	if state._pendingConfigName then
+		local pendingCharacter = LocalPlayer.Character
+		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
+		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
+		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot then
+			local pendingName = state._pendingConfigName
+			state._pendingConfigName = nil
+			local loaded, loadMessage = loadConfig(pendingName)
+			if not loaded then warn("[SUITE] Queued config load failed: " .. tostring(loadMessage)) end
+		end
 	end
 
 	aimStep(dt)
