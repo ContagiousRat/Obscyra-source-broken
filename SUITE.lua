@@ -3850,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.6"
+buildCommitLabel.Text = "1.3.7"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6232,7 +6232,7 @@ state.world.step = function()
 	if state.world.fogEnabled then
 		local intensity = math.clamp(tonumber(state.world.fogIntensity) or 50, 0, 100) / 100
 		lighting.FogStart = 0
-		lighting.FogEnd = math.max(30, 1800 - (intensity ^ 1.25) * 1725)
+		lighting.FogEnd = math.max(30, 1800 - (intensity ^ 2) * 1770)
 		lighting.FogColor = lighting.Ambient:Lerp(Color3.fromRGB(155, 170, 190), 0.35)
 		if not runtime.fogAtmosphere or not runtime.fogAtmosphere.Parent then
 			runtime.fogAtmosphere = Instance.new("Atmosphere")
@@ -6240,9 +6240,9 @@ state.world.step = function()
 			runtime.fogAtmosphere.Parent = lighting
 		end
 		-- Lighting fog does not haze the skybox; Atmosphere adds distance haze to the sky as well.
-		runtime.fogAtmosphere.Density = intensity * 0.55
-		runtime.fogAtmosphere.Haze = intensity * 3
-		runtime.fogAtmosphere.Glare = intensity * 0.15
+		runtime.fogAtmosphere.Density = intensity ^ 2
+		runtime.fogAtmosphere.Haze = (intensity ^ 2) * 10
+		runtime.fogAtmosphere.Glare = (intensity ^ 2) * 0.5
 		runtime.fogAtmosphere.Color = Color3.fromRGB(190, 200, 215)
 		runtime.fogAtmosphere.Decay = Color3.fromRGB(105, 120, 145)
 		runtime.fogApplied = true
@@ -6268,14 +6268,14 @@ state.world.step = function()
 		runtime.snowEmitter.Shape = Enum.ParticleEmitterShape.Box
 		runtime.snowEmitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 		runtime.snowEmitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-		runtime.snowEmitter.ShapeSize = Vector3.new(110, 2, 110)
+		runtime.snowEmitter.ShapeSize = Vector3.new(180, 2, 180)
 		runtime.snowEmitter.EmissionDirection = Enum.NormalId.Bottom
-		runtime.snowEmitter.Lifetime = NumberRange.new(9, 14)
-		runtime.snowEmitter.Speed = NumberRange.new(2, 4)
-		runtime.snowEmitter.Acceleration = Vector3.new(1.5, -1.5, 0.8)
-		runtime.snowEmitter.Drag = 0.8
+		runtime.snowEmitter.Lifetime = NumberRange.new(8, 12)
+		runtime.snowEmitter.Speed = NumberRange.new(7, 11)
+		runtime.snowEmitter.Acceleration = Vector3.new(1.5, -workspace.Gravity * 0.25, 0.8)
+		runtime.snowEmitter.Drag = 0.2
 		runtime.snowEmitter.SpreadAngle = Vector2.new(12, 12)
-		runtime.snowEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 0.14)})
+		runtime.snowEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(0.5, 0.8), NumberSequenceKeypoint.new(1, 0.6)})
 		runtime.snowEmitter.Transparency = NumberSequence.new(0.12)
 		runtime.snowEmitter.Rotation = NumberRange.new(0, 360)
 		runtime.snowEmitter.RotSpeed = NumberRange.new(-35, 35)
@@ -6286,14 +6286,14 @@ state.world.step = function()
 		runtime.rainEmitter.Shape = Enum.ParticleEmitterShape.Box
 		runtime.rainEmitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 		runtime.rainEmitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-		runtime.rainEmitter.ShapeSize = Vector3.new(110, 2, 110)
+		runtime.rainEmitter.ShapeSize = Vector3.new(180, 2, 180)
 		runtime.rainEmitter.EmissionDirection = Enum.NormalId.Bottom
-		runtime.rainEmitter.Lifetime = NumberRange.new(0.8, 1.2)
-		runtime.rainEmitter.Speed = NumberRange.new(65, 85)
+		runtime.rainEmitter.Lifetime = NumberRange.new(1.1, 1.6)
+		runtime.rainEmitter.Speed = NumberRange.new(95, 125)
 		runtime.rainEmitter.Acceleration = Vector3.new(1, -workspace.Gravity * 0.12, 0.5)
 		runtime.rainEmitter.Drag = 0.05
 		runtime.rainEmitter.SpreadAngle = Vector2.new(5, 5)
-		runtime.rainEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.07), NumberSequenceKeypoint.new(1, 0.035)})
+		runtime.rainEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.09)})
 		runtime.rainEmitter.Squash = NumberSequence.new(8)
 		runtime.rainEmitter.Transparency = NumberSequence.new(0.25)
 		runtime.rainEmitter.Parent = runtime.weatherAttachment
@@ -6301,12 +6301,12 @@ state.world.step = function()
 	if runtime.snowEmitter then
 		local amount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100)
 		runtime.snowEmitter.Enabled = state.world.snowEnabled and amount > 0
-		runtime.snowEmitter.Rate = state.world.snowEnabled and amount * 1.8 or 0
+		runtime.snowEmitter.Rate = state.world.snowEnabled and amount * 5 or 0
 	end
 	if runtime.rainEmitter then
 		local amount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100)
 		runtime.rainEmitter.Enabled = state.world.rainEnabled and amount > 0
-		runtime.rainEmitter.Rate = state.world.rainEnabled and amount * 2.5 or 0
+		runtime.rainEmitter.Rate = state.world.rainEnabled and amount * 7 or 0
 	end
 end
 
