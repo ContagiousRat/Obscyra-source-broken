@@ -1468,18 +1468,17 @@ local function saveConfig(name)
 end
 
 local function loadConfig(name)
-	-- Queue config loads requested during death; do not apply settings yet.
+	-- Defer config changes through the complete Ragebot death handoff.
+	-- The death latch remains set after the character respawns until Ragebot has
+	-- finished its death cleanup and the old round's timer window has passed.
 	local currentCharacter = LocalPlayer.Character
 	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
 	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
-	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot then
-		-- Loading is deferred while dead, but release any Ragebot camera steering immediately.
-		-- This also covers the edge case where the config button is pressed before the next death frame.
-		if state.ragebot and type(state.ragebot.resetCycle) == "function" then
-			pcall(state.ragebot.resetCycle)
-		end
+	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot or ragebotDeathLatched then
+		-- Do not reset Ragebot here: its death path owns cleanup and the game owns
+		-- the spectator-to-respawn camera transition. Keep only the latest request.
 		state._pendingConfigName = name
-		return true, "Queued \"" .. name .. "\". It will load when you respawn."
+		return true, "Queued \"" .. name .. "\". It will load after Ragebot finishes its respawn cleanup."
 	end
 	state._pendingConfigName = nil
 	if not HAS_FS then
@@ -6603,16 +6602,17 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		return
 	end
 
-	-- Apply the latest queued config once a living character is available.
-	if state._pendingConfigName then
+	-- Apply the latest queued config only after the living character is ready
+	-- AND Ragebot has cleared its death latch. This lets the existing death path
+	-- finish releasing input, noclip and camera steering before config merging.
+	if state._pendingConfigName and not ragebotDeathLatched then
 		local pendingCharacter = LocalPlayer.Character
 		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
 		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
-		-- Character readiness, not camera ownership, decides when a queued
-		-- config can load. RIVALS may keep the camera in spectator/scriptable
-		-- mode briefly after respawn; waiting for CameraSubject could strand the
-		-- queued config forever.
+		-- Do not wait on CameraSubject: RIVALS may still be completing its own
+		-- camera transition after Ragebot's cleanup has finished.
 		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot
+			and state.ragebot._cameraOverrideActive ~= true
 			and os.clock() - (state._pendingConfigLastAttempt or 0) >= 1 then
 			local pendingName = state._pendingConfigName
 			state._pendingConfigLastAttempt = os.clock()
