@@ -3850,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.7"
+buildCommitLabel.Text = "1.3.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6253,60 +6253,80 @@ state.world.step = function()
 		if runtime.fogAtmosphere then runtime.fogAtmosphere:Destroy(); runtime.fogAtmosphere = nil end
 		runtime.fogApplied = false
 	end
-	local character = LocalPlayer.Character
-	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
-	if rootPart and (runtime.rootPart ~= rootPart or not runtime.weatherAttachment or not runtime.weatherAttachment.Parent) then
-		if runtime.weatherAttachment then runtime.weatherAttachment:Destroy() end
-		runtime.rootPart = rootPart
-		runtime.weatherAttachment = Instance.new("Attachment")
-		runtime.weatherAttachment.Name = "SuiteWeatherAttachment"
-		runtime.weatherAttachment.Position = Vector3.new(0, 50, 0)
-		runtime.weatherAttachment.Parent = rootPart
-		runtime.snowEmitter = Instance.new("ParticleEmitter")
-		runtime.snowEmitter.Name = "SuiteSnow"
-		runtime.snowEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		runtime.snowEmitter.Shape = Enum.ParticleEmitterShape.Box
-		runtime.snowEmitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-		runtime.snowEmitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-		runtime.snowEmitter.ShapeSize = Vector3.new(180, 2, 180)
-		runtime.snowEmitter.EmissionDirection = Enum.NormalId.Bottom
-		runtime.snowEmitter.Lifetime = NumberRange.new(8, 12)
-		runtime.snowEmitter.Speed = NumberRange.new(7, 11)
-		runtime.snowEmitter.Acceleration = Vector3.new(1.5, -workspace.Gravity * 0.25, 0.8)
-		runtime.snowEmitter.Drag = 0.2
-		runtime.snowEmitter.SpreadAngle = Vector2.new(12, 12)
-		runtime.snowEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(0.5, 0.8), NumberSequenceKeypoint.new(1, 0.6)})
-		runtime.snowEmitter.Transparency = NumberSequence.new(0.12)
-		runtime.snowEmitter.Rotation = NumberRange.new(0, 360)
-		runtime.snowEmitter.RotSpeed = NumberRange.new(-35, 35)
-		runtime.snowEmitter.Parent = runtime.weatherAttachment
-		runtime.rainEmitter = Instance.new("ParticleEmitter")
-		runtime.rainEmitter.Name = "SuiteRain"
-		runtime.rainEmitter.Texture = "rbxasset://textures/particles/rain_main.dds"
-		runtime.rainEmitter.Shape = Enum.ParticleEmitterShape.Box
-		runtime.rainEmitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-		runtime.rainEmitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-		runtime.rainEmitter.ShapeSize = Vector3.new(180, 2, 180)
-		runtime.rainEmitter.EmissionDirection = Enum.NormalId.Bottom
-		runtime.rainEmitter.Lifetime = NumberRange.new(1.1, 1.6)
-		runtime.rainEmitter.Speed = NumberRange.new(95, 125)
-		runtime.rainEmitter.Acceleration = Vector3.new(1, -workspace.Gravity * 0.12, 0.5)
-		runtime.rainEmitter.Drag = 0.05
-		runtime.rainEmitter.SpreadAngle = Vector2.new(5, 5)
-		runtime.rainEmitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.09)})
-		runtime.rainEmitter.Squash = NumberSequence.new(8)
-		runtime.rainEmitter.Transparency = NumberSequence.new(0.25)
-		runtime.rainEmitter.Parent = runtime.weatherAttachment
+	-- Kicia-style weather volume: a dedicated invisible Workspace part follows
+	-- the camera. Parenting emitters to a real BasePart avoids relying on a
+	-- character Attachment's particle-volume behavior and keeps weather visible
+	-- when the character/root part is replaced or moved independently.
+	if not runtime.weatherPart or not runtime.weatherPart.Parent then
+		if runtime.weatherAttachment then pcall(function() runtime.weatherAttachment:Destroy() end); runtime.weatherAttachment = nil end
+		runtime.weatherPart = Instance.new("Part")
+		runtime.weatherPart.Name = "SuiteWeatherEmitter"
+		runtime.weatherPart.Anchored = true
+		runtime.weatherPart.CanCollide = false
+		runtime.weatherPart.CanQuery = false
+		runtime.weatherPart.CanTouch = false
+		runtime.weatherPart.CastShadow = false
+		runtime.weatherPart.Transparency = 1
+		runtime.weatherPart.Size = Vector3.new(140, 1, 140)
+		runtime.weatherPart.Parent = workspace
+
+		local function makeWeatherEmitter(name, texture, lifetime, speed, sizeStart, sizeEnd, transparency, orientation)
+			local emitter = Instance.new("ParticleEmitter")
+			emitter.Name = name
+			emitter.Shape = Enum.ParticleEmitterShape.Box
+			emitter.EmissionDirection = Enum.NormalId.Bottom
+			emitter.Enabled = true
+			emitter.Texture = texture
+			emitter.Lifetime = NumberRange.new(lifetime[1], lifetime[2])
+			emitter.Speed = NumberRange.new(speed[1], speed[2])
+			emitter.Size = NumberSequence.new(sizeStart, sizeEnd)
+			emitter.Transparency = NumberSequence.new(transparency)
+			emitter.LightInfluence = 0
+			emitter.Rotation = NumberRange.new(0, 360)
+			emitter.RotSpeed = NumberRange.new(-40, 40)
+			if orientation then emitter.Orientation = orientation end
+			emitter.Parent = runtime.weatherPart
+			return emitter
+		end
+
+		-- Two independent snow layers match Kicia's soft-flake + sparkle setup.
+		runtime.snowEmitter = makeWeatherEmitter(
+			"SuiteSnowFlakes", "rbxasset://textures/particles/smoke_main.dds",
+			{6, 9}, {6, 10}, 0.35, 0.25, 0.15
+		)
+		runtime.snowSparkleEmitter = makeWeatherEmitter(
+			"SuiteSnowSparkles", "rbxasset://textures/particles/sparkles_main.dds",
+			{6, 9}, {5, 8}, 0.2, 0.15, 0.35
+		)
+		runtime.rainEmitter = makeWeatherEmitter(
+			"SuiteRain", "rbxasset://textures/particles/smoke_main.dds",
+			{1.2, 1.8}, {70, 90}, 0.12, 0.1, 0.35,
+			Enum.ParticleOrientation.VelocityParallel
+		)
 	end
+
+	-- Keep the volume centered on the actual rendered camera every frame.
+	local currentCamera = workspace.CurrentCamera
+	if currentCamera then
+		runtime.weatherPart.Position = currentCamera.CFrame.Position + Vector3.new(0, 50, 0)
+	end
+
+	local snowAmount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100) / 100
+	local snowEnabled = state.world.snowEnabled and snowAmount > 0
 	if runtime.snowEmitter then
-		local amount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100)
-		runtime.snowEmitter.Enabled = state.world.snowEnabled and amount > 0
-		runtime.snowEmitter.Rate = state.world.snowEnabled and amount * 5 or 0
+		runtime.snowEmitter.Enabled = snowEnabled
+		runtime.snowEmitter.Rate = snowEnabled and 220 * snowAmount or 0
 	end
+	if runtime.snowSparkleEmitter then
+		runtime.snowSparkleEmitter.Enabled = snowEnabled
+		runtime.snowSparkleEmitter.Rate = snowEnabled and 60 * snowAmount or 0
+	end
+
+	local rainAmount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100) / 100
+	local rainEnabled = state.world.rainEnabled and rainAmount > 0
 	if runtime.rainEmitter then
-		local amount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100)
-		runtime.rainEmitter.Enabled = state.world.rainEnabled and amount > 0
-		runtime.rainEmitter.Rate = state.world.rainEnabled and amount * 7 or 0
+		runtime.rainEmitter.Enabled = rainEnabled
+		runtime.rainEmitter.Rate = rainEnabled and 600 * rainAmount or 0
 	end
 end
 
