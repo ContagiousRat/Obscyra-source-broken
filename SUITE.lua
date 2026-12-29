@@ -5586,10 +5586,17 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 		return false
 	end
 	state.ragebot._katanaDeflectCheckAvailable = melee ~= nil
-	if not melee or type(melee.IsDeflecting) ~= "function" then return false end
-	local isDeflecting = false
-	pcall(function() isDeflecting = melee:IsDeflecting() == true end)
-	return isDeflecting
+	if not melee then return false end
+	-- Kicia's melee object exposes IsDeflecting as a method. Also accept a
+	-- boolean state member in builds where the item wrapper exposes it directly.
+	local deflectState
+	local stateOk = pcall(function() deflectState = melee.IsDeflecting end)
+	if not stateOk then return false end
+	if type(deflectState) == "function" then
+		local callOk, result = pcall(deflectState, melee)
+		return callOk and result ~= false and result ~= nil
+	end
+	return deflectState == true
 end
 
 state.ragebot.findNearestEnemy = function(root)
