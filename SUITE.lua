@@ -3813,7 +3813,8 @@ state.ragebot._statusLabel.Parent = gui
 window = Instance.new("Frame")
 window.Visible = false
 window.Size = UDim2.fromOffset(620, 440)
-window.Position = UDim2.fromOffset(80, 80)
+window.AnchorPoint = Vector2.new(0.5, 0.5)
+window.Position = UDim2.fromScale(0.5, 0.5)
 window.BorderSizePixel = 0
 window.ClipsDescendants = true
 window.Parent = gui
@@ -3833,7 +3834,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.2"
+buildCommitLabel.Text = "1.3.3"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
