@@ -1473,6 +1473,11 @@ local function loadConfig(name)
 	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
 	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
 	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot then
+		-- Loading is deferred while dead, but release any Ragebot camera steering immediately.
+		-- This also covers the edge case where the config button is pressed before the next death frame.
+		if state.ragebot and type(state.ragebot.resetCycle) == "function" then
+			pcall(state.ragebot.resetCycle)
+		end
 		state._pendingConfigName = name
 		return true, "Queued \"" .. name .. "\". It will load when you respawn."
 	end
