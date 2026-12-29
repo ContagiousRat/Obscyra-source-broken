@@ -5649,16 +5649,17 @@ state.ragebot.aimAt = function(targetRoot)
 		aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
 	end
 	if aimPart then
-		-- Remember the game's camera mode/subject before Ragebot takes over its
-		-- orientation, so resetCycle can hand control back after death or a phase end.
+		-- Ragebot only steers Camera.CFrame; it never changes CameraType or
+		-- CameraSubject. Capture those values for diagnostics, but do not later
+		-- write stale camera state over Roblox's camera controller.
 		if not state.ragebot._cameraOverrideActive then
 			state.ragebot._cameraPreviousType = Camera.CameraType
 			state.ragebot._cameraPreviousSubject = Camera.CameraSubject
-			-- Save the actual view before Ragebot aims or teleports the character.
-			-- Restoring only the subject/type can leave the camera at the enemy's
-			-- old world position, making the normal camera appear zoomed out.
 			state.ragebot._cameraPreviousCFrame = Camera.CFrame
 			state.ragebot._cameraPreviousFocus = Camera.Focus
+			state.ragebot._cameraPreviousInstance = Camera
+			state.ragebot._cameraPreviousCharacter = LocalPlayer.Character
+			state.ragebot._cameraOverrideStartedAt = os.clock()
 			state.ragebot._cameraOverrideActive = true
 		end
 		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
@@ -5903,36 +5904,43 @@ end
 
 state.ragebot.resetCycle = function()
 	state.ragebot.clearServerCFrame()
-	-- On death, the game owns the transition into spectator mode. Do not restore
-	-- a pre-death camera type, subject, CFrame or Focus over that transition.
+	-- Ragebot only changed CFrame. Do not restore any captured camera fields:
+	-- the Roblox camera module owns CameraType, CameraSubject, CFrame and Focus,
+	-- and its current values may have changed during a teleport/death/respawn.
+	-- Releasing our per-frame CFrame steering is the restoration; the normal
+	-- camera controller resumes on its next update.
 	if state.ragebot._cameraOverrideActive then
-		if not ragebotDeathLatched then
-			local currentCamera = workspace.CurrentCamera
-			local currentCharacter = LocalPlayer.Character
-			local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
-			local previousSubject = state.ragebot._cameraPreviousSubject
+		local currentCamera = workspace.CurrentCamera
+		local currentCharacter = LocalPlayer.Character
+		local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+		local previousCamera = state.ragebot._cameraPreviousInstance
+		local previousCharacter = state.ragebot._cameraPreviousCharacter
+		local previousType = state.ragebot._cameraPreviousType
+		local previousSubject = state.ragebot._cameraPreviousSubject
+		local currentType, currentSubject
+		pcall(function()
 			if currentCamera then
-				pcall(function()
-					currentCamera.CameraType = state.ragebot._cameraPreviousType or Enum.CameraType.Custom
-					if previousSubject and previousSubject.Parent
-						and currentCharacter and previousSubject:IsDescendantOf(currentCharacter) then
-						currentCamera.CameraSubject = previousSubject
-					elseif currentHumanoid and currentHumanoid.Health > 0 then
-						currentCamera.CameraSubject = currentHumanoid
-					elseif previousSubject and previousSubject.Parent then
-						currentCamera.CameraSubject = previousSubject
-					end
-					local previousCFrame = state.ragebot._cameraPreviousCFrame
-					local previousFocus = state.ragebot._cameraPreviousFocus
-					if previousCFrame then currentCamera.CFrame = previousCFrame end
-					if previousFocus then currentCamera.Focus = previousFocus end
-				end)
+				currentType = currentCamera.CameraType
+				currentSubject = currentCamera.CameraSubject
 			end
-		end
+		end)
+		warn("[SUITE][Camera] Ragebot released camera steering"
+			.. "; reason=" .. (ragebotDeathLatched and "death/respawn" or "cycle reset")
+			.. "; elapsed=" .. string.format("%.2f", math.max(0, os.clock() - (state.ragebot._cameraOverrideStartedAt or os.clock())))
+			.. "; cameraReplaced=" .. tostring(previousCamera ~= currentCamera)
+			.. "; characterReplaced=" .. tostring(previousCharacter ~= currentCharacter)
+			.. "; humanoidHealth=" .. tostring(currentHumanoid and currentHumanoid.Health or "missing")
+			.. "; typeBefore=" .. tostring(previousType)
+			.. "; typeNow=" .. tostring(currentType)
+			.. "; subjectBefore=" .. tostring(previousSubject)
+			.. "; subjectNow=" .. tostring(currentSubject))
 		state.ragebot._cameraPreviousType = nil
 		state.ragebot._cameraPreviousSubject = nil
 		state.ragebot._cameraPreviousCFrame = nil
 		state.ragebot._cameraPreviousFocus = nil
+		state.ragebot._cameraPreviousInstance = nil
+		state.ragebot._cameraPreviousCharacter = nil
+		state.ragebot._cameraOverrideStartedAt = nil
 		state.ragebot._cameraOverrideActive = false
 	end
 	state.ragebot._statusActive = false
