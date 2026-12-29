@@ -6615,6 +6615,12 @@ end)
 		if state.showIntroSplash then
 			task.spawn(state.showIntroSplash)
 		end
+		-- Start config autoload from the main startup path as well as the splash
+		-- completion callback. The splash is presentation-only; if its animation
+		-- errors or is interrupted, saved settings must still load on execution.
+		if state.loadStartupAutosaves then
+			task.spawn(state.loadStartupAutosaves)
+		end
 	end)
 	if uiStartupOk then
 		warn("[SUITE] UI startup complete.")
