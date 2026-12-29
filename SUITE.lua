@@ -5550,9 +5550,7 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 		pcall(function()
 			if type(getgenv) == "function" then
 				local globalController = rawget(getgenv(), "FighterController")
-				if globalController and globalController.GetFighter then
-					fighterController = globalController
-				end
+				if globalController then fighterController = globalController end
 			end
 		end)
 		if not fighterController then
@@ -5563,40 +5561,61 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 				pcall(function() fighterController = require(controllerModule) end)
 			end
 		end
-		if fighterController then
-			state.ragebot._fighterController = fighterController
-		end
+		if fighterController then state.ragebot._fighterController = fighterController end
 	end
-	if not (fighterController and type(fighterController.GetFighter) == "function") then
+	if not fighterController then
 		state.ragebot._katanaDeflectCheckAvailable = false
 		return false
 	end
 
+	-- Kicia's actual remote-fighter path is FighterController._player_to_fighter
+	-- (the same backing map its StateByPlayer wrapper is built from).
 	local fighter
-	local melee
+	local equippedItem
 	local ok = pcall(function()
-		fighter = fighterController:GetFighter(targetPlayer)
-		local itemObserver = fighter and fighter.ItemObserver
-		if itemObserver and type(itemObserver.EquippedItemAsMelee) == "function" then
-			melee = itemObserver:EquippedItemAsMelee()
+		local playerToFighter = fighterController._player_to_fighter
+		fighter = type(playerToFighter) == "table" and playerToFighter[targetPlayer] or nil
+		if fighter then equippedItem = fighter.EquippedItem end
+	end)
+	if ok and fighter and equippedItem then
+		local info = equippedItem.Info
+		if info and info.Type == "Melee" then
+			state.ragebot._katanaDeflectCheckAvailable = true
+			-- Exact Kicia MeleeView:IsDeflecting implementation:
+			-- tick() < Inner._deflect_cooldown - Info.DeflectCooldown.
+			local deflectCooldownEnd = equippedItem._deflect_cooldown
+			local deflectCooldown = info.DeflectCooldown
+			return type(deflectCooldownEnd) == "number"
+				and type(deflectCooldown) == "number"
+				and tick() < deflectCooldownEnd - deflectCooldown
+		end
+	end
+
+	-- Compatibility fallback for environments exposing Kicia's wrapped state.
+	local wrappedFighter
+	local wrappedOk = pcall(function()
+		local getFighter = fighterController.GetFighter
+		if type(getFighter) == "function" then
+			wrappedFighter = fighterController:GetFighter(targetPlayer)
 		end
 	end)
-	if not ok then
-		state.ragebot._katanaDeflectCheckAvailable = false
-		return false
+	if wrappedOk and wrappedFighter then
+		local melee
+		pcall(function()
+			local observer = wrappedFighter.ItemObserver
+			if observer and type(observer.EquippedItemAsMelee) == "function" then
+				melee = observer:EquippedItemAsMelee()
+			end
+		end)
+		if melee then
+			state.ragebot._katanaDeflectCheckAvailable = true
+			local callOk, result = pcall(function() return melee:IsDeflecting() end)
+			return callOk and result == true
+		end
 	end
-	state.ragebot._katanaDeflectCheckAvailable = melee ~= nil
-	if not melee then return false end
-	-- Kicia's melee object exposes IsDeflecting as a method. Also accept a
-	-- boolean state member in builds where the item wrapper exposes it directly.
-	local deflectState
-	local stateOk = pcall(function() deflectState = melee.IsDeflecting end)
-	if not stateOk then return false end
-	if type(deflectState) == "function" then
-		local callOk, result = pcall(deflectState, melee)
-		return callOk and result ~= false and result ~= nil
-	end
-	return deflectState == true
+
+	state.ragebot._katanaDeflectCheckAvailable = false
+	return false
 end
 
 state.ragebot.findNearestEnemy = function(root)
