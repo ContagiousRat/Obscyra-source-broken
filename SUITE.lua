@@ -3850,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.8"
+buildCommitLabel.Text = "1.3.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5270,6 +5270,7 @@ end
 local ragebotPhase = "hide"
 local ragebotRoundActive = false
 local ragebotResultLatched = false
+local ragebotDeathLatched = false
 -- A fresh execution may begin before the first round timer is rendered.
 -- Permit the first observed 1:30, then require a post-result timer transition
 -- before any later round can arm.
@@ -5852,6 +5853,31 @@ state.ragebot.step = function()
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
+
+	-- Death ends the current Ragebot round just like WON/LOST. Keep the death
+	-- latch through respawn so Ragebot cannot restart during the same round;
+	-- clear it only after the timer leaves the active round-start window.
+	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
+	if ragebotRoundActive and playerDead then
+		ragebotDeathLatched = true
+		ragebotRoundActive = false
+		state.ragebot._roundGate = false
+		state.ragebot.resetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		return
+	end
+	if ragebotDeathLatched then
+		state.ragebot.resetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		if timerInStartWindow then return end
+		ragebotDeathLatched = false
+	end
 
 	-- The live Top.RoundResult status is the authoritative per-round outcome.
 	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
