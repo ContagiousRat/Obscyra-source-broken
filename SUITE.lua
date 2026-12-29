@@ -5628,6 +5628,11 @@ state.ragebot.aimAt = function(targetRoot)
 		if not state.ragebot._cameraOverrideActive then
 			state.ragebot._cameraPreviousType = Camera.CameraType
 			state.ragebot._cameraPreviousSubject = Camera.CameraSubject
+			-- Save the actual view before Ragebot aims or teleports the character.
+			-- Restoring only the subject/type can leave the camera at the enemy's
+			-- old world position, making the normal camera appear zoomed out.
+			state.ragebot._cameraPreviousCFrame = Camera.CFrame
+			state.ragebot._cameraPreviousFocus = Camera.Focus
 			state.ragebot._cameraOverrideActive = true
 		end
 		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
@@ -5890,10 +5895,18 @@ state.ragebot.resetCycle = function()
 				elseif previousSubject and previousSubject.Parent then
 					currentCamera.CameraSubject = previousSubject
 				end
+				-- Put the camera back at its pre-override position/focus after
+				-- restoring its controller and subject.
+				local previousCFrame = state.ragebot._cameraPreviousCFrame
+				local previousFocus = state.ragebot._cameraPreviousFocus
+				if previousCFrame then currentCamera.CFrame = previousCFrame end
+				if previousFocus then currentCamera.Focus = previousFocus end
 			end)
 		end
 		state.ragebot._cameraPreviousType = nil
 		state.ragebot._cameraPreviousSubject = nil
+		state.ragebot._cameraPreviousCFrame = nil
+		state.ragebot._cameraPreviousFocus = nil
 		state.ragebot._cameraOverrideActive = false
 	end
 	state.ragebot._statusActive = false
