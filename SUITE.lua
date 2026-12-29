@@ -6560,10 +6560,19 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		-- config can load. RIVALS may keep the camera in spectator/scriptable
 		-- mode briefly after respawn; waiting for CameraSubject could strand the
 		-- queued config forever.
-		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot then
+		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot
+			and os.clock() - (state._pendingConfigLastAttempt or 0) >= 1 then
 			local pendingName = state._pendingConfigName
+			state._pendingConfigLastAttempt = os.clock()
 			local loaded, loadMessage = loadConfig(pendingName)
-			if not loaded then warn("[SUITE] Queued config load failed: " .. tostring(loadMessage)) end
+			if not loaded then
+				-- loadConfig clears its pending marker before reading. Restore it
+				-- after a transient read/apply failure so the respawn queue retries.
+				state._pendingConfigName = pendingName
+				warn("[SUITE] Queued config load failed; will retry: " .. tostring(loadMessage))
+			else
+				state._pendingConfigLastAttempt = nil
+			end
 		end
 	end
 
