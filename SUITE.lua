@@ -168,6 +168,13 @@ local state = {
 		noclipEnabled = false,
 		noclipBind = newBind(Enum.KeyCode.N, "Toggle"),
 	},
+	world = {
+		ambienceEnabled = false, ambienceStrength = 50,
+		exposureEnabled = false, exposure = 1.0,
+		snowEnabled = false, snowAmount = 50,
+		rainEnabled = false, rainAmount = 50,
+		fogEnabled = false, fogIntensity = 50,
+	},
 	visuals = {
 		espEnabled = true,
 		box = true,
@@ -191,6 +198,7 @@ local state = {
 			chamsOutline = { r = 255, g = 255, b = 255 },
 			fovAim = { r = 88, g = 130, b = 255 },
 			fovSilent = { r = 255, g = 78, b = 92 },
+			worldAmbience = { r = 190, g = 205, b = 255 },
 		},
 	},
 	settings = { themeIndex = 1 },
@@ -579,6 +587,7 @@ local function unload()
 	pcall(rapidFireRestore)
 	if weaponsCleanup then pcall(weaponsCleanup) end
 	if ragebotCleanup then pcall(ragebotCleanup) end
+	if state.world and state.world.cleanup then pcall(state.world.cleanup) end
 	if stopFlight then pcall(stopFlight) end
 	if restoreNoclipParts then pcall(restoreNoclipParts) end
 	pcall(restoreMouseAfterMenu)
@@ -1428,6 +1437,7 @@ local function saveConfig(name)
 		combat = serializeSection(state.combat),
 		silent = serializeSection(state.silent),
 		visuals = serializeSection(state.visuals),
+		world = serializeSection(state.world),
 		movement = serializeSection(state.movement),
 		rapidFire = serializeSection(state.rapidFire),
 		ragebot = serializeSection(state.ragebot),
@@ -1484,6 +1494,12 @@ local function loadConfig(name)
 	state.combat.targetPartIndex = math.clamp(tonumber(state.combat.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
+	mergeSection(state.world, data.world)
+	state.world.ambienceStrength = math.clamp(tonumber(state.world.ambienceStrength) or 50, 0, 100)
+	state.world.exposure = math.clamp(tonumber(state.world.exposure) or 1, 0.5, 2)
+	state.world.snowAmount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100)
+	state.world.rainAmount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100)
+	state.world.fogIntensity = math.clamp(tonumber(state.world.fogIntensity) or 50, 0, 100)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
@@ -3834,7 +3850,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.3.3"
+buildCommitLabel.Text = "1.3.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4032,11 +4048,13 @@ end
 
 makeTab("Combat")
 makeTab("Visuals")
+makeTab("World")
 makeTab("Player")
 makeTab("Settings")
 
 local combatPage = makePage("Combat")
 local visualsPage = makePage("Visuals")
+local worldPage = makePage("World")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
@@ -4155,6 +4173,24 @@ do
 	end)
 	addSlider(section, "Max ESP distance", 100, 5000, function() return state.visuals.maxDistance end, function(v) state.visuals.maxDistance = v end)
 
+end
+
+-- World
+do
+	local ambience = makeSection(worldPage, "Ambience")
+	addToggle(ambience, "Ambience override", function() return state.world.ambienceEnabled end, function(v) state.world.ambienceEnabled = v end, "worldAmbience")
+	addSlider(ambience, "Ambience strength", 0, 100, function() return state.world.ambienceStrength end, function(v) state.world.ambienceStrength = v end, "%")
+	local exposure = makeSection(worldPage, "Exposure")
+	addToggle(exposure, "Exposure", function() return state.world.exposureEnabled end, function(v) state.world.exposureEnabled = v end)
+	addSlider(exposure, "Exposure level", 0.5, 2, function() return state.world.exposure end, function(v) state.world.exposure = v end, "x", 0.1, function(v) return string.format("%.1fx", v) end)
+	local weather = makeSection(worldPage, "Weather")
+	addToggle(weather, "Snow", function() return state.world.snowEnabled end, function(v) state.world.snowEnabled = v end)
+	addSlider(weather, "Snow amount", 0, 100, function() return state.world.snowAmount end, function(v) state.world.snowAmount = v end, "%")
+	addToggle(weather, "Rain", function() return state.world.rainEnabled end, function(v) state.world.rainEnabled = v end)
+	addSlider(weather, "Rain amount", 0, 100, function() return state.world.rainAmount end, function(v) state.world.rainAmount = v end, "%")
+	local fog = makeSection(worldPage, "Fog")
+	addToggle(fog, "Fog", function() return state.world.fogEnabled end, function(v) state.world.fogEnabled = v end)
+	addSlider(fog, "Fog intensity", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
 end
 
 -- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
@@ -6164,6 +6200,107 @@ connect(UserInputService.WindowFocusReleased, function()
 end)
 
 ---------------------------------------------------------------------------
+-- World effects
+---------------------------------------------------------------------------
+
+state.world.step = function()
+	local lighting = game:GetService("Lighting")
+	local runtime = env.__SuiteWorldRuntime
+	if type(runtime) ~= "table" then runtime = {}; env.__SuiteWorldRuntime = runtime end
+	if runtime.originalExposure == nil then runtime.originalExposure = lighting.ExposureCompensation end
+	if runtime.originalFogStart == nil then runtime.originalFogStart = lighting.FogStart end
+	if runtime.originalFogEnd == nil then runtime.originalFogEnd = lighting.FogEnd end
+	if runtime.originalFogColor == nil then runtime.originalFogColor = lighting.FogColor end
+	if state.world.ambienceEnabled then
+		if not runtime.ambienceEffect or not runtime.ambienceEffect.Parent then
+			runtime.ambienceEffect = Instance.new("ColorCorrectionEffect")
+			runtime.ambienceEffect.Name = "SuiteAmbienceOverride"
+			runtime.ambienceEffect.Parent = lighting
+		end
+		local strength = math.clamp(tonumber(state.world.ambienceStrength) or 50, 0, 100) / 100
+		runtime.ambienceEffect.TintColor = Color3.new(1, 1, 1):Lerp(visualColor("worldAmbience"), strength)
+		runtime.ambienceEffect.Enabled = true
+	elseif runtime.ambienceEffect then runtime.ambienceEffect:Destroy(); runtime.ambienceEffect = nil end
+	if state.world.exposureEnabled then
+		local multiplier = math.clamp(tonumber(state.world.exposure) or 1, 0.5, 2)
+		lighting.ExposureCompensation = math.log(multiplier) / math.log(2)
+		runtime.exposureApplied = true
+	elseif runtime.exposureApplied then
+		lighting.ExposureCompensation = runtime.originalExposure
+		runtime.exposureApplied = false
+	end
+	if state.world.fogEnabled then
+		local intensity = math.clamp(tonumber(state.world.fogIntensity) or 50, 0, 100) / 100
+		lighting.FogStart = 0
+		lighting.FogEnd = math.max(45, 1800 - intensity * 1650)
+		lighting.FogColor = lighting.Ambient:Lerp(Color3.fromRGB(155, 170, 190), 0.35)
+		runtime.fogApplied = true
+	elseif runtime.fogApplied then
+		lighting.FogStart = runtime.originalFogStart
+		lighting.FogEnd = runtime.originalFogEnd
+		lighting.FogColor = runtime.originalFogColor
+		runtime.fogApplied = false
+	end
+	local camera = workspace.CurrentCamera
+	if camera and (runtime.camera ~= camera or not runtime.weatherAttachment or not runtime.weatherAttachment.Parent) then
+		if runtime.weatherAttachment then runtime.weatherAttachment:Destroy() end
+		runtime.camera = camera
+		runtime.weatherAttachment = Instance.new("Attachment")
+		runtime.weatherAttachment.Name = "SuiteWeatherAttachment"
+		runtime.weatherAttachment.Position = Vector3.new(0, 12, -18)
+		runtime.weatherAttachment.Parent = camera
+		runtime.snowEmitter = Instance.new("ParticleEmitter")
+		runtime.snowEmitter.Name = "SuiteSnow"
+		runtime.snowEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		runtime.snowEmitter.Lifetime = NumberRange.new(3, 5)
+		runtime.snowEmitter.Speed = NumberRange.new(3, 7)
+		runtime.snowEmitter.Acceleration = Vector3.new(0, -workspace.Gravity * 0.35, 0)
+		runtime.snowEmitter.SpreadAngle = Vector2.new(18, 18)
+		runtime.snowEmitter.Size = NumberSequence.new(0.18)
+		runtime.snowEmitter.Transparency = NumberSequence.new(0.12)
+		runtime.snowEmitter.Rotation = NumberRange.new(0, 360)
+		runtime.snowEmitter.RotSpeed = NumberRange.new(-35, 35)
+		runtime.snowEmitter.Parent = runtime.weatherAttachment
+		runtime.rainEmitter = Instance.new("ParticleEmitter")
+		runtime.rainEmitter.Name = "SuiteRain"
+		runtime.rainEmitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		runtime.rainEmitter.Lifetime = NumberRange.new(0.45, 0.8)
+		runtime.rainEmitter.Speed = NumberRange.new(75, 95)
+		runtime.rainEmitter.Acceleration = Vector3.new(0, -workspace.Gravity * 0.5, 0)
+		runtime.rainEmitter.SpreadAngle = Vector2.new(8, 8)
+		runtime.rainEmitter.Size = NumberSequence.new(0.1)
+		runtime.rainEmitter.Squash = NumberSequence.new(8)
+		runtime.rainEmitter.Transparency = NumberSequence.new(0.25)
+		runtime.rainEmitter.Parent = runtime.weatherAttachment
+	end
+	if runtime.snowEmitter then
+		local amount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100)
+		runtime.snowEmitter.Enabled = state.world.snowEnabled and amount > 0
+		runtime.snowEmitter.Rate = state.world.snowEnabled and amount * 1.8 or 0
+	end
+	if runtime.rainEmitter then
+		local amount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100)
+		runtime.rainEmitter.Enabled = state.world.rainEnabled and amount > 0
+		runtime.rainEmitter.Rate = state.world.rainEnabled and amount * 2.5 or 0
+	end
+end
+
+state.world.cleanup = function()
+	local runtime = env.__SuiteWorldRuntime
+	if type(runtime) ~= "table" then return end
+	local lighting = game:GetService("Lighting")
+	if runtime.exposureApplied and runtime.originalExposure ~= nil then lighting.ExposureCompensation = runtime.originalExposure end
+	if runtime.fogApplied then
+		if runtime.originalFogStart ~= nil then lighting.FogStart = runtime.originalFogStart end
+		if runtime.originalFogEnd ~= nil then lighting.FogEnd = runtime.originalFogEnd end
+		if runtime.originalFogColor ~= nil then lighting.FogColor = runtime.originalFogColor end
+	end
+	if runtime.ambienceEffect then pcall(function() runtime.ambienceEffect:Destroy() end) end
+	if runtime.weatherAttachment then pcall(function() runtime.weatherAttachment:Destroy() end) end
+	env.__SuiteWorldRuntime = nil
+end
+
+---------------------------------------------------------------------------
 -- Frame loop
 ---------------------------------------------------------------------------
 
@@ -6200,6 +6337,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	visualsStep()
 	flightStep(dt)
 	state.ragebot.step()
+	state.world.step()
 	if state.ragebot._statusLabel then
 		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true and state.ragebot._statusActive == true
 		if state.ragebot._statusLabel.Visible then
