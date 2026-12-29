@@ -5828,10 +5828,13 @@ state.ragebot.resetCycle = function()
 		if currentCamera then
 			pcall(function()
 				currentCamera.CameraType = state.ragebot._cameraPreviousType or Enum.CameraType.Custom
-				if previousSubject and previousSubject.Parent then
+				if previousSubject and previousSubject.Parent
+					and currentCharacter and previousSubject:IsDescendantOf(currentCharacter) then
 					currentCamera.CameraSubject = previousSubject
 				elseif currentHumanoid then
 					currentCamera.CameraSubject = currentHumanoid
+				elseif previousSubject and previousSubject.Parent then
+					currentCamera.CameraSubject = previousSubject
 				end
 			end)
 		end
