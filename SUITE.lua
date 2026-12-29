@@ -3859,7 +3859,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.4.3"
+buildCommitLabel.Text = "1.4.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6157,10 +6157,11 @@ state.ragebot.step = function()
 		ragebotSetClickSpam(false)
 	elseif state.ragebot._katanaDeflectPaused then
 		state.ragebot._katanaDeflectPaused = false
-		ragebotPhase = "hide"
-		ragebotAttackIntroPending = false
+		ragebotPhase = "attack"
+		ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+		ragebotAttackIntroUntil = now + 0.001
 		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		ragebotSetClickSpam(false)
 	end
 
