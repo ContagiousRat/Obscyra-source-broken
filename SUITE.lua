@@ -5569,6 +5569,13 @@ state.ragebot.aimAt = function(targetRoot)
 		aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
 	end
 	if aimPart then
+		-- Remember the game's camera mode/subject before Ragebot takes over its
+		-- orientation, so resetCycle can hand control back after death or a phase end.
+		if not state.ragebot._cameraOverrideActive then
+			state.ragebot._cameraPreviousType = Camera.CameraType
+			state.ragebot._cameraPreviousSubject = Camera.CameraSubject
+			state.ragebot._cameraOverrideActive = true
+		end
 		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
 	end
 end
@@ -5811,6 +5818,27 @@ end
 
 state.ragebot.resetCycle = function()
 	state.ragebot.clearServerCFrame()
+	-- Release Ragebot's direct camera-CFrame override. If the saved subject was
+	-- the character that just died, bind the normal camera to the new Humanoid.
+	if state.ragebot._cameraOverrideActive then
+		local currentCamera = workspace.CurrentCamera
+		local currentCharacter = LocalPlayer.Character
+		local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+		local previousSubject = state.ragebot._cameraPreviousSubject
+		if currentCamera then
+			pcall(function()
+				currentCamera.CameraType = state.ragebot._cameraPreviousType or Enum.CameraType.Custom
+				if previousSubject and previousSubject.Parent then
+					currentCamera.CameraSubject = previousSubject
+				elseif currentHumanoid then
+					currentCamera.CameraSubject = currentHumanoid
+				end
+			end)
+		end
+		state.ragebot._cameraPreviousType = nil
+		state.ragebot._cameraPreviousSubject = nil
+		state.ragebot._cameraOverrideActive = false
+	end
 	state.ragebot._statusActive = false
 	state.ragebot._attackTargetRoot = nil
 	state.ragebot._ammoWasEmpty = false
