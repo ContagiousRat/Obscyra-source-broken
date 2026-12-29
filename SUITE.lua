@@ -5647,6 +5647,13 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
+	-- Never let Ragebot steer the view after the local player dies. RIVALS
+	-- owns the spectator transition and may switch CameraSubject to a living
+	-- teammate (or an enemy when no teammates remain) on the death frame.
+	local localCharacter = LocalPlayer.Character
+	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
+	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
+	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
 	local aimPart
