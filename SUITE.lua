@@ -6343,6 +6343,7 @@ state.world.cleanup = function()
 	if runtime.ambienceEffect then pcall(function() runtime.ambienceEffect:Destroy() end) end
 	if runtime.fogAtmosphere then pcall(function() runtime.fogAtmosphere:Destroy() end) end
 	if runtime.weatherAttachment then pcall(function() runtime.weatherAttachment:Destroy() end) end
+	if runtime.weatherPart then pcall(function() runtime.weatherPart:Destroy() end) end
 	env.__SuiteWorldRuntime = nil
 end
 
