@@ -6549,10 +6549,13 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		-- A respawned Humanoid can exist a frame or two before the game camera
 		-- releases spectator mode and binds to the new character. Keep the config
 		-- queued until that handoff is complete, so config refreshes cannot race it.
+		local pendingCameraSubject = pendingCamera and pendingCamera.CameraSubject
 		local pendingCameraReady = pendingCamera ~= nil
 			and pendingHumanoid ~= nil
-			and pendingCamera.CameraSubject == pendingHumanoid
 			and pendingCamera.CameraType ~= Enum.CameraType.Scriptable
+			and pendingCameraSubject ~= nil
+			and (pendingCameraSubject == pendingHumanoid
+				or pendingCameraSubject:IsDescendantOf(pendingCharacter))
 		if pendingHumanoid and pendingHumanoid.Health > 0 and pendingRoot and pendingCameraReady then
 			local pendingName = state._pendingConfigName
 			state._pendingConfigName = nil
