@@ -6259,10 +6259,10 @@ state.ragebot.step = function()
 		if state.ragebot.voidhide then
 			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
-				local radius = math.sqrt(math.random()) * 2000
-				local verticalOffset = (math.random() * 2 - 1) * 2000
+				local radius = math.sqrt(math.random()) * 10000
+				local verticalOffset = (math.random() * 2 - 1) * 10000
 				local origin = ragebotOriginalCFrame.Position
-				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 10000000 + verticalOffset, math.sin(angle) * radius)
+				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 5000000 + verticalOffset, math.sin(angle) * radius)
 			end
 			if ragebotVoidHidePosition then
 				ragebotSetNoclip(false, character)
