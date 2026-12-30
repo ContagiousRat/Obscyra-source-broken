@@ -1523,6 +1523,22 @@ local function loadConfig(name)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	mergeSection(state.ragebot, data.ragebot)
+	-- A config restores bind keys and modes, but never restores a live Toggle state.
+	-- Every Toggle bind starts inactive after each load (including queued respawn loads).
+	for _, bind in ipairs({
+		state.combat.bind,
+		state.silent.bind,
+		state.ragebot.bind,
+		state.movement.bind,
+		state.movement.walkSpeedBind,
+		state.movement.slideBind,
+		state.movement.noclipBind,
+	}) do
+		if type(bind) == "table" then
+			bind.toggled = false
+			bind.holding = false
+		end
+	end
 	-- Treat the saved Enabled value as authoritative. Missing Ragebot data in
 	-- older configs means disabled, rather than retaining the previous session's state.
 	state.ragebot.enabled = type(data.ragebot) == "table" and data.ragebot.enabled == true
