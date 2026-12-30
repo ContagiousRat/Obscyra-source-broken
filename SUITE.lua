@@ -768,14 +768,12 @@ do
 			local behaviors = fighter and fighter.ItemBehaviors
 			local controller = fighter and fighter.CharacterController
 			if not behaviors or not controller then return end
-			local knife = behaviors:FindMeleeByName("Knife")
-			if not knife then return end
 			local origin = controller:GetServerHeadOrigin()
 			if not origin then
 				controller:SendViewAngles(10, nil)
 				return
 			end
-			local closestRoot, closestDistance = nil, 20
+			local closestRoot, closestDistance = nil, 9
 			for _, player in ipairs(Players:GetPlayers()) do
 				if isValidTarget(player, state.combat.teamCheck) then
 					local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
