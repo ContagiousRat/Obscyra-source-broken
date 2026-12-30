@@ -6980,7 +6980,7 @@ for attempt = 1, 3 do
 
 	-- Method 1: executor HTTP request against GitHub's Contents API.
 	if not source and requestFunction then
-		local url = "https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce
+		local url = "https://api.github.com/repos/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/contents/SUITE.lua?ref=master&nocache=" .. nonce
 		local ok, response = pcall(requestFunction, {
 			Url = url,
 			Method = "GET",
@@ -7009,7 +7009,7 @@ for attempt = 1, 3 do
 
 	-- Method 2: Roblox's native HttpGet against the raw master file.
 	if not source then
-		local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+		local url = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return game:HttpGet(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -7020,7 +7020,7 @@ for attempt = 1, 3 do
 
 	-- Method 3: HttpService:GetAsync against jsDelivr's GitHub mirror.
 	if not source then
-		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce
+		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA@master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -7034,7 +7034,7 @@ for attempt = 1, 3 do
 end
 
 if not source then
-	
+	warn("[Suite] Teleport loader could not download SUITE.lua: " .. tostring(lastDownloadError))
 	return
 end
 
@@ -7091,7 +7091,7 @@ local bootstrapEnv = (getgenv and getgenv()) or _G
 if not bootstrapEnv.__SuiteRemoteBootstrap then
     bootstrapEnv.__SuiteRemoteBootstrap = true
     local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
     local latestSource
     local requestFunction =
         (typeof(request) == "function" and request)
@@ -7141,10 +7141,11 @@ end
 -- Embedded fallback, or the downloaded copy after it passes the bootstrap guard.
 local run = loadstring or load
 if type(run) ~= "function" then
-    
+    warn("[Suite] No Luau compiler available (loadstring/load missing).")
     return
 end
 
+print("[Suite] Launcher reached embedded suite compiler.")
 local compiled, compileError = run(SUITE_SOURCE)
 if not compiled then
     local errorText = tostring(compileError)
@@ -7158,7 +7159,12 @@ if not compiled then
             end
         end
     end
-    
+    warn("[Suite] Suite compile failed: " .. errorText)
     return
 end
-compiled()
+local executeOk, executeError = pcall(compiled)
+if not executeOk then
+    warn("[Suite] Suite runtime error: " .. tostring(executeError))
+else
+    print("[Suite] Suite execution started successfully.")
+end
