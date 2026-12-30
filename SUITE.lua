@@ -732,21 +732,6 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
-		return false
-	end
-	if teamCheck and not isEnemy(LocalPlayer, player) then
-		return false
-	end
-	local character = player.Character
-	if not character then
-		return false
-	end
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
-		return false
-	end
-	return true
-end
 
 -- Kicia-style Always Backstab: bind to RIVALS' live fighter context and use
 -- its CharacterController view-angle channel (rather than mouse/camera steering).
@@ -867,6 +852,7 @@ local function alwaysBackstabStep()
 end
 
 connect(RunService.Heartbeat, alwaysBackstabStep)
+
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
