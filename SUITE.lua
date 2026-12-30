@@ -732,15 +732,15 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
--- Match only the local character's horizontal body facing to the nearest
--- valid opponent within nine studs. This does not write camera or view angles.
--- The character root remains at its current position.
-connect(RunService.Heartbeat, function()
+-- Match the camera's horizontal yaw to the nearest valid opponent within nine studs.
+-- Preserve the camera position, pitch and roll; do not rotate or move the character.
+RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Camera.Value + 2, function()
 	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
 	pcall(function()
 		local character = LocalPlayer.Character
 		local ownRoot = character and character:FindFirstChild("HumanoidRootPart")
-		if not ownRoot or not ownRoot:IsA("BasePart") then return end
+		local currentCamera = workspace.CurrentCamera
+		if not ownRoot or not ownRoot:IsA("BasePart") or not currentCamera then return end
 
 		local closestRoot, closestDistance = nil, 9
 		for _, player in ipairs(Players:GetPlayers()) do
@@ -756,8 +756,10 @@ connect(RunService.Heartbeat, function()
 		end
 
 		if closestRoot then
+			local cameraPitch, _, cameraRoll = currentCamera.CFrame:ToOrientation()
 			local _, targetYaw = closestRoot.CFrame:ToOrientation()
-			ownRoot.CFrame = CFrame.new(ownRoot.Position) * CFrame.Angles(0, targetYaw, 0)
+			currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position)
+				* CFrame.Angles(cameraPitch, targetYaw, cameraRoll)
 		end
 	end)
 end)
