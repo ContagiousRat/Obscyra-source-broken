@@ -732,74 +732,35 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
--- Standalone version of the game's Always Backstab behavior. It only sends
--- normalized server view angles while a Knife melee is equipped; it does not
--- move the local character or depend on Ragebot being enabled.
-do
-	local fighterController
-	local function getFighter()
-		if not fighterController then
-			pcall(function()
-				local globalController = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
-				if globalController and type(globalController.GetFighter) == "function" then
-					fighterController = globalController
-				end
-			end)
-			if not fighterController then
-				pcall(function()
-					local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-					local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
-					local module = controllers and controllers:FindFirstChild("FighterController")
-					if module then
-						fighterController = module:IsA("ModuleScript") and require(module) or module
+-- Match only the local character's horizontal body facing to the nearest
+-- valid opponent within nine studs. This does not write camera or view angles.
+-- The character root remains at its current position.
+connect(RunService.Heartbeat, function()
+	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
+	pcall(function()
+		local character = LocalPlayer.Character
+		local ownRoot = character and character:FindFirstChild("HumanoidRootPart")
+		if not ownRoot or not ownRoot:IsA("BasePart") then return end
+
+		local closestRoot, closestDistance = nil, 9
+		for _, player in ipairs(Players:GetPlayers()) do
+			if isValidTarget(player, state.combat.teamCheck) then
+				local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if targetRoot and targetRoot:IsA("BasePart") then
+					local distance = (targetRoot.Position - ownRoot.Position).Magnitude
+					if distance < closestDistance then
+						closestRoot, closestDistance = targetRoot, distance
 					end
-				end)
+				end
 			end
 		end
-		if not fighterController or type(fighterController.GetFighter) ~= "function" then return nil end
-		local ok, fighter = pcall(function() return fighterController:GetFighter(LocalPlayer) end)
-		return ok and fighter or nil
-	end
 
-	connect(RunService.Heartbeat, function()
-		if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
-		local ok = pcall(function()
-			local fighter = getFighter()
-			local behaviors = fighter and fighter.ItemBehaviors
-			local controller = fighter and fighter.CharacterController
-			if not behaviors or not controller then return end
-			local origin = controller:GetServerHeadOrigin()
-			if not origin then
-				controller:SendViewAngles(10, nil)
-				return
-			end
-			local closestRoot, closestDistance = nil, 9
-			for _, player in ipairs(Players:GetPlayers()) do
-				if isValidTarget(player, state.combat.teamCheck) then
-					local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-					if targetRoot and targetRoot:IsA("BasePart") then
-						local distance = (targetRoot.Position - origin.Position).Magnitude
-						if distance < closestDistance then
-							closestRoot, closestDistance = targetRoot, distance
-						end
-					end
-				end
-			end
-			if not closestRoot then
-				controller:SendViewAngles(10, nil)
-				return
-			end
-			local currentPitch = select(1, origin:ToOrientation())
+		if closestRoot then
 			local _, targetYaw = closestRoot.CFrame:ToOrientation()
-			controller:SendViewAngles(10, {
-				Kind = "Normalized",
-				Pitch = math.deg(currentPitch),
-				Yaw = math.deg(targetYaw),
-			})
-		end)
-		if not ok then fighterController = nil end
+			ownRoot.CFrame = CFrame.new(ownRoot.Position) * CFrame.Angles(0, targetYaw, 0)
+		end
 	end)
-end
+end)
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
