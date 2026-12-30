@@ -5646,8 +5646,9 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
-	-- Ragebot never writes to the camera. It only sends relative mouse input;
-	-- the game's own camera controller decides how that input affects the view.
+	-- Keep both steering paths active: directly ease the camera toward the
+	-- target while also applying relative mouse movement for games/executors
+	-- that consume mouse input separately.
 	local localCharacter = LocalPlayer.Character
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
@@ -5668,14 +5669,20 @@ state.ragebot.aimAt = function(targetRoot)
 	local screen, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
 	if not onScreen or screen.Z <= 0 then return end
 	local error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
+	local alpha = frameAlpha(1 / 60)
 	local residual = state.ragebot._mouseResidual or Vector2.zero
-	residual += error * frameAlpha(1 / 60)
+	residual += error * alpha
 	local stepX = truncate(residual.X)
 	local stepY = truncate(residual.Y)
 	state.ragebot._mouseResidual = residual - Vector2.new(stepX, stepY)
 	if stepX ~= 0 or stepY ~= 0 then
 		moveMouseRelative(stepX, stepY)
 	end
+
+	local cameraPosition = Camera.CFrame.Position
+	local desiredCamera = CFrame.lookAt(cameraPosition, aimPart.Position)
+	Camera.CFrame = Camera.CFrame:Lerp(desiredCamera, alpha)
+	state.ragebot._cameraOverrideActive = true
 end
 
 state.ragebot.teleportAboveEnemy = function(root, targetRoot)
