@@ -5811,8 +5811,9 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
-	-- Ragebot never writes to the camera. It only sends relative mouse input;
-	-- the game's own camera controller decides how that input affects the view.
+	-- Ragebot must never assign Camera.CFrame (or any camera position property).
+	-- Steer through relative mouse input so the game's camera controller owns
+	-- the camera transform and its position remains entirely game-controlled.
 	local localCharacter = LocalPlayer.Character
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
@@ -5830,11 +5831,20 @@ state.ragebot.aimAt = function(targetRoot)
 	end
 	if not aimPart or not aimPart:IsA("BasePart") then return end
 
-	-- Match the reference Ragebot camera method. Rebuild the CFrame from the
-	-- camera's current position and the target position, changing rotation only.
-	-- Never derive or write a new camera position from the target.
-	local cameraPosition = Camera.CFrame.Position
-	Camera.CFrame = CFrame.new(cameraPosition, aimPart.Position)
+	-- Convert the target's screen-space error into mouse deltas. This changes
+	-- camera rotation only through normal input; no CFrame or position is written.
+	local screen, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
+	if not onScreen or screen.Z <= 0 then
+		state.ragebot._mouseResidual = Vector2.zero
+		return
+	end
+	local error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
+	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.35
+	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
+	state.ragebot._mouseResidual = Vector2.new(residual.X - stepX, residual.Y - stepY)
+	if stepX ~= 0 or stepY ~= 0 then
+		moveMouseRelative(stepX, stepY)
+	end
 end
 
 state.ragebot.teleportAboveEnemy = function(root, targetRoot)
