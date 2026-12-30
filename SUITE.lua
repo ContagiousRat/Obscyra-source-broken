@@ -2064,6 +2064,7 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	local label = makeLabel(row, text, 13, false, "Text")
 	label.Size = UDim2.new(1, -60, 0, 18)
 
+	local refresh
 	local valueLabel
 	if editableValue then
 		valueLabel = Instance.new("TextBox")
@@ -2104,7 +2105,7 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	bindTheme(fill, "BackgroundColor3", "Accent")
 	addCorner(fill, 4)
 
-	local function refresh()
+	refresh = function()
 		local value = get()
 		fill.Size = UDim2.new((value - minValue) / (maxValue - minValue), 0, 1, 0)
 		valueLabel.Text = formatValue and formatValue(value) or ((step and string.format("%.1f", value) or tostring(math.floor(value))) .. (suffix or ""))
