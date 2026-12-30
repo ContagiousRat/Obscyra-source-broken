@@ -5305,7 +5305,8 @@ local function hasRivalsSlideAnimation(humanoid)
 	end
 
 	local now = os.clock()
-	if slideAnimationScan.animator ~= animator or not slideAnimationScan.tracks or now >= slideAnimationScan.nextRefresh then
+	if slideAnimationScan.animator ~= animator or not slideAnimationScan.tracks
+		or (slideAnimationScan.index > #slideAnimationScan.tracks and now >= slideAnimationScan.nextRefresh) then
 		slideAnimationScan.animator = animator
 		slideAnimationScan.tracks = animator:GetPlayingAnimationTracks()
 		slideAnimationScan.index = 1
@@ -5329,7 +5330,9 @@ local function hasRivalsSlideAnimation(humanoid)
 		end
 	end
 	if slideAnimationScan.index > #tracks then
-		slideAnimationScan.index = 1
+		-- Keep the completed cursor until the next refresh interval so a large
+		-- track list is never restarted before every batch has been inspected.
+		slideAnimationScan.nextRefresh = math.max(slideAnimationScan.nextRefresh, now + 0.12)
 	end
 	return slideAnimationScan.found
 end
