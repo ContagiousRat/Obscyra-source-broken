@@ -135,6 +135,9 @@ local state = {
 		fovEnabled = true,
 		fovRadius = 150,
 	},
+	alwaysBackstab = {
+		enabled = false,
+	},
 	rapidFire = {
 		enabled = false,
 		intervalMs = 50,
@@ -727,6 +730,76 @@ local function isValidTarget(player, teamCheck)
 		return false
 	end
 	return true
+end
+
+-- Standalone version of the game's Always Backstab behavior. It only sends
+-- normalized server view angles while a Knife melee is equipped; it does not
+-- move the local character or depend on Ragebot being enabled.
+do
+	local fighterController
+	local function getFighter()
+		if not fighterController then
+			pcall(function()
+				local globalController = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
+				if globalController and type(globalController.GetFighter) == "function" then
+					fighterController = globalController
+				end
+			end)
+			if not fighterController then
+				pcall(function()
+					local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+					local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+					local module = controllers and controllers:FindFirstChild("FighterController")
+					if module then
+						fighterController = module:IsA("ModuleScript") and require(module) or module
+					end
+				end)
+			end
+		end
+		if not fighterController or type(fighterController.GetFighter) ~= "function" then return nil end
+		local ok, fighter = pcall(function() return fighterController:GetFighter(LocalPlayer) end)
+		return ok and fighter or nil
+	end
+
+	connect(RunService.Heartbeat, function()
+		if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
+		local ok = pcall(function()
+			local fighter = getFighter()
+			local behaviors = fighter and fighter.ItemBehaviors
+			local controller = fighter and fighter.CharacterController
+			if not behaviors or not controller then return end
+			local knife = behaviors:FindMeleeByName("Knife")
+			if not knife then return end
+			local origin = controller:GetServerHeadOrigin()
+			if not origin then
+				controller:SendViewAngles(10, nil)
+				return
+			end
+			local closestRoot, closestDistance = nil, 20
+			for _, player in ipairs(Players:GetPlayers()) do
+				if isValidTarget(player, state.combat.teamCheck) then
+					local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if targetRoot and targetRoot:IsA("BasePart") then
+						local distance = (targetRoot.Position - origin.Position).Magnitude
+						if distance < closestDistance then
+							closestRoot, closestDistance = targetRoot, distance
+						end
+					end
+				end
+			end
+			if not closestRoot then
+				controller:SendViewAngles(10, nil)
+				return
+			end
+			local pitch, yaw = closestRoot.CFrame:ToOrientation()
+			controller:SendViewAngles(10, {
+				Kind = "Normalized",
+				Pitch = math.deg(pitch),
+				Yaw = math.deg(yaw),
+			})
+		end)
+		if not ok then fighterController = nil end
+	end)
 end
 
 local function getPart(character, name)
@@ -1436,6 +1509,7 @@ local function saveConfig(name)
 	local payload = {
 		combat = serializeSection(state.combat),
 		silent = serializeSection(state.silent),
+		alwaysBackstab = serializeSection(state.alwaysBackstab),
 		visuals = serializeSection(state.visuals),
 		world = serializeSection(state.world),
 		movement = serializeSection(state.movement),
@@ -1510,6 +1584,8 @@ local function loadConfig(name)
 	end
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
+	mergeSection(state.alwaysBackstab, data.alwaysBackstab)
+	state.alwaysBackstab.enabled = state.alwaysBackstab.enabled == true
 	state.combat.targetPartIndex = math.clamp(tonumber(state.combat.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
@@ -4205,6 +4281,12 @@ do
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
+end
+
+-- Combat: Always backstab
+do
+	local section = makeSection(combatPage, "ALWAYS BACKSTAB")
+	addToggle(section, "Enabled", function() return state.alwaysBackstab.enabled end, function(v) state.alwaysBackstab.enabled = v end)
 end
 
 -- Combat: Rapid fire
