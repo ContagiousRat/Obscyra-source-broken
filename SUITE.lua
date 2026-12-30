@@ -2073,6 +2073,9 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	valueLabel.ClearTextOnFocus = false
 	valueLabel.Parent = row
 	bindTheme(valueLabel, "TextColor3", "SubText")
+	valueLabel.Focused:Connect(function()
+		valueLabel.Text = ""
+	end)
 	valueLabel.FocusLost:Connect(function()
 		local entered = tonumber(valueLabel.Text)
 		if entered then
