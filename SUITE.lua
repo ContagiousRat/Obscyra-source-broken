@@ -5646,9 +5646,8 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
-	-- Never let Ragebot steer the view after the local player dies. RIVALS
-	-- owns the spectator transition and may switch CameraSubject to a living
-	-- teammate (or an enemy when no teammates remain) on the death frame.
+	-- Ragebot never writes to the camera. It only sends relative mouse input;
+	-- the game's own camera controller decides how that input affects the view.
 	local localCharacter = LocalPlayer.Character
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
@@ -5657,7 +5656,6 @@ state.ragebot.aimAt = function(targetRoot)
 	local character = targetRoot.Parent
 	local aimPart
 	if state.ragebot.knifeBackstab then
-		-- Knife mode tracks the torso center instead of the configured head/body aim part.
 		aimPart = character:FindFirstChild("UpperTorso")
 			or character:FindFirstChild("Torso")
 			or character:FindFirstChild("LowerTorso")
@@ -5665,21 +5663,18 @@ state.ragebot.aimAt = function(targetRoot)
 	else
 		aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
 	end
-	if aimPart then
-		-- Ragebot only steers Camera.CFrame; it never changes CameraType or
-		-- CameraSubject. Capture those values for diagnostics, but do not later
-		-- write stale camera state over Roblox's camera controller.
-		if not state.ragebot._cameraOverrideActive then
-			state.ragebot._cameraPreviousType = Camera.CameraType
-			state.ragebot._cameraPreviousSubject = Camera.CameraSubject
-			state.ragebot._cameraPreviousCFrame = Camera.CFrame
-			state.ragebot._cameraPreviousFocus = Camera.Focus
-			state.ragebot._cameraPreviousInstance = Camera
-			state.ragebot._cameraPreviousCharacter = LocalPlayer.Character
-			state.ragebot._cameraOverrideStartedAt = os.clock()
-			state.ragebot._cameraOverrideActive = true
-		end
-		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
+	if not aimPart then return end
+
+	local screen, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
+	if not onScreen or screen.Z <= 0 then return end
+	local error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
+	local residual = state.ragebot._mouseResidual or Vector2.zero
+	residual += error * frameAlpha(1 / 60)
+	local stepX = truncate(residual.X)
+	local stepY = truncate(residual.Y)
+	state.ragebot._mouseResidual = residual - Vector2.new(stepX, stepY)
+	if stepX ~= 0 or stepY ~= 0 then
+		moveMouseRelative(stepX, stepY)
 	end
 end
 
@@ -5921,45 +5916,9 @@ end
 
 state.ragebot.resetCycle = function()
 	state.ragebot.clearServerCFrame()
-	-- Ragebot only changed CFrame. Do not restore any captured camera fields:
-	-- the Roblox camera module owns CameraType, CameraSubject, CFrame and Focus,
-	-- and its current values may have changed during a teleport/death/respawn.
-	-- Releasing our per-frame CFrame steering is the restoration; the normal
-	-- camera controller resumes on its next update.
-	if state.ragebot._cameraOverrideActive then
-		local currentCamera = workspace.CurrentCamera
-		local currentCharacter = LocalPlayer.Character
-		local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
-		local previousCamera = state.ragebot._cameraPreviousInstance
-		local previousCharacter = state.ragebot._cameraPreviousCharacter
-		local previousType = state.ragebot._cameraPreviousType
-		local previousSubject = state.ragebot._cameraPreviousSubject
-		local currentType, currentSubject
-		pcall(function()
-			if currentCamera then
-				currentType = currentCamera.CameraType
-				currentSubject = currentCamera.CameraSubject
-			end
-		end)
-		warn("[SUITE][Camera] Ragebot released camera steering"
-			.. "; reason=" .. (ragebotDeathLatched and "death/respawn" or "cycle reset")
-			.. "; elapsed=" .. string.format("%.2f", math.max(0, os.clock() - (state.ragebot._cameraOverrideStartedAt or os.clock())))
-			.. "; cameraReplaced=" .. tostring(previousCamera ~= currentCamera)
-			.. "; characterReplaced=" .. tostring(previousCharacter ~= currentCharacter)
-			.. "; humanoidHealth=" .. tostring(currentHumanoid and currentHumanoid.Health or "missing")
-			.. "; typeBefore=" .. tostring(previousType)
-			.. "; typeNow=" .. tostring(currentType)
-			.. "; subjectBefore=" .. tostring(previousSubject)
-			.. "; subjectNow=" .. tostring(currentSubject))
-		state.ragebot._cameraPreviousType = nil
-		state.ragebot._cameraPreviousSubject = nil
-		state.ragebot._cameraPreviousCFrame = nil
-		state.ragebot._cameraPreviousFocus = nil
-		state.ragebot._cameraPreviousInstance = nil
-		state.ragebot._cameraPreviousCharacter = nil
-		state.ragebot._cameraOverrideStartedAt = nil
-		state.ragebot._cameraOverrideActive = false
-	end
+	-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
+	state.ragebot._mouseResidual = Vector2.zero
+	state.ragebot._cameraOverrideActive = false
 	state.ragebot._statusActive = false
 	state.ragebot._attackTargetRoot = nil
 	state.ragebot._ammoWasEmpty = false
