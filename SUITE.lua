@@ -5833,8 +5833,11 @@ state.ragebot.aimAt = function(targetRoot)
 
 	-- Convert the target's screen-space error into mouse deltas. This changes
 	-- camera rotation only through normal input; no CFrame or position is written.
-	local screen, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
-	if not onScreen or screen.Z <= 0 then
+	local screen = Camera:WorldToViewportPoint(aimPart.Position)
+	-- Keep steering toward targets outside the viewport too. Roblox still
+	-- returns their projected coordinates while they are in front of the camera;
+	-- rejecting onScreen == false made Ragebot stop as soon as they left the view.
+	if screen.Z <= 0 then
 		state.ragebot._mouseResidual = Vector2.zero
 		return
 	end
