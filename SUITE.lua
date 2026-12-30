@@ -5711,11 +5711,15 @@ state.ragebot.aimAt = function(targetRoot)
 	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
-	-- Ragebot always aims at the head, independent of the regular Aimbot
-	-- target-part setting. Fall back only for rigs without a Head part.
-	local aimPart = character:FindFirstChild("Head")
-		or character:FindFirstChild("HumanoidRootPart")
-		or targetRoot
+	-- Knife mode always looks at HumanoidRootPart; other modes prioritize Head.
+	local aimPart
+	if state.ragebot.knifeBackstab then
+		aimPart = character:FindFirstChild("HumanoidRootPart") or targetRoot
+	else
+		aimPart = character:FindFirstChild("Head")
+			or character:FindFirstChild("HumanoidRootPart")
+			or targetRoot
+	end
 	if not aimPart or not aimPart:IsA("BasePart") then return end
 
 	-- Do not gate on WorldToViewportPoint/onScreen: a valid target can be
