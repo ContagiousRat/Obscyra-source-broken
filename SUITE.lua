@@ -6638,20 +6638,10 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		return
 	end
 
-	-- Keep every gameplay feature and overlay inert until both autosaves have
-	-- finished their first-open load attempt.
-	if not state.autoloadReady then
-		for _, set in pairs(perPlayerDrawings) do
-			hideSet(set)
-		end
-		if fovCircleAim then fovCircleAim.Visible = false end
-		if fovCircleSilent then fovCircleSilent.Visible = false end
-		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
-		for character, highlight in pairs(chamsHighlights) do
-			if highlight and highlight.Parent then highlight.Enabled = false end
-		end
-		return
-	end
+	-- Gameplay features must not depend on weapon discovery or config autoload.
+	-- Those startup tasks may yield while the game is still streaming assets;
+	-- allowing them to block this frame loop makes every feature appear dead.
+	-- Configs can still apply when their asynchronous load finishes.
 
 	-- Apply the latest queued config only after the living character is ready
 	-- AND Ragebot has cleared its death latch. This lets the existing death path
