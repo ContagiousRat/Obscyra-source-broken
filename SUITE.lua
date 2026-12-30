@@ -789,11 +789,12 @@ do
 				controller:SendViewAngles(10, nil)
 				return
 			end
-			local pitch, yaw = closestRoot.CFrame:ToOrientation()
+			local currentPitch = select(1, origin:ToOrientation())
+			local _, targetYaw = closestRoot.CFrame:ToOrientation()
 			controller:SendViewAngles(10, {
 				Kind = "Normalized",
-				Pitch = math.deg(pitch),
-				Yaw = math.deg(yaw),
+				Pitch = math.deg(currentPitch),
+				Yaw = math.deg(targetYaw),
 			})
 		end)
 		if not ok then fighterController = nil end
