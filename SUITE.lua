@@ -3366,7 +3366,7 @@ local function weaponApplySkin(weaponName, skinName)
 		weaponChanger.skinStatus = "Could not swap the weapon model contents"
 		return false
 	end
-	weaponChanger.skinApplied[weaponName] = {
+	local appliedRecord = {
 		skinName = skinName,
 		baseModel = baseModel,
 		skinModel = skinModel,
@@ -3375,7 +3375,37 @@ local function weaponApplySkin(weaponName, skinName)
 		codeNames = codeNames,
 		baseKey = baseKey,
 	}
-	weaponChanger.skinStatus = skinName .. " applied to " .. weaponName .. " (respawn may be required)"
+	weaponChanger.skinApplied[weaponName] = appliedRecord
+
+	-- Weapon models can replicate before their code-side cosmetic modules and
+	-- live definition tables. Keep the visible model swap, then retry those
+	-- two supporting swaps once the game finishes loading the weapon assets.
+	task.spawn(function()
+		for attempt = 1, 12 do
+			if unloadStarted or weaponChanger.skinApplied[weaponName] ~= appliedRecord then return end
+			if not appliedRecord.codeNames then
+				appliedRecord.codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
+			end
+			if type(appliedRecord.definitions) ~= "table" or #appliedRecord.definitions == 0 then
+				appliedRecord.definitions = weaponFindDefinitionSwaps(baseKey, skinName)
+			end
+			if appliedRecord.codeNames and #appliedRecord.definitions > 0 then return end
+			task.wait(1)
+		end
+		if weaponChanger.skinApplied[weaponName] == appliedRecord then
+			local missing = {}
+			if not appliedRecord.codeNames then missing[#missing + 1] = "animation modules" end
+			if type(appliedRecord.definitions) ~= "table" or #appliedRecord.definitions == 0 then
+				missing[#missing + 1] = "sound/definition data"
+			end
+			if #missing > 0 then
+				warn("[SUITE] Skin model applied, but " .. table.concat(missing, " and ")
+					.. " did not become available for " .. weaponName .. " (" .. skinName .. ").")
+			end
+		end
+	end)
+
+	weaponChanger.skinStatus = skinName .. " applied to " .. weaponName .. " (syncing animations and sounds)"
 	return true
 end
 
