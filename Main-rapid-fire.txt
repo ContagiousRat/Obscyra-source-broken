@@ -1,10 +1,11 @@
-Main.lua text copy — split into ordered parts because the source exceeds the single-file upload limit of the connected GitHub uploader.
+Main.lua modified text copy — split into ordered parts because the source exceeds the single-file upload limit of the connected GitHub uploader.
 Source: https://raw.githubusercontent.com/Skidd1ng/Scripts/refs/heads/main/Main.lua
-Upstream blob SHA: ffba699194a5b5b27017dd1328c631d8ec00e642
-Total characters: 6175549
+Original upstream blob SHA: ffba699194a5b5b27017dd1328c631d8ec00e642
+Local modification: added a Rapid Fire toggle and interval slider (10–100 ms, default 50 ms) to the Weapons UI, with native repeat-fire/cooldown patching and restoration.
+Total characters: 6182851
 Parts: 8
 
-To reconstruct the exact original text, concatenate the part files in numeric order with no separators:
+To reconstruct the modified Main.lua text, concatenate the part files in numeric order with no separators:
 Main-rapid-fire.part01.txt
 Main-rapid-fire.part02.txt
 Main-rapid-fire.part03.txt
