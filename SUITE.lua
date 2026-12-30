@@ -733,54 +733,125 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
--- Move the actual mouse toward the nearest living player's on-screen root
--- within nine studs. Let the game's normal mouse-look handling turn the view;
--- this feature does not write to the camera CFrame or rotate the character.
-RunService:BindToRenderStep("SuiteAlwaysBackstabMouse", Enum.RenderPriority.Last.Value - 1, function()
-	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
-	local ok, err = pcall(function()
-		local character = LocalPlayer.Character
-		local ownRoot = character and character:FindFirstChild("HumanoidRootPart")
-		local currentCamera = workspace.CurrentCamera
-		if not ownRoot or not ownRoot:IsA("BasePart") or not currentCamera then return end
+-- Kicia-style Always Backstab: bind to RIVALS' live fighter context and use
+-- its CharacterController view-angle channel (rather than mouse/camera steering).
+local alwaysBackstabManager = nil
+local alwaysBackstabContext = nil
+local alwaysBackstabObserved = false
+local alwaysBackstabNextScan = 0
 
-		local closestRoot, closestDistance = nil, 9
-		for _, player in ipairs(Players:GetPlayers()) do
-			if isValidTarget(player, false) then
-				local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				if targetRoot and targetRoot:IsA("BasePart") then
-					local distance = (targetRoot.Position - ownRoot.Position).Magnitude
+local function alwaysBackstabGetGC()
+	if type(getgc) ~= "function" then return nil end
+	local ok, objects = pcall(getgc, true)
+	if not ok or type(objects) ~= "table" then
+		ok, objects = pcall(getgc)
+	end
+	return ok and type(objects) == "table" and objects or nil
+end
+
+local function alwaysBackstabFindManager()
+	local objects = alwaysBackstabGetGC()
+	if not objects then return nil end
+	for _, object in ipairs(objects) do
+		if type(object) == "table" then
+			local enemyMap = rawget(object, "EnemyByPlayer")
+			local removedSignal = rawget(object, "ContextRemoved")
+			local observe = object.ObserveContext
+			if type(enemyMap) == "table" and typeof(removedSignal) == "RBXScriptSignal"
+				and type(observe) == "function" then
+				return object
+			end
+		end
+	end
+	return nil
+end
+
+local function alwaysBackstabAttachManager(manager)
+	if alwaysBackstabObserved or type(manager) ~= "table" then return end
+	local observe = manager.ObserveContext
+	if type(observe) ~= "function" then return end
+	local ok = pcall(function()
+		observe(manager, "always_backstab", function(context)
+			alwaysBackstabContext = context
+		end)
+		local removed = manager.ContextRemoved
+		if typeof(removed) == "RBXScriptSignal" then
+			table.insert(connections, removed:Connect(function()
+				alwaysBackstabContext = nil
+			end))
+		end
+	end)
+	if ok then
+		alwaysBackstabManager = manager
+		alwaysBackstabObserved = true
+	end
+end
+
+local function alwaysBackstabStep()
+	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
+	if os.clock() >= alwaysBackstabNextScan then
+		alwaysBackstabNextScan = os.clock() + 1
+		if not alwaysBackstabObserved then
+			alwaysBackstabAttachManager(alwaysBackstabFindManager())
+		end
+	end
+
+	local context = alwaysBackstabContext
+	if type(context) ~= "table" then return end
+	local ok, err = pcall(function()
+		local behaviors = context.ItemBehaviors
+		if not behaviors or type(behaviors.FindMeleeByName) ~= "function"
+			or behaviors:FindMeleeByName("Knife") == nil then
+			return
+		end
+
+		local controller = context.CharacterController
+		if not controller or type(controller.GetServerHeadOrigin) ~= "function"
+			or type(controller.SendViewAngles) ~= "function" then
+			return
+		end
+
+		local headOrigin = controller:GetServerHeadOrigin()
+		if headOrigin == nil then
+			controller:SendViewAngles(10, nil)
+			return
+		end
+
+		local enemyMap = alwaysBackstabManager and alwaysBackstabManager.EnemyByPlayer
+		if type(enemyMap) ~= "table" then return end
+		local closestRoot, closestDistance = nil, 20
+		for _, fighter in pairs(enemyMap) do
+			local fighterCharacter = fighter and fighter.Character
+			local fighterState = fighterCharacter and fighterCharacter.State
+			if fighterState and fighterState.Alive then
+				local rootPart = fighterState.RootPart
+				if rootPart and rootPart:IsA("BasePart") then
+					local distance = (rootPart.Position - headOrigin.Position).Magnitude
 					if distance < closestDistance then
-						closestRoot, closestDistance = targetRoot, distance
+						closestRoot, closestDistance = rootPart, distance
 					end
 				end
 			end
 		end
 
-		if closestRoot then
-			local screenPoint, onScreen = currentCamera:WorldToViewportPoint(closestRoot.Position)
-			if not onScreen or screenPoint.Z <= 0 then return end
-			local mousePosition
-			if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-				local viewport = currentCamera.ViewportSize
-				mousePosition = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
-			else
-				mousePosition = UserInputService:GetMouseLocation()
-			end
-			local delta = Vector2.new(screenPoint.X, screenPoint.Y) - mousePosition
-			if delta.Magnitude > 1 then
-				if HAS_MOUSEMOVEREL then
-					mousemoverel(delta.X, delta.Y)
-				else
-					VIM:SendMouseMoveEvent(mousePosition.X + delta.X, mousePosition.Y + delta.Y, game)
-				end
-			end
+		if not closestRoot then
+			controller:SendViewAngles(10, nil)
+			return
 		end
+
+		local pitch, yaw = closestRoot.CFrame:ToOrientation()
+		controller:SendViewAngles(10, {
+			Kind = "Normalized",
+			Pitch = math.deg(pitch),
+			Yaw = math.deg(yaw),
+		})
 	end)
 	if not ok then
-		warn("[Suite] Always Backstab mouse update failed: " .. tostring(err))
+		warn("[Suite] Always Backstab view-angle update failed: " .. tostring(err))
 	end
-end)
+end
+
+connect(RunService.Heartbeat, alwaysBackstabStep)
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
