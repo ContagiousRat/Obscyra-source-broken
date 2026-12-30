@@ -4905,19 +4905,18 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Reload the separate saved weapon picks after the regular config has
-		-- autoloaded and the initial weapon index is ready.
-		local weaponCallOk, weaponLoaded, weaponMessage = pcall(loadWeaponConfig, true)
-		if weaponCallOk and weaponLoaded then
-			pcall(weaponChanger.weaponTryApplySavedConfig)
-		elseif not weaponCallOk then
+		-- Use the same reload path as the RELOAD SAVED PICKS button.
+		-- This also starts its normal rescan and refreshes the weapon UI.
+		local weaponCallOk, weaponLoaded, weaponMessage = pcall(loadWeaponConfig)
+		if not weaponCallOk then
 			weaponChanger.skinStatus = "Weapon picks failed to reload: " .. tostring(weaponLoaded)
-		elseif type(weaponMessage) == "string" then
+		elseif not weaponLoaded and type(weaponMessage) == "string" then
 			weaponChanger.skinStatus = weaponMessage
 		end
 		if weaponChanger.weaponRefreshUi then
 			pcall(weaponChanger.weaponRefreshUi)
 		end
+		pcall(refreshAll)
 		refreshChams()
 		state.autoloadReady = true
 		
