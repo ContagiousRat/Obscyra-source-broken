@@ -35,7 +35,7 @@ do
 		task.wait(0.2)
 	end
 	if not (game:IsLoaded() and Camera and localCharacterReady()) then
-		warn("[SUITE] Destination did not finish loading within 90 seconds; skipping startup.")
+		
 		return
 	end
 	-- Give the destination a moment to finish replicating after the character spawns.
@@ -956,7 +956,7 @@ local function ensureSilentHooks()
 		if ok then
 			silentHookState.installed = true
 		else
-			warn("[SUITE] Silent Aim viewport hook installation failed: " .. tostring(hookError))
+			
 		end
 	end)
 end
@@ -3399,8 +3399,7 @@ local function weaponApplySkin(weaponName, skinName)
 				missing[#missing + 1] = "sound/definition data"
 			end
 			if #missing > 0 then
-				warn("[SUITE] Skin model applied, but " .. table.concat(missing, " and ")
-					.. " did not become available for " .. weaponName .. " (" .. skinName .. ").")
+				
 			end
 		end
 	end)
@@ -4317,7 +4316,7 @@ do
 		resetBind(state.movement.noclipBind)
 		if not v and restoreNoclipParts then
 			local restored = restoreNoclipParts()
-			warn("[SUITE] Noclip disabled; restored collision on " .. tostring(restored) .. " tracked part(s).")
+			
 		end
 	end)
 	addKeybind(section, "Noclip key", state.movement.noclipBind)
@@ -4493,7 +4492,7 @@ task.spawn(function()
 	if type(readfile) == "function" then weaponEnsureConfigFolder() end
 	local initialOk, initialErr = pcall(weaponChangerRescan)
 	weaponChanger._initialScanComplete = true
-	if not initialOk then warn("[SUITE] Initial weapon scan failed: " .. tostring(initialErr)) end
+	if not initialOk then  end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 
 	local queued = false
@@ -4504,7 +4503,7 @@ task.spawn(function()
 			queued = false
 			if unloadStarted or not hookAlive then return end
 			local scanOk, scanErr = pcall(weaponChangerRescan)
-			if not scanOk then warn("[SUITE] Weapon asset refresh failed: " .. tostring(scanErr)) end
+			if not scanOk then  end
 		end)
 	end
 	-- Do not subscribe to broad DescendantAdded streams: active game systems
@@ -4519,10 +4518,10 @@ task.spawn(function()
 		if weaponChanger.weaponAutoApplyPending then
 			local scanOk, scanErr = pcall(weaponChangerRescan)
 			if not scanOk then
-				warn("[SUITE] Pending weapon asset rescan failed: " .. tostring(scanErr))
+				
 			else
 				local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
-				if not applyOk then warn("[SUITE] Pending weapon loadout retry failed: " .. tostring(applyErr)) end
+				if not applyOk then  end
 				if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 			end
 		end
@@ -4765,7 +4764,7 @@ do
 						errorText = stringified
 					end
 					statusLabel.Text = "Save failed: " .. errorText
-					warn("[SUITE] Config save failed: " .. errorText)
+					
 					return
 				end
 				statusLabel.Text = message or (ok and ("Saved \"" .. configName .. "\".") or "Save failed.")
@@ -4826,12 +4825,12 @@ do
 	addButton(danger, "Unload everything", true, function()
 	local activeGui = gui
 	local activeParent = activeGui and activeGui.Parent
-	warn("[SUITE-UNLOAD-DIAG] Button clicked. gui=" .. tostring(activeGui) .. " parent=" .. tostring(activeParent))
+	
 	local ok, err = xpcall(unload, debug.traceback)
-	warn("[SUITE-UNLOAD-DIAG] unload() returned. ok=" .. tostring(ok) .. " error=" .. tostring(err))
+	
 	if activeGui then
 		local destroyOk, destroyErr = pcall(function() activeGui:Destroy() end)
-		warn("[SUITE-UNLOAD-DIAG] Direct GUI destroy. ok=" .. tostring(destroyOk) .. " error=" .. tostring(destroyErr) .. " stillParented=" .. tostring(activeGui.Parent ~= nil))
+		
 	end
 	task.defer(function()
 		local roots = {}
@@ -4852,7 +4851,7 @@ do
 				end
 			end
 		end
-		warn("[SUITE-UNLOAD-DIAG] Fallback scan destroyed " .. tostring(found) .. " SuiteGui instance(s).")
+		
 	end)
 end)
 end
@@ -4878,9 +4877,9 @@ state.loadStartupAutosaves = function()
 		local configOk, configMessage = loadConfig(autoloadConfigName)
 		if configOk then
 			applyTheme()
-			warn("[SUITE] Autoloaded config during startup logo: " .. autoloadConfigName)
+			
 		else
-			warn("[SUITE] Config autoload failed: " .. tostring(configMessage))
+			
 		end
 	end
 	task.spawn(function()
@@ -4890,16 +4889,16 @@ state.loadStartupAutosaves = function()
 		if unloadStarted or not hookAlive then return end
 		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
 		if not weaponOk then
-			warn("[SUITE] Weapon autosave load failed: " .. tostring(weaponMessage))
+			
 		elseif weaponChanger.weaponRefreshUi then
 			pcall(weaponChanger.weaponRefreshUi)
-			warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
+			
 		else
-			warn("[SUITE] Weapon autosave loaded: " .. tostring(weaponMessage))
+			
 		end
 		refreshChams()
 		state.autoloadReady = true
-		warn("[SUITE] Features enabled after startup autosave loading.")
+		
 	end)
 end
 
@@ -6631,7 +6630,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 				-- loadConfig clears its pending marker before reading. Restore it
 				-- after a transient read/apply failure so the respawn queue retries.
 				state._pendingConfigName = pendingName
-				warn("[SUITE] Queued config load failed; will retry: " .. tostring(loadMessage))
+				
 			else
 				state._pendingConfigLastAttempt = nil
 			end
@@ -6697,9 +6696,9 @@ end)
 		end
 	end)
 	if uiStartupOk then
-		warn("[SUITE] UI startup complete.")
+		
 	else
-		warn("[SUITE] UI startup failed: " .. tostring(uiStartupError))
+		
 		pcall(function()
 			if gui then gui.Enabled = true end
 			if window then setMenuVisible(false) end
@@ -6724,7 +6723,7 @@ end)()
 			or (typeof(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
 
 		if not queueFunction then
-			warn("[SUITE] Teleport persistence unavailable: no supported queue function was found.")
+			
 			return
 		end
 
@@ -6761,7 +6760,7 @@ repeat
 until os.clock() >= deadline
 
 if not (game:IsLoaded() and player and character and humanoid and root) then
-	warn("[SUITE] Teleport startup timed out waiting for the destination character.")
+	
 	return
 end
 
@@ -6871,7 +6870,7 @@ for attempt = 1, 3 do
 end
 
 if not source then
-	warn("[SUITE] All 3 download methods failed after 3 rounds: " .. tostring(lastDownloadError))
+	
 	return
 end
 
@@ -6882,26 +6881,26 @@ if not teleportEnv
 
 local compiler = loadstring or load
 if type(compiler) ~= "function" then
-	warn("[SUITE] loadstring unavailable after teleport.")
+	
 	return
 end
 
 local compiled, compileError = compiler(source)
 if type(compiled) ~= "function" then
-	warn("[SUITE] Teleport compile failed: " .. tostring(compileError))
+	
 	return
 end
 
 local runOk, runError = pcall(compiled)
 if not runOk then
-	warn("[SUITE] Teleport execution failed: " .. tostring(runError))
+	
 end
 ]=]
 
 		if unloadStarted or env.__SuiteTeleportSessionToken ~= sessionToken then return end
 		local queueOk, queueError = pcall(queueFunction, queuedCode)
 		if not queueOk then
-			warn("[SUITE] Could not register teleport re-execution: " .. tostring(queueError))
+			
 			return
 		end
 
@@ -6909,14 +6908,14 @@ end
 		connect(LocalPlayer.OnTeleport, function(teleportState)
 			if teleportState == Enum.TeleportState.Failed then
 				teleportEnv.__SuiteTeleportQueueRegistered = nil
-				warn("[SUITE] Teleport failed; re-queue will be enabled for the next attempt.")
+				
 			end
 		end)
-		warn("[SUITE] Teleport re-execution queued successfully.")
+		
 	end)
 
 	if not teleportSetupOk then
-		warn("[SUITE] Teleport hook setup failed (suite is still running): " .. tostring(teleportSetupError))
+		
 	end
 end)()
 ]====]
@@ -6962,13 +6961,13 @@ if not bootstrapEnv.__SuiteRemoteBootstrap then
         if type(latestChunk) == "function" then
             local ran, runError = pcall(latestChunk)
             bootstrapEnv.__SuiteRemoteBootstrap = nil
-            if not ran then warn("[SUITE] Latest GitHub version failed: " .. tostring(runError)) end
+            if not ran then  end
             return
         else
-            warn("[SUITE] Latest GitHub version did not compile: " .. tostring(latestError))
+            
         end
     else
-        warn("[SUITE] Fresh GitHub download failed; starting embedded copy as fallback.")
+        
     end
     bootstrapEnv.__SuiteRemoteBootstrap = nil
 else
@@ -6978,10 +6977,10 @@ end
 -- Embedded fallback, or the downloaded copy after it passes the bootstrap guard.
 local run = loadstring or load
 if type(run) ~= "function" then
-    warn("[SUITE] Executor does not provide loadstring.")
+    
     return
 end
-warn("[SUITE] Launcher build: 426defe")
+
 local compiled, compileError = run(SUITE_SOURCE)
 if not compiled then
     local errorText = tostring(compileError)
@@ -6991,11 +6990,11 @@ if not compiled then
         for sourceLine in (SUITE_SOURCE .. "\n"):gmatch("(.-)\n") do
             currentLine = currentLine + 1
             if currentLine >= errorLine - 2 and currentLine <= errorLine + 2 then
-                warn("[SUITE] Embedded source " .. currentLine .. ": " .. sourceLine)
+                
             end
         end
     end
-    warn("[SUITE] Compile failed: " .. errorText)
+    
     return
 end
 compiled()
