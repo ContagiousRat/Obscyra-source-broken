@@ -819,7 +819,7 @@ local function alwaysBackstabStep()
 
 		local enemyMap = alwaysBackstabManager and alwaysBackstabManager.EnemyByPlayer
 		if type(enemyMap) ~= "table" then return end
-		local closestRoot, closestDistance = nil, 20
+		local closestRoot, closestDistance = nil, 200
 		for _, fighter in pairs(enemyMap) do
 			local fighterCharacter = fighter and fighter.Character
 			local fighterState = fighterCharacter and fighterCharacter.State
