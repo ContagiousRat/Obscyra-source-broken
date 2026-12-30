@@ -599,7 +599,7 @@ local function unload()
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
 	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
-	pcall(function() RunService:UnbindFromRenderStep("SuiteAlwaysBackstabCamera") end)
+	pcall(function() RunService:UnbindFromRenderStep("SuiteAlwaysBackstabMouse") end)
 
 	for _, connection in ipairs(connections) do
 		pcall(function() connection:Disconnect() end)
@@ -733,11 +733,10 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
--- Match the camera's horizontal yaw to the nearest living player within nine studs.
--- Do not use the combat team filter here: this feature targets the nearest player
--- regardless of whether RIVALS exposes enough team metadata to classify them.
--- Preserve camera position, pitch and roll; do not rotate or move the character.
-RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Last.Value - 1, function()
+-- Move the actual mouse toward the nearest living player's on-screen root
+-- within nine studs. Let the game's normal mouse-look handling turn the view;
+-- this feature does not write to the camera CFrame or rotate the character.
+RunService:BindToRenderStep("SuiteAlwaysBackstabMouse", Enum.RenderPriority.Last.Value - 1, function()
 	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
 	local ok, err = pcall(function()
 		local character = LocalPlayer.Character
@@ -759,14 +758,27 @@ RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Las
 		end
 
 		if closestRoot then
-			local cameraPitch, _, cameraRoll = currentCamera.CFrame:ToOrientation()
-			local _, targetYaw = closestRoot.CFrame:ToOrientation()
-			currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position)
-				* CFrame.Angles(cameraPitch, targetYaw, cameraRoll)
+			local screenPoint, onScreen = currentCamera:WorldToViewportPoint(closestRoot.Position)
+			if not onScreen or screenPoint.Z <= 0 then return end
+			local mousePosition
+			if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+				local viewport = currentCamera.ViewportSize
+				mousePosition = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+			else
+				mousePosition = UserInputService:GetMouseLocation()
+			end
+			local delta = Vector2.new(screenPoint.X, screenPoint.Y) - mousePosition
+			if delta.Magnitude > 1 then
+				if HAS_MOUSEMOVEREL then
+					mousemoverel(delta.X, delta.Y)
+				else
+					VIM:SendMouseMoveEvent(mousePosition.X + delta.X, mousePosition.Y + delta.Y, game)
+				end
+			end
 		end
 	end)
 	if not ok then
-		warn("[Suite] Always Backstab camera update failed: " .. tostring(err))
+		warn("[Suite] Always Backstab mouse update failed: " .. tostring(err))
 	end
 end)
 
