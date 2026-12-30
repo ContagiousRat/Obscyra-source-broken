@@ -732,127 +732,75 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
-
--- Kicia-style Always Backstab: bind to RIVALS' live fighter context and use
--- its CharacterController view-angle channel (rather than mouse/camera steering).
-local alwaysBackstabManager = nil
-local alwaysBackstabContext = nil
-local alwaysBackstabObserved = false
-local alwaysBackstabNextScan = 0
-
-local function alwaysBackstabGetGC()
-	if type(getgc) ~= "function" then return nil end
-	local ok, objects = pcall(getgc, true)
-	if not ok or type(objects) ~= "table" then
-		ok, objects = pcall(getgc)
-	end
-	return ok and type(objects) == "table" and objects or nil
-end
-
-local function alwaysBackstabFindManager()
-	local objects = alwaysBackstabGetGC()
-	if not objects then return nil end
-	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local enemyMap = rawget(object, "EnemyByPlayer")
-			local removedSignal = rawget(object, "ContextRemoved")
-			local observe = object.ObserveContext
-			if type(enemyMap) == "table" and typeof(removedSignal) == "RBXScriptSignal"
-				and type(observe) == "function" then
-				return object
+-- Standalone version of the game's Always Backstab behavior. It only sends
+-- normalized server view angles while a Knife melee is equipped; it does not
+-- move the local character or depend on Ragebot being enabled.
+do
+	local fighterController
+	local function getFighter()
+		if not fighterController then
+			pcall(function()
+				local globalController = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
+				if globalController and type(globalController.GetFighter) == "function" then
+					fighterController = globalController
+				end
+			end)
+			if not fighterController then
+				pcall(function()
+					local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+					local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+					local module = controllers and controllers:FindFirstChild("FighterController")
+					if module then
+						fighterController = module:IsA("ModuleScript") and require(module) or module
+					end
+				end)
 			end
 		end
-	end
-	return nil
-end
-
-local function alwaysBackstabAttachManager(manager)
-	if alwaysBackstabObserved or type(manager) ~= "table" then return end
-	local observe = manager.ObserveContext
-	if type(observe) ~= "function" then return end
-	local ok = pcall(function()
-		observe(manager, "always_backstab", function(context)
-			alwaysBackstabContext = context
-		end)
-		local removed = manager.ContextRemoved
-		if typeof(removed) == "RBXScriptSignal" then
-			table.insert(connections, removed:Connect(function()
-				alwaysBackstabContext = nil
-			end))
-		end
-	end)
-	if ok then
-		alwaysBackstabManager = manager
-		alwaysBackstabObserved = true
-	end
-end
-
-local function alwaysBackstabStep()
-	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
-	if os.clock() >= alwaysBackstabNextScan then
-		alwaysBackstabNextScan = os.clock() + 1
-		if not alwaysBackstabObserved then
-			alwaysBackstabAttachManager(alwaysBackstabFindManager())
-		end
+		if not fighterController or type(fighterController.GetFighter) ~= "function" then return nil end
+		local ok, fighter = pcall(function() return fighterController:GetFighter(LocalPlayer) end)
+		return ok and fighter or nil
 	end
 
-	local context = alwaysBackstabContext
-	if type(context) ~= "table" then return end
-	local ok, err = pcall(function()
-		local behaviors = context.ItemBehaviors
-		if not behaviors or type(behaviors.FindMeleeByName) ~= "function"
-			or behaviors:FindMeleeByName("Knife") == nil then
-			return
-		end
-
-		local controller = context.CharacterController
-		if not controller or type(controller.GetServerHeadOrigin) ~= "function"
-			or type(controller.SendViewAngles) ~= "function" then
-			return
-		end
-
-		local headOrigin = controller:GetServerHeadOrigin()
-		if headOrigin == nil then
-			controller:SendViewAngles(10, nil)
-			return
-		end
-
-		local enemyMap = alwaysBackstabManager and alwaysBackstabManager.EnemyByPlayer
-		if type(enemyMap) ~= "table" then return end
-		local closestRoot, closestDistance = nil, 20
-		for _, fighter in pairs(enemyMap) do
-			local fighterCharacter = fighter and fighter.Character
-			local fighterState = fighterCharacter and fighterCharacter.State
-			if fighterState and fighterState.Alive then
-				local rootPart = fighterState.RootPart
-				if rootPart and rootPart:IsA("BasePart") then
-					local distance = (rootPart.Position - headOrigin.Position).Magnitude
-					if distance < closestDistance then
-						closestRoot, closestDistance = rootPart, distance
+	connect(RunService.Heartbeat, function()
+		if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
+		local ok = pcall(function()
+			local fighter = getFighter()
+			local behaviors = fighter and fighter.ItemBehaviors
+			local controller = fighter and fighter.CharacterController
+			if not behaviors or not controller then return end
+			local knife = behaviors:FindMeleeByName("Knife")
+			if not knife then return end
+			local origin = controller:GetServerHeadOrigin()
+			if not origin then
+				controller:SendViewAngles(10, nil)
+				return
+			end
+			local closestRoot, closestDistance = nil, 20
+			for _, player in ipairs(Players:GetPlayers()) do
+				if isValidTarget(player, state.combat.teamCheck) then
+					local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if targetRoot and targetRoot:IsA("BasePart") then
+						local distance = (targetRoot.Position - origin.Position).Magnitude
+						if distance < closestDistance then
+							closestRoot, closestDistance = targetRoot, distance
+						end
 					end
 				end
 			end
-		end
-
-		if not closestRoot then
-			controller:SendViewAngles(10, nil)
-			return
-		end
-
-		local pitch, yaw = closestRoot.CFrame:ToOrientation()
-		controller:SendViewAngles(10, {
-			Kind = "Normalized",
-			Pitch = math.deg(pitch),
-			Yaw = math.deg(yaw),
-		})
+			if not closestRoot then
+				controller:SendViewAngles(10, nil)
+				return
+			end
+			local pitch, yaw = closestRoot.CFrame:ToOrientation()
+			controller:SendViewAngles(10, {
+				Kind = "Normalized",
+				Pitch = math.deg(pitch),
+				Yaw = math.deg(yaw),
+			})
+		end)
+		if not ok then fighterController = nil end
 	end)
-	if not ok then
-		warn("[Suite] Always Backstab view-angle update failed: " .. tostring(err))
-	end
 end
-
-connect(RunService.Heartbeat, alwaysBackstabStep)
-
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
