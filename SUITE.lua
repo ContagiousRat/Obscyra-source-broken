@@ -3106,7 +3106,7 @@ local function weaponFindCosmeticsTable()
 			if root then
 				local descendants = root:GetDescendants()
 				for index, instance in ipairs(descendants) do
-					if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+					if index > 1 and (index - 1) % 15 == 0 then task.wait() end
 					if instance:IsA("ModuleScript") and instance.Name == preferredName then
 						local ok, exported = pcall(require, instance)
 						if ok then
@@ -3126,7 +3126,7 @@ local function weaponFindCosmeticsTable()
 	local objects = weaponGetGC()
 	if objects then
 		for index, object in ipairs(objects) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+			if index > 1 and (index - 1) % 15 == 0 then task.wait() end
 			local catalog = visit(object, 0)
 			if catalog then return catalog end
 		end
@@ -3548,7 +3548,7 @@ local function weaponChangerRescan()
 	if codeViewModels then
 		local weaponFolders = codeViewModels:GetChildren()
 		for index, weaponFolder in ipairs(weaponFolders) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+			if index > 1 and (index - 1) % 15 == 0 then task.wait() end
 			if weaponFolder:IsA("Folder") or weaponFolder:IsA("Model") then
 				local owner = weaponFolder.Name
 				if owner:sub(1, 4) == "Base" and weaponSet[owner:sub(5)] then
@@ -3557,7 +3557,7 @@ local function weaponChangerRescan()
 				if weaponSet[owner] then
 					local cosmeticModules = weaponFolder:GetChildren()
 					for moduleIndex, cosmeticModule in ipairs(cosmeticModules) do
-						if moduleIndex > 1 and (moduleIndex - 1) % 5 == 0 then task.wait() end
+						if moduleIndex > 1 and (moduleIndex - 1) % 15 == 0 then task.wait() end
 						if cosmeticModule:IsA("ModuleScript") then
 							moduleSkinOwners[cosmeticModule.Name] = moduleSkinOwners[cosmeticModule.Name] or {}
 							moduleSkinOwners[cosmeticModule.Name][owner] = true
@@ -3621,7 +3621,7 @@ local function weaponChangerRescan()
 		-- initial ViewModels tree has replicated.
 		local viewmodelDescendants = viewmodels:GetDescendants()
 		for index, node in ipairs(viewmodelDescendants) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+			if index > 1 and (index - 1) % 15 == 0 then task.wait() end
 			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
 			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
 				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
@@ -3675,7 +3675,7 @@ local function weaponChangerRescan()
 		local wrapIndex = 0
 		for name, data in pairs(weaponChanger.cosmetics) do
 			wrapIndex += 1
-			if wrapIndex > 1 and (wrapIndex - 1) % 5 == 0 then task.wait() end
+			if wrapIndex > 1 and (wrapIndex - 1) % 15 == 0 then task.wait() end
 			local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
 			if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
 				and type(groups) == "table" and next(groups) ~= nil then
@@ -4484,7 +4484,7 @@ do
 		refreshAll()
 	end)
 	addButton(loadoutSection, "RESCAN NOW", false, function()
-		weaponChanger.skinStatus = "Rescanning in batches of 5..."
+		weaponChanger.skinStatus = "Rescanning in batches of 15..."
 		refreshSkinStatus()
 		task.spawn(function()
 			local ok, err = pcall(weaponChangerRescan)
