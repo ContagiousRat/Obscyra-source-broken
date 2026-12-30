@@ -2065,26 +2065,29 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	label.Size = UDim2.new(1, -60, 0, 18)
 
 	local refresh
-	local valueLabel
-	if editableValue then
-		valueLabel = Instance.new("TextBox")
-		valueLabel.BackgroundTransparency = 1
-		valueLabel.Font = Enum.Font.GothamBold
-		valueLabel.TextSize = 13
-		valueLabel.TextXAlignment = Enum.TextXAlignment.Right
-		valueLabel.ClearTextOnFocus = false
-		valueLabel.Parent = row
-		bindTheme(valueLabel, "TextColor3", "SubText")
-		valueLabel.FocusLost:Connect(function()
-			local entered = tonumber(valueLabel.Text)
-			if entered then
-				set(math.clamp(math.floor(entered + 0.5), minValue, maxValue))
+	local valueLabel = Instance.new("TextBox")
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 13
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.ClearTextOnFocus = false
+	valueLabel.Parent = row
+	bindTheme(valueLabel, "TextColor3", "SubText")
+	valueLabel.FocusLost:Connect(function()
+		local entered = tonumber(valueLabel.Text)
+		if entered then
+			local snapped = entered
+			if step then
+				snapped = minValue + math.floor((entered - minValue) / step + 0.5) * step
+				local precision = step < 1 and 10 or 1
+				snapped = math.floor(snapped * precision + 0.5) / precision
+			else
+				snapped = math.floor(entered + 0.5)
 			end
-			refresh()
-		end)
-	else
-		valueLabel = makeLabel(row, "", 13, true, "SubText", Enum.TextXAlignment.Right)
-	end
+			set(math.clamp(snapped, minValue, maxValue))
+		end
+		refresh()
+	end)
 	valueLabel.Size = UDim2.new(0, 60, 0, 18)
 	valueLabel.Position = UDim2.new(1, -60, 0, 0)
 
@@ -2108,7 +2111,7 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	refresh = function()
 		local value = get()
 		fill.Size = UDim2.new((value - minValue) / (maxValue - minValue), 0, 1, 0)
-		valueLabel.Text = formatValue and formatValue(value) or ((step and string.format("%.1f", value) or tostring(math.floor(value))) .. (suffix or ""))
+		valueLabel.Text = step and step < 1 and string.format("%.1f", value) or tostring(math.floor(value + 0.5))
 	end
 
 	local function setFromX(x)
@@ -2117,7 +2120,8 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 		local snappedValue
 		if step then
 			snappedValue = minValue + math.floor((rawValue - minValue) / step + 0.5) * step
-			snappedValue = math.floor(snappedValue * 10 + 0.5) / 10
+			local precision = step < 1 and 10 or 1
+			snappedValue = math.floor(snappedValue * precision + 0.5) / precision
 		else
 			snappedValue = math.floor(rawValue + 0.5)
 		end
@@ -4125,7 +4129,7 @@ do
 		state.combat.stickyAim = v
 		if not v then combatTargetPlayer = nil end
 	end)
-	addSlider(section, "Smoothness", 0, 100, function() return state.combat.smoothness end, function(v) state.combat.smoothness = v end, "%")
+	addSlider(section, "Smoothness (%)", 0, 100, function() return state.combat.smoothness end, function(v) state.combat.smoothness = v end, "%")
 	addDropdown(section, "Target part", TARGET_PARTS, function() return state.combat.targetPartIndex end, function(i) state.combat.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
@@ -4157,7 +4161,7 @@ end
 do
 	local section = makeSection(combatPage, "RAPID FIRE")
 	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
-	addSlider(section, "Interval", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
+	addSlider(section, "Interval (ms)", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
 end
 
 -- Combat: Ragebot (UI placeholder only)
@@ -4166,8 +4170,8 @@ do
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
-	addSlider(section, "Hide interval", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
-	addSlider(section, "Attack interval", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
+	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
+	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v)
 		state.ragebot.hideDuringAttack = v
@@ -4178,8 +4182,8 @@ do
 		if v then state.ragebot.hideDuringAttack = false end
 	end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
-	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	addSlider(section, "Max enemy distance", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, function(v) return v == 0 and "Disabled" or tostring(math.floor(v)) end, true)
+	local distanceSlider = addSlider(section, "Distance from player (studs)", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
+	addSlider(section, "Max enemy distance (studs)", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, nil, true)
 	local function refreshRagebotModeControls()
 		hideDuringAttackRow.Visible = not state.ragebot.knifeBackstab
 		knifeBackstabRow.Visible = not state.ragebot.hideDuringAttack
@@ -4210,7 +4214,7 @@ do
 		state.visuals.teamCheck = v
 		refreshChams()
 	end)
-	addSlider(section, "Max ESP distance", 100, 5000, function() return state.visuals.maxDistance end, function(v) state.visuals.maxDistance = v end)
+	addSlider(section, "Max ESP distance (studs)", 100, 5000, function() return state.visuals.maxDistance end, function(v) state.visuals.maxDistance = v end)
 
 end
 
@@ -4218,18 +4222,18 @@ end
 do
 	local ambience = makeSection(worldPage, "Ambience")
 	addToggle(ambience, "Ambience override", function() return state.world.ambienceEnabled end, function(v) state.world.ambienceEnabled = v end, "worldAmbience")
-	addSlider(ambience, "Ambience strength", 0, 100, function() return state.world.ambienceStrength end, function(v) state.world.ambienceStrength = v end, "%")
+	addSlider(ambience, "Ambience strength (%)", 0, 100, function() return state.world.ambienceStrength end, function(v) state.world.ambienceStrength = v end, "%")
 	local exposure = makeSection(worldPage, "Exposure")
 	addToggle(exposure, "Exposure", function() return state.world.exposureEnabled end, function(v) state.world.exposureEnabled = v end)
-	addSlider(exposure, "Exposure level", 0.5, 2, function() return state.world.exposure end, function(v) state.world.exposure = v end, "x", 0.1, function(v) return string.format("%.1fx", v) end)
+	addSlider(exposure, "Exposure level (x)", 0.5, 2, function() return state.world.exposure end, function(v) state.world.exposure = v end, "x", 0.1, function(v) return string.format("%.1fx", v) end)
 	local weather = makeSection(worldPage, "Weather")
 	addToggle(weather, "Snow", function() return state.world.snowEnabled end, function(v) state.world.snowEnabled = v end)
-	addSlider(weather, "Snow amount", 0, 100, function() return state.world.snowAmount end, function(v) state.world.snowAmount = v end, "%")
+	addSlider(weather, "Snow amount (%)", 0, 100, function() return state.world.snowAmount end, function(v) state.world.snowAmount = v end, "%")
 	addToggle(weather, "Rain", function() return state.world.rainEnabled end, function(v) state.world.rainEnabled = v end)
-	addSlider(weather, "Rain amount", 0, 100, function() return state.world.rainAmount end, function(v) state.world.rainAmount = v end, "%")
+	addSlider(weather, "Rain amount (%)", 0, 100, function() return state.world.rainAmount end, function(v) state.world.rainAmount = v end, "%")
 	local fog = makeSection(worldPage, "Fog")
 	addToggle(fog, "Fog", function() return state.world.fogEnabled end, function(v) state.world.fogEnabled = v end)
-	addSlider(fog, "Fog intensity", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
+	addSlider(fog, "Fog intensity (%)", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
 end
 
 -- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
@@ -4242,8 +4246,8 @@ end
 		if not v and stopFlight then stopFlight() end
 	end)
 	addKeybind(section, "Fly key", state.movement.bind)
-	addSlider(section, "Fly speed", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end)
-	addSlider(section, "Smoothness", 1, 100, function() return 101 - state.movement.responsiveness end, function(v) state.movement.responsiveness = 101 - v end)
+	addSlider(section, "Fly speed (studs/s)", 10, 180, function() return state.movement.speed end, function(v) state.movement.speed = v end)
+	addSlider(section, "Smoothness (%)", 1, 100, function() return 101 - state.movement.responsiveness end, function(v) state.movement.responsiveness = 101 - v end)
 	-- No grey instructional/helper text beneath Fly (see the UI rule above).
 end
 
@@ -4254,7 +4258,7 @@ do
 		resetBind(state.movement.walkSpeedBind)
 	end)
 	addKeybind(section, "Walkspeed key", state.movement.walkSpeedBind)
-	addSlider(section, "Multiplier", 1, 5,
+	addSlider(section, "Multiplier (x)", 1, 5,
 		function() return state.movement.walkSpeedMultiplier end,
 		function(v) state.movement.walkSpeedMultiplier = v end,
 		"x", 0.1)
@@ -4267,7 +4271,7 @@ do
 		resetBind(state.movement.slideBind)
 	end)
 	addKeybind(section, "Slide key", state.movement.slideBind)
-	addSlider(section, "Multiplier", 1, 5,
+	addSlider(section, "Multiplier (x)", 1, 5,
 		function() return state.movement.slideMultiplier end,
 		function(v) state.movement.slideMultiplier = v end,
 		"x", 0.1)
