@@ -4905,13 +4905,19 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Use the same reload path as the RELOAD SAVED PICKS button.
-		-- This also starts its normal rescan and refreshes the weapon UI.
-		local weaponCallOk, weaponLoaded, weaponMessage = pcall(loadWeaponConfig)
+		-- Read the saved picks first, then rebuild the weapon/cosmetic indexes
+		-- before applying them. The manual button's asynchronous rescan used to
+		-- finish after its first apply; startup must wait for that same fresh scan.
+		local weaponCallOk, weaponLoaded, weaponMessage = pcall(loadWeaponConfig, true)
 		if not weaponCallOk then
 			weaponChanger.skinStatus = "Weapon picks failed to reload: " .. tostring(weaponLoaded)
-		elseif not weaponLoaded and type(weaponMessage) == "string" then
-			weaponChanger.skinStatus = weaponMessage
+		elseif not weaponLoaded then
+			if type(weaponMessage) == "string" then weaponChanger.skinStatus = weaponMessage end
+		else
+			local scanOk, scanError = pcall(weaponChangerRescan)
+			if not scanOk then
+				weaponChanger.skinStatus = "Weapon pick scan failed: " .. tostring(scanError)
+			end
 		end
 		if weaponChanger.weaponRefreshUi then
 			pcall(weaponChanger.weaponRefreshUi)
@@ -6851,7 +6857,7 @@ for attempt = 1, 3 do
 
 	-- Method 1: executor HTTP request against GitHub's Contents API.
 	if not source and requestFunction then
-		local url = "https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce
+		local url = "https://api.github.com/repos/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/contents/SUITE.lua?ref=master&nocache=" .. nonce
 		local ok, response = pcall(requestFunction, {
 			Url = url,
 			Method = "GET",
@@ -6880,7 +6886,7 @@ for attempt = 1, 3 do
 
 	-- Method 2: Roblox's native HttpGet against the raw master file.
 	if not source then
-		local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+		local url = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return game:HttpGet(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -6891,7 +6897,7 @@ for attempt = 1, 3 do
 
 	-- Method 3: HttpService:GetAsync against jsDelivr's GitHub mirror.
 	if not source then
-		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce
+		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA@master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -6962,7 +6968,7 @@ local bootstrapEnv = (getgenv and getgenv()) or _G
 if not bootstrapEnv.__SuiteRemoteBootstrap then
     bootstrapEnv.__SuiteRemoteBootstrap = true
     local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
     local latestSource
     local requestFunction =
         (typeof(request) == "function" and request)
