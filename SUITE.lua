@@ -3104,9 +3104,7 @@ local function weaponFindCosmeticsTable()
 	for _, preferredName in ipairs({ "WrapController", "ItemLibrary" }) do
 		for _, root in ipairs(moduleRoots) do
 			if root then
-				local descendants = root:GetDescendants()
-				for index, instance in ipairs(descendants) do
-					if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+				for _, instance in ipairs(root:GetDescendants()) do
 					if instance:IsA("ModuleScript") and instance.Name == preferredName then
 						local ok, exported = pcall(require, instance)
 						if ok then
@@ -3125,8 +3123,7 @@ local function weaponFindCosmeticsTable()
 
 	local objects = weaponGetGC()
 	if objects then
-		for index, object in ipairs(objects) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+		for _, object in ipairs(objects) do
 			local catalog = visit(object, 0)
 			if catalog then return catalog end
 		end
@@ -3546,18 +3543,14 @@ local function weaponChangerRescan()
 	local codeViewModels = scripts and scripts:FindFirstChild("Modules")
 	codeViewModels = codeViewModels and codeViewModels:FindFirstChild("ViewModels")
 	if codeViewModels then
-		local weaponFolders = codeViewModels:GetChildren()
-		for index, weaponFolder in ipairs(weaponFolders) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+		for _, weaponFolder in ipairs(codeViewModels:GetChildren()) do
 			if weaponFolder:IsA("Folder") or weaponFolder:IsA("Model") then
 				local owner = weaponFolder.Name
 				if owner:sub(1, 4) == "Base" and weaponSet[owner:sub(5)] then
 					owner = owner:sub(5)
 				end
 				if weaponSet[owner] then
-					local cosmeticModules = weaponFolder:GetChildren()
-					for moduleIndex, cosmeticModule in ipairs(cosmeticModules) do
-						if moduleIndex > 1 and (moduleIndex - 1) % 5 == 0 then task.wait() end
+					for _, cosmeticModule in ipairs(weaponFolder:GetChildren()) do
 						if cosmeticModule:IsA("ModuleScript") then
 							moduleSkinOwners[cosmeticModule.Name] = moduleSkinOwners[cosmeticModule.Name] or {}
 							moduleSkinOwners[cosmeticModule.Name][owner] = true
@@ -3619,9 +3612,7 @@ local function weaponChangerRescan()
 		end
 		-- Walk nested asset folders too; some skins are streamed in after the
 		-- initial ViewModels tree has replicated.
-		local viewmodelDescendants = viewmodels:GetDescendants()
-		for index, node in ipairs(viewmodelDescendants) do
-			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
+		for _, node in ipairs(viewmodels:GetDescendants()) do
 			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
 			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
 				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
@@ -3672,10 +3663,7 @@ local function weaponChangerRescan()
 	end
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
-		local wrapIndex = 0
 		for name, data in pairs(weaponChanger.cosmetics) do
-			wrapIndex += 1
-			if wrapIndex > 1 and (wrapIndex - 1) % 5 == 0 then task.wait() end
 			local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
 			if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
 				and type(groups) == "table" and next(groups) ~= nil then
@@ -3855,9 +3843,7 @@ local function loadWeaponConfig(skipRescan)
 	-- Reuse it for the automatic 4-second load instead of walking the entire
 	-- ViewModels tree a second time during startup.
 	if not skipRescan then
-		task.spawn(function()
-			pcall(weaponChangerRescan)
-		end)
+		weaponChangerRescan()
 	end
 	local _, applied, pending, details = weaponChanger.weaponTryApplySavedConfig()
 	local message = "Loaded loadout: " .. tostring(applied) .. " skin(s) applied"
@@ -4484,15 +4470,11 @@ do
 		refreshAll()
 	end)
 	addButton(loadoutSection, "RESCAN NOW", false, function()
-		weaponChanger.skinStatus = "Rescanning in batches of 5..."
+		local ok, err = pcall(weaponChangerRescan)
+		if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
 		refreshSkinStatus()
-		task.spawn(function()
-			local ok, err = pcall(weaponChangerRescan)
-			if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
-			refreshSkinStatus()
-			refreshWrapStatus()
-			refreshAll()
-		end)
+		refreshWrapStatus()
+		refreshAll()
 	end)
 
 	weaponChanger.weaponRefreshUi = function()
@@ -4905,24 +4887,15 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Read the saved picks first, then rebuild the weapon/cosmetic indexes
-		-- before applying them. The manual button's asynchronous rescan used to
-		-- finish after its first apply; startup must wait for that same fresh scan.
-		local weaponCallOk, weaponLoaded, weaponMessage = pcall(loadWeaponConfig, true)
-		if not weaponCallOk then
-			weaponChanger.skinStatus = "Weapon picks failed to reload: " .. tostring(weaponLoaded)
-		elseif not weaponLoaded then
-			if type(weaponMessage) == "string" then weaponChanger.skinStatus = weaponMessage end
-		else
-			local scanOk, scanError = pcall(weaponChangerRescan)
-			if not scanOk then
-				weaponChanger.skinStatus = "Weapon pick scan failed: " .. tostring(scanError)
-			end
-		end
-		if weaponChanger.weaponRefreshUi then
+		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
+		if not weaponOk then
+			
+		elseif weaponChanger.weaponRefreshUi then
 			pcall(weaponChanger.weaponRefreshUi)
+			
+		else
+			
 		end
-		pcall(refreshAll)
 		refreshChams()
 		state.autoloadReady = true
 		
@@ -5303,47 +5276,23 @@ local SLIDE_ANIMATION_IDS = {
 }
 
 local slideRoot, slideHumanoid
-local slideAnimationScan = { animator = nil, tracks = nil, index = 1, nextRefresh = 0, found = false }
 
 local function hasRivalsSlideAnimation(humanoid)
 	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if not animator then
-		slideAnimationScan.animator, slideAnimationScan.tracks = nil, nil
-		slideAnimationScan.found = false
-		return false
-	end
+	if not animator then return false end
 
-	local now = os.clock()
-	if slideAnimationScan.animator ~= animator or not slideAnimationScan.tracks
-		or (slideAnimationScan.index > #slideAnimationScan.tracks and now >= slideAnimationScan.nextRefresh) then
-		slideAnimationScan.animator = animator
-		slideAnimationScan.tracks = animator:GetPlayingAnimationTracks()
-		slideAnimationScan.index = 1
-		slideAnimationScan.found = false
-		slideAnimationScan.nextRefresh = now + 0.12
-	end
-
-	-- Inspect at most five tracks per render frame. Continue from the next
-	-- track on the following frame instead of walking the whole list at once.
-	local tracks = slideAnimationScan.tracks
-	local stopAt = math.min(#tracks, slideAnimationScan.index + 4)
-	while slideAnimationScan.index <= stopAt do
-		local track = tracks[slideAnimationScan.index]
-		slideAnimationScan.index += 1
-		local animation = track and track.Animation
+	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+		local animation = track.Animation
 		local animationId = animation and tostring(animation.AnimationId):match("%d+") or nil
-		if animationId and SLIDE_ANIMATION_IDS[animationId]
-			and track.IsPlaying and track.WeightCurrent >= 0.2 then
-			slideAnimationScan.found = true
-			break
+		if animationId
+			and SLIDE_ANIMATION_IDS[animationId]
+			and track.IsPlaying
+			and track.WeightCurrent >= 0.2 then
+			return true
 		end
 	end
-	if slideAnimationScan.index > #tracks then
-		-- Keep the completed cursor until the next refresh interval so a large
-		-- track list is never restarted before every batch has been inspected.
-		slideAnimationScan.nextRefresh = math.max(slideAnimationScan.nextRefresh, now + 0.12)
-	end
-	return slideAnimationScan.found
+
+	return false
 end
 
 local function slideMultiplierStep(dt)
@@ -6647,10 +6596,20 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		return
 	end
 
-	-- Gameplay features must not depend on weapon discovery or config autoload.
-	-- Those startup tasks may yield while the game is still streaming assets;
-	-- allowing them to block this frame loop makes every feature appear dead.
-	-- Configs can still apply when their asynchronous load finishes.
+	-- Keep every gameplay feature and overlay inert until both autosaves have
+	-- finished their first-open load attempt.
+	if not state.autoloadReady then
+		for _, set in pairs(perPlayerDrawings) do
+			hideSet(set)
+		end
+		if fovCircleAim then fovCircleAim.Visible = false end
+		if fovCircleSilent then fovCircleSilent.Visible = false end
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		for character, highlight in pairs(chamsHighlights) do
+			if highlight and highlight.Parent then highlight.Enabled = false end
+		end
+		return
+	end
 
 	-- Apply the latest queued config only after the living character is ready
 	-- AND Ragebot has cleared its death latch. This lets the existing death path
@@ -6857,7 +6816,7 @@ for attempt = 1, 3 do
 
 	-- Method 1: executor HTTP request against GitHub's Contents API.
 	if not source and requestFunction then
-		local url = "https://api.github.com/repos/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/contents/SUITE.lua?ref=master&nocache=" .. nonce
+		local url = "https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce
 		local ok, response = pcall(requestFunction, {
 			Url = url,
 			Method = "GET",
@@ -6886,7 +6845,7 @@ for attempt = 1, 3 do
 
 	-- Method 2: Roblox's native HttpGet against the raw master file.
 	if not source then
-		local url = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
+		local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return game:HttpGet(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -6897,7 +6856,7 @@ for attempt = 1, 3 do
 
 	-- Method 3: HttpService:GetAsync against jsDelivr's GitHub mirror.
 	if not source then
-		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA@master/SUITE.lua?nocache=" .. nonce
+		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -6968,7 +6927,7 @@ local bootstrapEnv = (getgenv and getgenv()) or _G
 if not bootstrapEnv.__SuiteRemoteBootstrap then
     bootstrapEnv.__SuiteRemoteBootstrap = true
     local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
+    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
     local latestSource
     local requestFunction =
         (typeof(request) == "function" and request)
