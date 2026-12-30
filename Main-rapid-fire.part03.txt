@@ -1864,6 +1864,145 @@
         sharedSlot1_94.current(sharedSlot1_95.current, sharedSlot1_96.current, sharedSlot1_97.current)
         sharedSlot1_95.current = sharedSlot1_93.current
         sharedSlot1_94.current = sharedSlot1_93.current.AddToggle
+        sharedSlot1_95.current = sharedSlot1_93.current
+        sharedSlot1_94.current = sharedSlot1_93.current.AddToggle
+        sharedSlot1_96.current = "exploits_rapid_fire"
+        sharedSlot1_97.current = {}
+        sharedSlot1_97.current.Text = "rapid fire"
+        sharedSlot1_97.current.Tooltip = "enables native repeat-fire and reduces weapon cooldowns"
+        sharedSlot1_97.current.Default = false
+        sharedSlot1_94.current(sharedSlot1_95.current, sharedSlot1_96.current, sharedSlot1_97.current)
+        sharedSlot1_95.current = sharedSlot1_93.current
+        sharedSlot1_94.current = sharedSlot1_93.current.AddSlider
+        sharedSlot1_96.current = "exploits_rapid_fire_interval"
+        sharedSlot1_97.current = {}
+        sharedSlot1_97.current.Text = "rapid fire interval"
+        sharedSlot1_97.current.Default = 50
+        sharedSlot1_97.current.Min = 10
+        sharedSlot1_97.current.Max = 100
+        sharedSlot1_97.current.Suffix = " ms"
+        sharedSlot1_97.current.Rounding = 0
+        sharedSlot1_97.current.Compact = true
+        sharedSlot1_94.current(sharedSlot1_95.current, sharedSlot1_96.current, sharedSlot1_97.current)
+        do
+            local rapid_fire_patches = {}
+            local rapid_fire_library
+            local rapid_fire_next_scan = 0
+
+            local function rapid_fire_write(target, key, value)
+                local fields = rapid_fire_patches[target]
+                local record = fields and fields[key]
+                local original = record and record.original or rawget(target, key)
+                if rawget(target, key) == value then
+                    if record then record.applied = value end
+                    return true
+                end
+                local was_readonly = false
+                if type(isreadonly) == "function" then
+                    pcall(function() was_readonly = isreadonly(target) end)
+                end
+                local changed_readonly = false
+                if was_readonly then
+                    if type(setreadonly) ~= "function" then return false end
+                    local ok = pcall(setreadonly, target, false)
+                    if not ok then return false end
+                    changed_readonly = true
+                end
+                local ok = pcall(rawset, target, key, value)
+                if changed_readonly then pcall(setreadonly, target, true) end
+                if not ok then return false end
+                if not fields then
+                    fields = {}
+                    rapid_fire_patches[target] = fields
+                end
+                if not record then
+                    fields[key] = { original = original, applied = value }
+                else
+                    record.applied = value
+                end
+                return true
+            end
+
+            local function rapid_fire_restore()
+                for target, fields in pairs(rapid_fire_patches) do
+                    for key, record in pairs(fields) do
+                        local ok = pcall(function()
+                            local was_readonly = type(isreadonly) == "function" and isreadonly(target)
+                            local changed_readonly = false
+                            if was_readonly then
+                                assert(type(setreadonly) == "function", "setreadonly unavailable")
+                                setreadonly(target, false)
+                                changed_readonly = true
+                            end
+                            rawset(target, key, record.original)
+                            if changed_readonly then setreadonly(target, true) end
+                        end)
+                        if ok then fields[key] = nil end
+                    end
+                    if next(fields) == nil then rapid_fire_patches[target] = nil end
+                end
+                if next(rapid_fire_patches) == nil then rapid_fire_library = nil end
+            end
+
+            local function rapid_fire_scan()
+                if type(rapid_fire_library) ~= "table" then
+                    local ok, library = pcall(function()
+                        return require(game:GetService("ReplicatedStorage"):WaitForChild("Modules"):WaitForChild("ItemLibrary"))
+                    end)
+                    if not ok or type(library) ~= "table" or type(library.Items) ~= "table" then return end
+                    rapid_fire_library = library
+                end
+                local options = getfenv().Options
+                local slider = options and options.exploits_rapid_fire_interval
+                local interval = math.clamp((tonumber(slider and slider.Value) or 50) / 1000, 0.01, 0.1)
+                local visited = {}
+                local stack = { { value = rapid_fire_library.Items, depth = 0 } }
+                while #stack > 0 do
+                    local entry = table.remove(stack)
+                    local current, depth = entry.value, entry.depth
+                    if type(current) == "table" and not visited[current] and depth <= 10 then
+                        visited[current] = true
+                        local repeat_table = rawget(current, "InputSpammingEnabled")
+                        if type(repeat_table) == "table" then
+                            for _, key in ipairs({ "StartShooting", "StartAiming" }) do
+                                local value = rawget(repeat_table, key)
+                                if value == false or (type(value) == "number" and value >= 0 and value <= 60) then
+                                    rapid_fire_write(repeat_table, key, 0)
+                                end
+                            end
+                        end
+                        for key, value in pairs(current) do
+                            if type(key) == "string" and type(value) == "number"
+                                and value > 0 and value <= 5 and key ~= "EquipCooldown"
+                                and (key:sub(-8) == "Cooldown" or key == "AttackDelay") then
+                                local fields = rapid_fire_patches[current]
+                                local record = fields and fields[key]
+                                local original = record and record.original or value
+                                rapid_fire_write(current, key, math.min(original, interval))
+                            elseif type(value) == "table" then
+                                stack[#stack + 1] = { value = value, depth = depth + 1 }
+                            end
+                        end
+                    end
+                end
+            end
+
+            task.spawn(function()
+                while true do
+                    task.wait(0.1)
+                    local toggles = getfenv().Toggles
+                    local toggle = toggles and toggles.exploits_rapid_fire
+                    if toggle and toggle.Value == true then
+                        if tick() >= rapid_fire_next_scan then
+                            rapid_fire_next_scan = tick() + 0.25
+                            pcall(rapid_fire_scan)
+                        end
+                    elseif next(rapid_fire_patches) ~= nil then
+                        rapid_fire_restore()
+                    end
+                end
+            end)
+        end
         sharedSlot1_96.current = "exploits_melee_cooldown"
         sharedSlot1_97.current = {}
         sharedSlot1_97.current.Text = "melee cooldown"
