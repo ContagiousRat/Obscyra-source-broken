@@ -733,6 +733,7 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
+do
 -- Kicia-style Always Backstab: bind to RIVALS' live fighter context and use
 -- its CharacterController view-angle channel (rather than mouse/camera steering).
 local alwaysBackstabManager = nil
@@ -852,6 +853,7 @@ local function alwaysBackstabStep()
 end
 
 connect(RunService.Heartbeat, alwaysBackstabStep)
+end -- Keep feature locals out of the main chunk's 200-local register budget.
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
