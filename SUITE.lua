@@ -2054,7 +2054,7 @@ local function addToggle(parent, text, get, set, colorKeys)
 	return row
 end
 
-local function addSlider(parent, text, minValue, maxValue, get, set, suffix, step, formatValue)
+local function addSlider(parent, text, minValue, maxValue, get, set, suffix, step, formatValue, editableValue)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, 38)
 	row.BackgroundTransparency = 1
@@ -2064,7 +2064,26 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	local label = makeLabel(row, text, 13, false, "Text")
 	label.Size = UDim2.new(1, -60, 0, 18)
 
-	local valueLabel = makeLabel(row, "", 13, true, "SubText", Enum.TextXAlignment.Right)
+	local valueLabel
+	if editableValue then
+		valueLabel = Instance.new("TextBox")
+		valueLabel.BackgroundTransparency = 1
+		valueLabel.Font = Enum.Font.GothamBold
+		valueLabel.TextSize = 13
+		valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+		valueLabel.ClearTextOnFocus = false
+		valueLabel.Parent = row
+		bindTheme(valueLabel, "TextColor3", "SubText")
+		valueLabel.FocusLost:Connect(function()
+			local entered = tonumber(valueLabel.Text)
+			if entered then
+				set(math.clamp(math.floor(entered + 0.5), minValue, maxValue))
+			end
+			refresh()
+		end)
+	else
+		valueLabel = makeLabel(row, "", 13, true, "SubText", Enum.TextXAlignment.Right)
+	end
 	valueLabel.Size = UDim2.new(0, 60, 0, 18)
 	valueLabel.Position = UDim2.new(1, -60, 0, 0)
 
@@ -4159,7 +4178,7 @@ do
 	end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
 	local distanceSlider = addSlider(section, "Distance from player", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	addSlider(section, "Max enemy distance", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, function(v) return v == 0 and "Disabled" or tostring(math.floor(v)) end)
+	addSlider(section, "Max enemy distance", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, function(v) return v == 0 and "Disabled" or tostring(math.floor(v)) end, true)
 	local function refreshRagebotModeControls()
 		hideDuringAttackRow.Visible = not state.ragebot.knifeBackstab
 		knifeBackstabRow.Visible = not state.ragebot.hideDuringAttack
