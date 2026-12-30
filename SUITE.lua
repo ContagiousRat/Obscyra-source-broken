@@ -2235,6 +2235,7 @@ local function addDropdown(parent, text, options, get, set)
 	popup.Name = "TargetPartDropdown"
 	popup.Size = UDim2.fromOffset(170, 224)
 	popup.Visible = false
+	popup.Active = true -- Eat pointer input so controls behind the open dropdown cannot be clicked.
 	popup.BorderSizePixel = 0
 	popup.ZIndex = 60
 	popup.Parent = gui
@@ -2417,6 +2418,7 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 	popup.Name = "TargetPartDropdown"
 	popup.Size = UDim2.fromOffset(280, 292)
 	popup.Visible = false
+	popup.Active = true -- Eat pointer input so controls behind the open dropdown cannot be clicked.
 	popup.BorderSizePixel = 0
 	popup.ZIndex = 60
 	popup.Parent = gui
@@ -4907,6 +4909,15 @@ local function setMenuVisible(visible)
 	if visible and not state.introComplete then return end
 	if window.Visible == visible then
 		return
+	end
+	if not visible and gui then
+		-- Dropdown popups are parented directly to the ScreenGui, outside the window.
+		-- Explicitly close them when hiding the menu so they cannot remain on screen.
+		for _, child in ipairs(gui:GetChildren()) do
+			if child.Name == "TargetPartDropdown" then
+				child.Visible = false
+			end
+		end
 	end
 	window.Visible = visible
 	modalShield.Visible = visible
