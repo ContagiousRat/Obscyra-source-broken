@@ -3104,7 +3104,9 @@ local function weaponFindCosmeticsTable()
 	for _, preferredName in ipairs({ "WrapController", "ItemLibrary" }) do
 		for _, root in ipairs(moduleRoots) do
 			if root then
-				for _, instance in ipairs(root:GetDescendants()) do
+				local descendants = root:GetDescendants()
+				for index, instance in ipairs(descendants) do
+					if index > 1 and (index - 1) % 5 == 0 then task.wait() end
 					if instance:IsA("ModuleScript") and instance.Name == preferredName then
 						local ok, exported = pcall(require, instance)
 						if ok then
@@ -3123,7 +3125,8 @@ local function weaponFindCosmeticsTable()
 
 	local objects = weaponGetGC()
 	if objects then
-		for _, object in ipairs(objects) do
+		for index, object in ipairs(objects) do
+			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
 			local catalog = visit(object, 0)
 			if catalog then return catalog end
 		end
@@ -3543,14 +3546,18 @@ local function weaponChangerRescan()
 	local codeViewModels = scripts and scripts:FindFirstChild("Modules")
 	codeViewModels = codeViewModels and codeViewModels:FindFirstChild("ViewModels")
 	if codeViewModels then
-		for _, weaponFolder in ipairs(codeViewModels:GetChildren()) do
+		local weaponFolders = codeViewModels:GetChildren()
+		for index, weaponFolder in ipairs(weaponFolders) do
+			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
 			if weaponFolder:IsA("Folder") or weaponFolder:IsA("Model") then
 				local owner = weaponFolder.Name
 				if owner:sub(1, 4) == "Base" and weaponSet[owner:sub(5)] then
 					owner = owner:sub(5)
 				end
 				if weaponSet[owner] then
-					for _, cosmeticModule in ipairs(weaponFolder:GetChildren()) do
+					local cosmeticModules = weaponFolder:GetChildren()
+					for moduleIndex, cosmeticModule in ipairs(cosmeticModules) do
+						if moduleIndex > 1 and (moduleIndex - 1) % 5 == 0 then task.wait() end
 						if cosmeticModule:IsA("ModuleScript") then
 							moduleSkinOwners[cosmeticModule.Name] = moduleSkinOwners[cosmeticModule.Name] or {}
 							moduleSkinOwners[cosmeticModule.Name][owner] = true
@@ -3612,7 +3619,9 @@ local function weaponChangerRescan()
 		end
 		-- Walk nested asset folders too; some skins are streamed in after the
 		-- initial ViewModels tree has replicated.
-		for _, node in ipairs(viewmodels:GetDescendants()) do
+		local viewmodelDescendants = viewmodels:GetDescendants()
+		for index, node in ipairs(viewmodelDescendants) do
+			if index > 1 and (index - 1) % 5 == 0 then task.wait() end
 			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
 			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
 				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
@@ -3663,7 +3672,10 @@ local function weaponChangerRescan()
 	end
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
+		local wrapIndex = 0
 		for name, data in pairs(weaponChanger.cosmetics) do
+			wrapIndex += 1
+			if wrapIndex > 1 and (wrapIndex - 1) % 5 == 0 then task.wait() end
 			local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
 			if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
 				and type(groups) == "table" and next(groups) ~= nil then
@@ -3843,7 +3855,9 @@ local function loadWeaponConfig(skipRescan)
 	-- Reuse it for the automatic 4-second load instead of walking the entire
 	-- ViewModels tree a second time during startup.
 	if not skipRescan then
-		weaponChangerRescan()
+		task.spawn(function()
+			pcall(weaponChangerRescan)
+		end)
 	end
 	local _, applied, pending, details = weaponChanger.weaponTryApplySavedConfig()
 	local message = "Loaded loadout: " .. tostring(applied) .. " skin(s) applied"
@@ -4470,11 +4484,15 @@ do
 		refreshAll()
 	end)
 	addButton(loadoutSection, "RESCAN NOW", false, function()
-		local ok, err = pcall(weaponChangerRescan)
-		if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
+		weaponChanger.skinStatus = "Rescanning in batches of 5..."
 		refreshSkinStatus()
-		refreshWrapStatus()
-		refreshAll()
+		task.spawn(function()
+			local ok, err = pcall(weaponChangerRescan)
+			if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
+			refreshSkinStatus()
+			refreshWrapStatus()
+			refreshAll()
+		end)
 	end)
 
 	weaponChanger.weaponRefreshUi = function()
@@ -5276,23 +5294,44 @@ local SLIDE_ANIMATION_IDS = {
 }
 
 local slideRoot, slideHumanoid
+local slideAnimationScan = { animator = nil, tracks = nil, index = 1, nextRefresh = 0, found = false }
 
 local function hasRivalsSlideAnimation(humanoid)
 	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if not animator then return false end
-
-	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-		local animation = track.Animation
-		local animationId = animation and tostring(animation.AnimationId):match("%d+") or nil
-		if animationId
-			and SLIDE_ANIMATION_IDS[animationId]
-			and track.IsPlaying
-			and track.WeightCurrent >= 0.2 then
-			return true
-		end
+	if not animator then
+		slideAnimationScan.animator, slideAnimationScan.tracks = nil, nil
+		slideAnimationScan.found = false
+		return false
 	end
 
-	return false
+	local now = os.clock()
+	if slideAnimationScan.animator ~= animator or not slideAnimationScan.tracks or now >= slideAnimationScan.nextRefresh then
+		slideAnimationScan.animator = animator
+		slideAnimationScan.tracks = animator:GetPlayingAnimationTracks()
+		slideAnimationScan.index = 1
+		slideAnimationScan.found = false
+		slideAnimationScan.nextRefresh = now + 0.12
+	end
+
+	-- Inspect at most five tracks per render frame. Continue from the next
+	-- track on the following frame instead of walking the whole list at once.
+	local tracks = slideAnimationScan.tracks
+	local stopAt = math.min(#tracks, slideAnimationScan.index + 4)
+	while slideAnimationScan.index <= stopAt do
+		local track = tracks[slideAnimationScan.index]
+		slideAnimationScan.index += 1
+		local animation = track and track.Animation
+		local animationId = animation and tostring(animation.AnimationId):match("%d+") or nil
+		if animationId and SLIDE_ANIMATION_IDS[animationId]
+			and track.IsPlaying and track.WeightCurrent >= 0.2 then
+			slideAnimationScan.found = true
+			break
+		end
+	end
+	if slideAnimationScan.index > #tracks then
+		slideAnimationScan.index = 1
+	end
+	return slideAnimationScan.found
 end
 
 local function slideMultiplierStep(dt)
