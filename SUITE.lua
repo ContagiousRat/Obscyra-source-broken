@@ -5711,28 +5711,16 @@ state.ragebot.aimAt = function(targetRoot)
 	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
-	local aimPart
-	if state.ragebot.knifeBackstab then
-		aimPart = character:FindFirstChild("UpperTorso")
-			or character:FindFirstChild("Torso")
-			or character:FindFirstChild("LowerTorso")
-			or targetRoot
-	else
-		aimPart = getAimPart(character, state.combat.targetPartIndex, nil) or targetRoot
-	end
-	if not aimPart then return end
+	-- Ragebot always aims at the head, independent of the regular Aimbot
+	-- target-part setting. Fall back only for rigs without a Head part.
+	local aimPart = character:FindFirstChild("Head")
+		or character:FindFirstChild("HumanoidRootPart")
+		or targetRoot
+	if not aimPart or not aimPart:IsA("BasePart") then return end
 
-	local screen, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
-	if not onScreen or screen.Z <= 0 then return end
-	local error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
-	local residual = state.ragebot._mouseResidual or Vector2.zero
-	residual += error * frameAlpha(1 / 60)
-	local stepX = truncate(residual.X)
-	local stepY = truncate(residual.Y)
-	state.ragebot._mouseResidual = residual - Vector2.new(stepX, stepY)
-	if stepX ~= 0 or stepY ~= 0 then
-		moveMouseRelative(stepX, stepY)
-	end
+	-- Do not gate on WorldToViewportPoint/onScreen: a valid target can be
+	-- outside the current viewport (or behind the camera). LookAt can rotate
+	-- directly toward its world position without first requiring screen entry.
 	Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
 end
 
