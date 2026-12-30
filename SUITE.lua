@@ -7084,87 +7084,25 @@ end
 end)()
 ]====]
 
--- Re-fetch the current master launcher on every manual re-execution as well as
--- on teleport. The one-shot environment flag lets the freshly downloaded copy
--- pass through this bootstrap exactly once instead of recursively downloading.
+-- Deterministic manual launcher: run the embedded source directly first.
+-- This avoids a silent network/bootstrap early-return before the suite starts.
 local bootstrapEnv = (getgenv and getgenv()) or _G
-if not bootstrapEnv.__SuiteRemoteBootstrap then
-    bootstrapEnv.__SuiteRemoteBootstrap = true
-    local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
-    local latestSource
-    local requestFunction =
-        (typeof(request) == "function" and request)
-        or (typeof(http_request) == "function" and http_request)
-        or (typeof(syn) == "table" and typeof(syn.request) == "function" and syn.request)
-    if requestFunction then
-        local ok, response = pcall(requestFunction, {
-            Url = latestUrl, Method = "GET",
-            Headers = { ["Cache-Control"] = "no-cache, no-store, max-age=0", ["Pragma"] = "no-cache" },
-        })
-        if ok and type(response) == "table" then
-            local status = tonumber(response.StatusCode or response.Status)
-            local body = response.Body or response.body
-            if (not status or (status >= 200 and status < 300))
-                and type(body) == "string" and #body > 10000
-                and body:find("local SUITE_SOURCE = [====[", 1, true) then
-                latestSource = body
-            end
-        end
-    end
-    if not latestSource then
-        local ok, body = pcall(function() return game:HttpGet(latestUrl, true) end)
-        if ok and type(body) == "string" and #body > 10000
-            and body:find("local SUITE_SOURCE = [====[", 1, true) then
-            latestSource = body
-        end
-    end
-    if latestSource then
-        local compiler = loadstring or load
-        local latestChunk, latestError = compiler(latestSource)
-        if type(latestChunk) == "function" then
-            local ran, runError = pcall(latestChunk)
-            bootstrapEnv.__SuiteRemoteBootstrap = nil
-            if not ran then  end
-            return
-        else
-            
-        end
-    else
-        
-    end
-    bootstrapEnv.__SuiteRemoteBootstrap = nil
-else
-    bootstrapEnv.__SuiteRemoteBootstrap = nil
-end
-
--- Embedded fallback, or the downloaded copy after it passes the bootstrap guard.
-local run = loadstring or load
-if type(run) ~= "function" then
-    warn("[Suite] No Luau compiler available (loadstring/load missing).")
+print("[Suite] Launcher loaded; compiling embedded suite...")
+local compiler = loadstring or load
+if type(compiler) ~= "function" then
+    warn("[Suite] Startup blocked: this executor exposes neither loadstring nor load.")
     return
 end
 
-print("[Suite] Launcher reached embedded suite compiler.")
-local compiled, compileError = run(SUITE_SOURCE)
-if not compiled then
-    local errorText = tostring(compileError)
-    local errorLine = tonumber(errorText:match(":(%d+):"))
-    if errorLine then
-        local currentLine = 0
-        for sourceLine in (SUITE_SOURCE .. "\n"):gmatch("(.-)\n") do
-            currentLine = currentLine + 1
-            if currentLine >= errorLine - 2 and currentLine <= errorLine + 2 then
-                
-            end
-        end
-    end
-    warn("[Suite] Suite compile failed: " .. errorText)
+local compiled, compileError = compiler(SUITE_SOURCE)
+if type(compiled) ~= "function" then
+    warn("[Suite] Embedded suite compile failed: " .. tostring(compileError))
     return
 end
+
 local executeOk, executeError = pcall(compiled)
 if not executeOk then
-    warn("[Suite] Suite runtime error: " .. tostring(executeError))
-else
-    print("[Suite] Suite execution started successfully.")
+    warn("[Suite] Embedded suite runtime error: " .. tostring(executeError))
+    return
 end
+print("[Suite] Embedded suite started.")
