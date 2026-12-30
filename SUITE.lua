@@ -6085,7 +6085,8 @@ state.ragebot.step = function()
 	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
 	if ragebotRoundActive and resultShown then
 		-- Return to the position captured at the 1:30 start, before clearing cycle state.
-		if state.ragebot.enabled == true and root and state.ragebot._roundStartCFrame then
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
 				root.CFrame = state.ragebot._roundStartCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
@@ -6148,7 +6149,8 @@ state.ragebot.step = function()
 
 	if resultShown and ragebotRoundActive then
 		-- Win/Lose text can be detected before the results frame becomes visible.
-		if state.ragebot.enabled == true and root and state.ragebot._roundStartCFrame then
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
 				root.CFrame = state.ragebot._roundStartCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
