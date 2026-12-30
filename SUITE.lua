@@ -599,6 +599,7 @@ local function unload()
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
 	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
+	pcall(function() RunService:UnbindFromRenderStep("SuiteAlwaysBackstabCamera") end)
 
 	for _, connection in ipairs(connections) do
 		pcall(function() connection:Disconnect() end)
@@ -732,11 +733,13 @@ local function isValidTarget(player, teamCheck)
 	return true
 end
 
--- Match the camera's horizontal yaw to the nearest valid opponent within nine studs.
--- Preserve the camera position, pitch and roll; do not rotate or move the character.
-RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Camera.Value + 2, function()
+-- Match the camera's horizontal yaw to the nearest living player within nine studs.
+-- Do not use the combat team filter here: this feature targets the nearest player
+-- regardless of whether RIVALS exposes enough team metadata to classify them.
+-- Preserve camera position, pitch and roll; do not rotate or move the character.
+RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Last.Value - 1, function()
 	if not state.autoloadReady or not state.alwaysBackstab.enabled then return end
-	pcall(function()
+	local ok, err = pcall(function()
 		local character = LocalPlayer.Character
 		local ownRoot = character and character:FindFirstChild("HumanoidRootPart")
 		local currentCamera = workspace.CurrentCamera
@@ -744,7 +747,7 @@ RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Cam
 
 		local closestRoot, closestDistance = nil, 9
 		for _, player in ipairs(Players:GetPlayers()) do
-			if isValidTarget(player, state.combat.teamCheck) then
+			if isValidTarget(player, false) then
 				local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 				if targetRoot and targetRoot:IsA("BasePart") then
 					local distance = (targetRoot.Position - ownRoot.Position).Magnitude
@@ -762,6 +765,9 @@ RunService:BindToRenderStep("SuiteAlwaysBackstabCamera", Enum.RenderPriority.Cam
 				* CFrame.Angles(cameraPitch, targetYaw, cameraRoll)
 		end
 	end)
+	if not ok then
+		warn("[Suite] Always Backstab camera update failed: " .. tostring(err))
+	end
 end)
 
 local function getPart(character, name)
