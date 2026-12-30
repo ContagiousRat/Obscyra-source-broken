@@ -5722,10 +5722,11 @@ state.ragebot.aimAt = function(targetRoot)
 	end
 	if not aimPart or not aimPart:IsA("BasePart") then return end
 
-	-- Do not gate on WorldToViewportPoint/onScreen: a valid target can be
-	-- outside the current viewport (or behind the camera). LookAt can rotate
-	-- directly toward its world position without first requiring screen entry.
-	Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
+	-- Match the reference Ragebot camera method. Rebuild the CFrame from the
+	-- camera's current position and the target position, changing rotation only.
+	-- Never derive or write a new camera position from the target.
+	local cameraPosition = Camera.CFrame.Position
+	Camera.CFrame = CFrame.new(cameraPosition, aimPart.Position)
 end
 
 state.ragebot.teleportAboveEnemy = function(root, targetRoot)
