@@ -4023,7 +4023,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.4.9"
+buildCommitLabel.Text = "1.5.0"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4247,21 +4247,15 @@ local function makeSubtabGroup(parent, names, defaultName)
 	-- while the page contents move underneath it.
 	local bar = Instance.new("Frame")
 	bar.Name = "PinnedSubtabBar"
-	bar.Size = UDim2.new(1, -8, 0, 38)
-	bar.Position = UDim2.new(0, 4, 0, 4)
-	bar.BackgroundColor3 = theme.Panel
+	bar.Size = UDim2.new(1, 0, 0, 36)
+	bar.Position = UDim2.new(0, 0, 0, 2)
+	bar.BackgroundTransparency = 1
 	bar.BorderSizePixel = 0
 	bar.Visible = parent.Visible
 	bar.ZIndex = 10
 	bar.Parent = parent.Parent
-	addCorner(bar, 10)
-	local barStroke = Instance.new("UIStroke")
-	barStroke.Thickness = 1
-	barStroke.Transparency = 0.55
-	barStroke.Color = theme.Element
-	barStroke.Parent = bar
-	parent.Position = UDim2.new(0, 0, 0, 48)
-	parent.Size = UDim2.new(1, 0, 1, -48)
+	parent.Position = UDim2.new(0, 0, 0, 42)
+	parent.Size = UDim2.new(1, 0, 1, -42)
 	fixedPageBars[parent] = bar
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
@@ -4269,10 +4263,6 @@ local function makeSubtabGroup(parent, names, defaultName)
 	layout.Padding = UDim.new(0, 7)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.Parent = bar
-	local barPadding = Instance.new("UIPadding")
-	barPadding.PaddingLeft = UDim.new(0, 6)
-	barPadding.PaddingRight = UDim.new(0, 6)
-	barPadding.Parent = bar
 	local containers, buttons = {}, {}
 	for index, name in ipairs(names) do
 		local container = Instance.new("Frame")
@@ -4287,23 +4277,27 @@ local function makeSubtabGroup(parent, names, defaultName)
 		containers[name] = container
 		local button = Instance.new("TextButton")
 		button.Name = name .. "Tab"
-		button.Size = UDim2.new(1 / #names, -7 * (#names - 1) / #names - 12 / #names, 0, 30)
-		button.BackgroundColor3 = theme.Element
+		button.Size = UDim2.new(1 / #names, -7 * (#names - 1) / #names, 1, 0)
+		button.BackgroundTransparency = 1
 		button.BorderSizePixel = 0
 		button.AutoButtonColor = false
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 12
+		button.Font = Enum.Font.GothamSemibold
+		button.TextSize = 13
 		button.ZIndex = 11
 		button.Text = name
 		button.TextColor3 = theme.SubText
 		button.LayoutOrder = index
 		button.Parent = bar
-		addCorner(button, 8)
-		local buttonStroke = Instance.new("UIStroke")
-		buttonStroke.Thickness = 1
-		buttonStroke.Transparency = 0.72
-		buttonStroke.Color = theme.SubText
-		buttonStroke.Parent = button
+		local underline = Instance.new("Frame")
+		underline.Name = "ActiveUnderline"
+		underline.AnchorPoint = Vector2.new(0.5, 1)
+		underline.Position = UDim2.new(0.5, 0, 1, -1)
+		underline.Size = UDim2.new(0.62, 0, 0, 2)
+		underline.BorderSizePixel = 0
+		underline.Visible = name == defaultName
+		underline.ZIndex = 12
+		underline.Parent = button
+		bindTheme(underline, "BackgroundColor3", "Accent")
 		buttons[name] = button
 		button.MouseButton1Click:Connect(function()
 			for tabName, frame in pairs(containers) do
@@ -4313,8 +4307,10 @@ local function makeSubtabGroup(parent, names, defaultName)
 		end)
 		table.insert(refreshers, function()
 			local selected = containers[name].Visible
-			button.BackgroundColor3 = selected and theme.Element or theme.Panel
-			button.TextColor3 = selected and theme.Accent or theme.SubText
+			button.BackgroundTransparency = 1
+			button.TextColor3 = selected and theme.Text or theme.SubText
+			local underline = button:FindFirstChild("ActiveUnderline")
+			if underline then underline.Visible = selected end
 		end)
 	end
 	for name, button in pairs(buttons) do
