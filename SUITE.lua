@@ -4297,19 +4297,41 @@ local function setDeviceSpoofEnabled(enabled)
 			local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
 			assert(type(replicateControls) == "function", "FighterController._ReplicateControls was not found")
 
-			-- Kicia finds the ControlsController table captured by
-			-- FighterController._ReplicateControls and swaps that exact upvalue.
-			local upvalueIndex
-			for index, value in pairs(debug.getupvalues(replicateControls)) do
-				if value == controlsController then
-					upvalueIndex = index
-					break
+			-- Resolve the captured module using both executor debug API shapes:
+			-- some return a value array from getupvalues, while others expose
+			-- name/value pairs only through getupvalue(index).
+			local upvalueIndex, originalValue
+			local upvaluesOk, upvalues = pcall(debug.getupvalues, replicateControls)
+			if upvaluesOk and type(upvalues) == "table" then
+				for index, value in next, upvalues do
+					if value == controlsController then
+						upvalueIndex, originalValue = index, value
+						break
+					elseif type(value) == "table" then
+						-- Accommodate executors that return {name=..., value=...}
+					-- records rather than the raw upvalue value.
+					local candidate = rawget(value, "value") or rawget(value, 2)
+					local candidateName = rawget(value, "name") or rawget(value, 1)
+					if candidate == controlsController or (candidateName == "controlsController" and type(candidate) == "table") then
+						upvalueIndex, originalValue = index, candidate
+						break
+					end
 				end
 			end
-			assert(upvalueIndex ~= nil, "ControlsController upvalue was not found in _ReplicateControls")
-			local firstValue, secondValue = debug.getupvalue(replicateControls, upvalueIndex)
-			local originalValue = secondValue ~= nil and secondValue or firstValue
-			assert(type(originalValue) == "table", "Original ControlsController upvalue could not be read")
+			end
+			if upvalueIndex == nil then
+				for index = 1, 128 do
+					local readOk, upvalueName, upvalueValue = pcall(debug.getupvalue, replicateControls, index)
+					if not readOk or upvalueName == nil then break end
+					if upvalueValue == controlsController
+						or (upvalueName == "controlsController" and type(upvalueValue) == "table") then
+						upvalueIndex, originalValue = index, upvalueValue
+						break
+					end
+				end
+			end
+			assert(upvalueIndex ~= nil and type(originalValue) == "table",
+				"ControlsController upvalue was not found in _ReplicateControls (executor upvalue format/module identity mismatch)")
 
 			local spoofedControls = setmetatable({}, {
 				__index = function(_, key)
