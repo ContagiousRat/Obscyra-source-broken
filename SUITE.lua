@@ -4023,7 +4023,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.5.0"
+buildCommitLabel.Text = "1.5.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -4180,7 +4180,11 @@ local function makeTab(name)
 	button.Font = Enum.Font.GothamBold
 	button.TextSize = 13
 	button.Text = name
+	button.TextXAlignment = Enum.TextXAlignment.Left
 	button.Parent = tabHolder
+	local tabPadding = Instance.new("UIPadding")
+	tabPadding.PaddingLeft = UDim.new(0, 12)
+	tabPadding.Parent = button
 	addCorner(button, 7)
 	button.MouseButton1Click:Connect(function() showTab(name) end)
 	tabButtons[name] = button
@@ -4277,7 +4281,8 @@ local function makeSubtabGroup(parent, names, defaultName)
 		containers[name] = container
 		local button = Instance.new("TextButton")
 		button.Name = name .. "Tab"
-		button.Size = UDim2.new(1 / #names, -7 * (#names - 1) / #names, 1, 0)
+		button.Size = UDim2.new(0, 0, 1, 0)
+		button.AutomaticSize = Enum.AutomaticSize.X
 		button.BackgroundTransparency = 1
 		button.BorderSizePixel = 0
 		button.AutoButtonColor = false
@@ -4285,9 +4290,14 @@ local function makeSubtabGroup(parent, names, defaultName)
 		button.TextSize = 13
 		button.ZIndex = 11
 		button.Text = name
+		button.TextXAlignment = Enum.TextXAlignment.Left
 		button.TextColor3 = theme.SubText
 		button.LayoutOrder = index
 		button.Parent = bar
+		local subtabPadding = Instance.new("UIPadding")
+		subtabPadding.PaddingLeft = UDim.new(0, 7)
+		subtabPadding.PaddingRight = UDim.new(0, 7)
+		subtabPadding.Parent = button
 		local underline = Instance.new("Frame")
 		underline.Name = "ActiveUnderline"
 		underline.AnchorPoint = Vector2.new(0.5, 1)
