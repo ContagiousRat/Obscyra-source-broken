@@ -153,6 +153,7 @@ local state = {
 		voidhide = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
+		maxDistanceEnabled = true,
 		statusEnabled = false,
 		_roundGate = false,
 		_roundStartCFrame = nil,
@@ -1628,6 +1629,9 @@ local function loadConfig(name)
 	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
 	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
 	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
+	if type(data.ragebot) == "table" and type(data.ragebot.maxDistanceEnabled) == "boolean" then
+		state.ragebot.maxDistanceEnabled = data.ragebot.maxDistanceEnabled
+	end
 	state.ragebot.voidTimeMs = nil
 	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
@@ -4215,14 +4219,18 @@ end
 -- Pages
 ---------------------------------------------------------------------------
 
-makeTab("Combat")
-makeTab("Visuals")
+makeTab("Targeting")
+makeTab("Weapons")
+makeTab("Overlays")
+makeTab("Rage")
 makeTab("World")
 makeTab("Player")
 makeTab("Settings")
 
-local combatPage = makePage("Combat")
-local visualsPage = makePage("Visuals")
+local combatPage = makePage("Targeting")
+local weaponsPage = makePage("Weapons")
+local visualsPage = makePage("Overlays")
+local ragePage = makePage("Rage")
 local worldPage = makePage("World")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
@@ -4239,8 +4247,8 @@ local playerWeaponsContent = Instance.new("Frame")
 playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
 playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
 playerWeaponsContent.BackgroundTransparency = 1
-playerWeaponsContent.LayoutOrder = nextOrder(visualsPage)
-playerWeaponsContent.Parent = visualsPage
+playerWeaponsContent.LayoutOrder = nextOrder(weaponsPage)
+playerWeaponsContent.Parent = weaponsPage
 addList(playerWeaponsContent, 10)
 
 -- Combat: Aimbot
@@ -4289,16 +4297,9 @@ do
 	addToggle(section, "Enabled", function() return state.alwaysBackstab.enabled end, function(v) state.alwaysBackstab.enabled = v end)
 end
 
--- Combat: Rapid fire
+-- Rage: Ragebot
 do
-	local section = makeSection(combatPage, "RAPID FIRE")
-	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
-	addSlider(section, "Interval (ms)", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
-end
-
--- Combat: Ragebot (UI placeholder only)
-do
-	local section = makeSection(combatPage, "RAGEBOT")
+	local section = makeSection(ragePage, "RAGEBOT")
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
@@ -4315,17 +4316,27 @@ do
 	end)
 	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
 	local distanceSlider = addSlider(section, "Distance from player (studs)", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	addSlider(section, "Max enemy distance (studs)", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, nil, true)
+	local maxDistanceToggle = addToggle(section, "Limit enemy distance", function() return state.ragebot.maxDistanceEnabled end, function(v) state.ragebot.maxDistanceEnabled = v end)
+	local maxDistanceSlider = addSlider(section, "Max enemy distance (studs)", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, nil, true)
 	local function refreshRagebotModeControls()
 		hideDuringAttackRow.Visible = not state.ragebot.knifeBackstab
 		knifeBackstabRow.Visible = not state.ragebot.hideDuringAttack
 		distanceSlider.Visible = not state.ragebot.hideDuringAttack and not state.ragebot.knifeBackstab
+		maxDistanceToggle.Visible = true
+		maxDistanceSlider.Visible = state.ragebot.maxDistanceEnabled
 	end
 	table.insert(refreshers, refreshRagebotModeControls)
 	refreshRagebotModeControls()
 end
 
--- Visuals
+-- Rage: Rapid fire (kept at the bottom of the Rage page)
+do
+	local section = makeSection(ragePage, "RAPID FIRE")
+	addToggle(section, "Enabled", function() return state.rapidFire.enabled end, function(v) state.rapidFire.enabled = v end)
+	addSlider(section, "Interval (ms)", 10, 100, function() return state.rapidFire.intervalMs end, function(v) state.rapidFire.intervalMs = v end, "ms")
+end
+
+-- ESP overlays
 do
 	local section = makeSection(visualsPage, "ESP")
 	if not HAS_DRAWING then
@@ -4425,7 +4436,7 @@ end
 
 
 -- Legacy loader compatibility markers: SKIN CHANGER and WRAP CHANGER.
--- Visuals > Cosmetics
+-- Weapons > Cosmetics
 do
 	-- Catalog discovery can traverse large asset trees and executor GC state.
 	-- Run it after the UI is visible, in the background startup worker below.
@@ -5767,7 +5778,8 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 end
 
 state.ragebot.findNearestEnemy = function(root)
-	local configuredDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
+	local configuredDistance = state.ragebot.maxDistanceEnabled
+		and math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000) or 0
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
@@ -6791,7 +6803,7 @@ end)
 -- chunk's local-register table; this file is close to Luau's 200-local limit.
 ;(function()
 	local uiStartupOk, uiStartupError = pcall(function()
-		showTab("Combat")
+		showTab("Targeting")
 		applyTheme()
 		if gui then gui.Enabled = true end
 		if window then setMenuVisible(false) end
