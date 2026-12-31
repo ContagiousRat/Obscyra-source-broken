@@ -5500,22 +5500,31 @@ local function ragebotSetMouseHeld(held)
 end
 
 local ragebotClickSpamActive = false
+local ragebotClickSpamGeneration = 0
 local function ragebotSetClickSpam(enabled)
 	if enabled then
 		if ragebotClickSpamActive then return end
+		ragebotClickSpamGeneration += 1
+		local generation = ragebotClickSpamGeneration
 		ragebotClickSpamActive = true
 		task.spawn(function()
-			while ragebotClickSpamActive and ragebotRoundActive and state.ragebot._roundGate
+			while generation == ragebotClickSpamGeneration and ragebotClickSpamActive
+				and ragebotRoundActive and state.ragebot._roundGate
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
 				and ragebotPhase == "attack" do
 				ragebotSetMouseHeld(true)
 				ragebotSetMouseHeld(false)
 				task.wait(0.005)
 			end
-			ragebotSetMouseHeld(false)
-			ragebotClickSpamActive = false
+			-- An old worker must never clear the active flag belonging to a
+			-- newer config/cycle or continue sending input after a config switch.
+			if generation == ragebotClickSpamGeneration then
+				ragebotSetMouseHeld(false)
+				ragebotClickSpamActive = false
+			end
 		end)
 	else
+		ragebotClickSpamGeneration += 1
 		ragebotClickSpamActive = false
 		ragebotSetMouseHeld(false)
 	end
@@ -6101,6 +6110,10 @@ state.ragebot.resetCycle = function()
 	state.ragebot._cameraOverrideActive = false
 	state.ragebot._statusActive = false
 	state.ragebot._attackTargetRoot = nil
+	state.ragebot._statusTarget = nil
+	state.ragebot._katanaDeflectPaused = false
+	state.ragebot._katanaDeflectResumePhase = nil
+	state.ragebot._katanaDeflectResumeRemaining = nil
 	state.ragebot._ammoWasEmpty = false
 	state.ragebot._lastAmmoTool = nil
 	ragebotSetClickSpam(false)
