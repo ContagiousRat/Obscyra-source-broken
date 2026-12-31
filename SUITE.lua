@@ -998,15 +998,28 @@ local function triggerbotStep()
 				end)
 			end
 			if not fighterController then triggerbotReset(); return end
-			local fighter = fighterController:GetFighter(LocalPlayer)
-			local equipped = fighter and fighter.ItemBehaviors and fighter.ItemBehaviors:GetEquipped()
+			local fighterOk, fighter = pcall(function()
+				return fighterController:GetFighter(LocalPlayer)
+			end)
+			local equipped
+			if fighterOk and fighter and fighter.ItemBehaviors then
+				local equippedOk, current = pcall(function()
+					return fighter.ItemBehaviors:GetEquipped()
+				end)
+				if equippedOk then equipped = current end
+			end
+			-- Scope check is fail-closed: only an explicit true from the equipped
+			-- weapon's aiming method permits a shot. Missing controllers, weapons,
+			-- methods, errors, nil, and false all block firing.
 			local aimingMethod = equipped and equipped.IsFullyAiming
-			-- Some weapon behavior objects do not expose the Gun __type field
-			-- consistently. Use the actual aiming method when available rather
-			-- than requiring that extra type marker; tolerate unsupported methods.
-			if type(aimingMethod) == "function" then
-				local aimOk, scoped = pcall(aimingMethod, equipped)
-				if aimOk and scoped == false then triggerbotReset(); return end
+			if type(aimingMethod) ~= "function" then
+				triggerbotReset()
+				return
+			end
+			local aimOk, scoped = pcall(aimingMethod, equipped)
+			if not aimOk or scoped ~= true then
+				triggerbotReset()
+				return
 			end
 		end
 
