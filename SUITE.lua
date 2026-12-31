@@ -4161,12 +4161,23 @@ local function makePage(name)
 end
 
 local function showTab(name)
+	if activeTab == name then return end
 	activeTab = name
 	pageTitle.Text = name
 	for pageName, page in pairs(pages) do
-		page.Visible = pageName == name
+		local selected = pageName == name
 		local fixedBar = fixedPageBars[page]
-		if fixedBar then fixedBar.Visible = pageName == name end
+		if selected then
+			page.Visible = true
+			page.Position = UDim2.new(0, 0, 0, 5)
+			page.BackgroundTransparency = 1
+			TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+				Position = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 0
+			}):Play()
+		else
+			page.Visible = false
+		end
+		if fixedBar then fixedBar.Visible = selected end
 	end
 	refreshAll()
 end
@@ -4192,7 +4203,7 @@ local function makeTab(name)
 	end)
 end
 
--- Dragging (top strip of the window)
+-- Smooth, frame-rate-independent window dragging.
 do
 	local handle = Instance.new("TextButton")
 	handle.Size = UDim2.new(1, 0, 0, 40)
@@ -4201,20 +4212,28 @@ do
 	handle.ZIndex = 5
 	handle.Parent = window
 	local dragging, dragStart, windowStart = false, Vector3.zero, window.Position
+	local targetPosition = window.Position
 	handle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging, dragStart, windowStart = true, input.Position, window.Position
+			targetPosition = window.Position
 		end
 	end)
 	connect(UserInputService.InputChanged, function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			local delta = input.Position - dragStart
-			window.Position = UDim2.new(windowStart.X.Scale, windowStart.X.Offset + delta.X, windowStart.Y.Scale, windowStart.Y.Offset + delta.Y)
+			targetPosition = UDim2.new(windowStart.X.Scale, windowStart.X.Offset + delta.X, windowStart.Y.Scale, windowStart.Y.Offset + delta.Y)
+		end
+	end)
+	connect(RunService.RenderStepped, function(dt)
+		if dragging then
+			window.Position = window.Position:Lerp(targetPosition, 1 - math.exp(-dt * 22))
 		end
 	end)
 	connect(UserInputService.InputEnded, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = false
+			window.Position = targetPosition
 		end
 	end)
 end
@@ -5097,44 +5116,52 @@ state.loadStartupAutosaves = function()
 	end)
 end
 
+local menuTransitionId = 0
+local menuOpenSize = UDim2.fromOffset(620, 440)
 local function setMenuVisible(visible)
-	-- Keep the menu locked closed until the intro fade-out has fully completed.
 	if visible and not state.introComplete then return end
-	if window.Visible == visible then
-		return
-	end
+	if window.Visible == visible then return end
+	menuTransitionId += 1
+	local transitionId = menuTransitionId
 	if not visible and gui then
-		-- Dropdown popups are parented directly to the ScreenGui, outside the window.
-		-- Explicitly close them when hiding the menu so they cannot remain on screen.
 		for _, child in ipairs(gui:GetChildren()) do
-			if child.Name == "TargetPartDropdown" then
-				child.Visible = false
-			end
+			if child.Name == "TargetPartDropdown" then child.Visible = false end
 		end
 	end
-	window.Visible = visible
-	modalShield.Visible = visible
 	if visible then
 		releaseMouseForMenu()
+		modalShield.Visible = true
+		window.Visible = true
+		window.Size = UDim2.fromOffset(570, 405)
+		window.BackgroundTransparency = 1
+		TweenService:Create(window, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = menuOpenSize, BackgroundTransparency = 0
+		}):Play()
 		ContextActionService:BindActionAtPriority(
-			"SuiteModalInputBlock",
-			menuModalAction,
-			false,
+			"SuiteModalInputBlock", menuModalAction, false,
 			Enum.ContextActionPriority.High.Value + 1000,
-			Enum.UserInputType.Keyboard,
-			Enum.UserInputType.MouseButton1,
-			Enum.UserInputType.MouseButton2,
-			Enum.UserInputType.MouseButton3,
-			Enum.UserInputType.MouseWheel,
-			Enum.UserInputType.Touch,
-			Enum.UserInputType.Gamepad1,
-			Enum.UserInputType.Gamepad2,
-			Enum.UserInputType.Gamepad3,
-			Enum.UserInputType.Gamepad4
+			Enum.UserInputType.Keyboard, Enum.UserInputType.MouseButton1,
+			Enum.UserInputType.MouseButton2, Enum.UserInputType.MouseButton3,
+			Enum.UserInputType.MouseWheel, Enum.UserInputType.Touch,
+			Enum.UserInputType.Gamepad1, Enum.UserInputType.Gamepad2,
+			Enum.UserInputType.Gamepad3, Enum.UserInputType.Gamepad4
 		)
 	else
 		ContextActionService:UnbindAction("SuiteModalInputBlock")
 		restoreMouseAfterMenu()
+		local closeTween = TweenService:Create(window, TweenInfo.new(0.17, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Size = UDim2.fromOffset(570, 405), BackgroundTransparency = 1
+		})
+		closeTween:Play()
+		task.spawn(function()
+			closeTween.Completed:Wait()
+			if menuTransitionId == transitionId and not visible then
+				window.Visible = false
+				modalShield.Visible = false
+				window.Size = menuOpenSize
+				window.BackgroundTransparency = 0
+			end
+		end)
 	end
 end
 
