@@ -4287,7 +4287,7 @@ local function makeSubtabGroup(parent, names, defaultName)
 	local bar = Instance.new("Frame")
 	bar.Name = "PinnedSubtabBar"
 	bar.Size = UDim2.new(1, 0, 0, 36)
-	bar.Position = UDim2.new(0, 0, 0, -13)
+	bar.Position = UDim2.new(0, 0, 0, -6)
 	bar.BackgroundTransparency = 1
 	bar.BorderSizePixel = 0
 	bar.Visible = parent.Visible
