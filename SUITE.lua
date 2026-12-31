@@ -5675,8 +5675,10 @@ end
 -- Match Kicia's enemy melee check: resolve the target's fighter, obtain its
 -- equipped melee through ItemObserver, then use the game's IsDeflecting state.
 state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
-	if not targetRoot or not targetRoot.Parent then return false end
-	local targetPlayer = Players:GetPlayerFromCharacter(targetRoot.Parent)
+	if not targetRoot then return false end
+	local characterModel = targetRoot:FindFirstAncestorOfClass("Model")
+	if not characterModel then return false end
+	local targetPlayer = Players:GetPlayerFromCharacter(characterModel)
 	if not targetPlayer then return false end
 
 	local fighterController = state.ragebot._fighterController
@@ -5702,35 +5704,22 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 		return false
 	end
 
-	-- Kicia's actual remote-fighter path is FighterController._player_to_fighter
-	-- (the same backing map its StateByPlayer wrapper is built from).
-	local fighter
-	local equippedItem
-	local ok = pcall(function()
-		local playerToFighter = fighterController._player_to_fighter
-		fighter = type(playerToFighter) == "table" and playerToFighter[targetPlayer] or nil
-		if fighter then equippedItem = fighter.EquippedItem end
-	end)
-	if ok and fighter and equippedItem then
-		local info = equippedItem.Info
-		if info and info.Type == "Melee" then
-			state.ragebot._katanaDeflectCheckAvailable = true
-			-- Exact Kicia MeleeView:IsDeflecting implementation:
-			-- tick() < Inner._deflect_cooldown - Info.DeflectCooldown.
-			local deflectCooldownEnd = equippedItem._deflect_cooldown
-			local deflectCooldown = info.DeflectCooldown
-			return type(deflectCooldownEnd) == "number"
-				and type(deflectCooldown) == "number"
-				and tick() < deflectCooldownEnd - deflectCooldown
-		end
-	end
-
-	-- Compatibility fallback for environments exposing Kicia's wrapped state.
+	-- Prefer the game's public melee observer. The previous raw-field path
+	-- returned false immediately when private cooldown fields were unavailable,
+	-- which prevented this authoritative IsDeflecting() fallback from running.
 	local wrappedFighter
 	local wrappedOk = pcall(function()
 		local getFighter = fighterController.GetFighter
 		if type(getFighter) == "function" then
 			wrappedFighter = fighterController:GetFighter(targetPlayer)
+		end
+		if not wrappedFighter and fighterController.StateByPlayer then
+			local stateByPlayer = fighterController.StateByPlayer
+			if type(stateByPlayer.Get) == "function" then
+				wrappedFighter = stateByPlayer:Get(targetPlayer)
+			elseif type(stateByPlayer.GetState) == "function" then
+				wrappedFighter = stateByPlayer:GetState(targetPlayer)
+			end
 		end
 	end)
 	if wrappedOk and wrappedFighter then
@@ -5742,9 +5731,34 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 			end
 		end)
 		if melee then
-			state.ragebot._katanaDeflectCheckAvailable = true
 			local callOk, result = pcall(function() return melee:IsDeflecting() end)
-			return callOk and result == true
+			if callOk and type(result) == "boolean" then
+				state.ragebot._katanaDeflectCheckAvailable = true
+				return result
+			end
+		end
+	end
+
+	-- Fallback to the replicated fighter/item state when the public observer
+	-- is not exposed by this client build.
+	local fighter
+	local equippedItem
+	local rawOk = pcall(function()
+		local playerToFighter = fighterController._player_to_fighter
+		if type(playerToFighter) == "table" then
+			fighter = playerToFighter[targetPlayer] or playerToFighter[targetPlayer.UserId]
+		end
+		if fighter then equippedItem = fighter.EquippedItem end
+	end)
+	if rawOk and fighter and equippedItem then
+		local info = equippedItem.Info
+		local deflectCooldownEnd = equippedItem._deflect_cooldown
+		local deflectCooldown = info and info.DeflectCooldown
+		if info and info.Type == "Melee"
+			and type(deflectCooldownEnd) == "number"
+			and type(deflectCooldown) == "number" then
+			state.ragebot._katanaDeflectCheckAvailable = true
+			return tick() < deflectCooldownEnd - deflectCooldown
 		end
 	end
 
