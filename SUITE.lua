@@ -4347,6 +4347,16 @@ local function setDeviceSpoofEnabled(enabled)
 	return true
 end
 
+-- Reconcile again after a respawn, when the active fighter state is rebuilt.
+connect(LocalPlayer.CharacterAdded, function()
+	task.delay(1, function()
+		if state.world.deviceSpoofEnabled then
+			local ok = setDeviceSpoofEnabled(true)
+			if not ok then state.world.deviceSpoofEnabled = false end
+		end
+	end)
+end)
+
 ---------------------------------------------------------------------------
 
 makeTab("Combat")
