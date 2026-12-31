@@ -980,6 +980,30 @@ local function triggerbotStep()
 	end
 
 	local ok = pcall(function()
+		if combat.triggerbotScopeCheck then
+			local fighterController = nil
+			pcall(function()
+				local env = type(getgenv) == "function" and getgenv() or nil
+				local candidate = env and rawget(env, "FighterController")
+				if candidate and type(candidate.GetFighter) == "function" then
+					fighterController = candidate
+				end
+			end)
+			if not fighterController then
+				pcall(function()
+					local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+					local controllers = scripts and scripts:FindFirstChild("Controllers")
+					local module = controllers and controllers:FindFirstChild("FighterController")
+					if module then fighterController = module:IsA("ModuleScript") and require(module) or module end
+				end)
+			end
+			if not fighterController then triggerbotReset(); return end
+			local fighter = fighterController:GetFighter(LocalPlayer)
+			local equipped = fighter and fighter.ItemBehaviors and fighter.ItemBehaviors:GetEquipped()
+			local scoped = equipped and equipped.__type == "Gun" and equipped:IsFullyAiming()
+			if not scoped then triggerbotReset(); return end
+		end
+
 		-- Include player characters in the acquisition ray so disabling Wall
 		-- check genuinely allows a target behind world geometry to be selected.
 		local characterList = {}
