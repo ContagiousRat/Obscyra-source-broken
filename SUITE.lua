@@ -6770,7 +6770,7 @@ state.world.step = function()
 		runtime.weatherPart.CanTouch = false
 		runtime.weatherPart.CastShadow = false
 		runtime.weatherPart.Transparency = 1
-		runtime.weatherPart.Size = Vector3.new(140, 1, 140)
+		runtime.weatherPart.Size = Vector3.new(500, 1, 500)
 		runtime.weatherPart.Parent = workspace
 
 		local function makeWeatherEmitter(name, texture, lifetime, speed, sizeStart, sizeEnd, transparency, orientation)
