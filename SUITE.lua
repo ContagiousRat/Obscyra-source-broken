@@ -5588,7 +5588,7 @@ local function ragebotTeleportToHidePart(root, character)
 	return pcall(function()
 		-- Use the normal local character teleport.
 		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
-		character:PivotTo(destination)
+		root.CFrame = destination
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 end
@@ -5660,7 +5660,7 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	ragebotSetNoclip(true, character)
 	local destination = state.ragebot.attackPartCFrame(part)
 	local moved = pcall(function()
-		character:PivotTo(destination)
+		root.CFrame = destination
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	return moved
@@ -5823,7 +5823,7 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
 	local ok = pcall(function()
 		local targetCFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-		root.Parent:PivotTo(targetCFrame)
+		root.CFrame = targetCFrame
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	if ok then state.ragebot.aimAt(targetRoot) end
@@ -5891,7 +5891,7 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 		-- Pivot the full character model to the backstab transform.
 		local character = root.Parent
 		if character and character:IsA("Model") then
-			character:PivotTo(targetTransform)
+			root.CFrame = targetTransform
 		else
 			error("Character model is unavailable")
 		end
@@ -6152,7 +6152,7 @@ state.ragebot.step = function()
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
-				root.Parent:PivotTo(state.ragebot._roundStartCFrame)
+				root.CFrame = state.ragebot._roundStartCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
@@ -6215,7 +6215,7 @@ state.ragebot.step = function()
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
-				root.Parent:PivotTo(state.ragebot._roundStartCFrame)
+				root.CFrame = state.ragebot._roundStartCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
@@ -6254,7 +6254,7 @@ state.ragebot.step = function()
 		ragebotSetNoclip(false)
 		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
 			pcall(function()
-				root.Parent:PivotTo(ragebotOriginalCFrame)
+				root.CFrame = ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 			ragebotReturnedToOriginal = true
@@ -6367,7 +6367,7 @@ state.ragebot.step = function()
 				ragebotSetNoclip(false, character)
 				pcall(function()
 					local hideCFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
-					character:PivotTo(hideCFrame)
+					root.CFrame = hideCFrame
 					root.AssemblyLinearVelocity = Vector3.zero
 							end)
 			end
@@ -6421,16 +6421,11 @@ state.ragebot.step = function()
 	if (ragebotPhase == "hide" and state.ragebot.voidhide)
 		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
-			local targetRootCFrame = CFrame.new(root.Position) * CFrame.Angles(
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2
 			)
-			local character = root.Parent
-			if character and character:IsA("Model") then
-				local delta = targetRootCFrame * root.CFrame:Inverse()
-				character:PivotTo(delta * character:GetPivot())
-			end
 		end)
 	end
 end
