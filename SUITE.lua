@@ -928,43 +928,19 @@ local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	return bestPart, bestPlayer
 end
 
--- Triggerbot follows Kicia's firing path: crosshair raycast -> equipped Gun
--- -> optional IsFullyAiming() scope gate -> repeated FighterState:Input("StartShooting").
-local triggerbotFighterController
-local triggerbotLastTarget = nil
+-- Triggerbot uses the same virtual left-click path as the suite's other
+-- click automation. Target acquisition is independent of FighterController,
+-- so a missing internal controller cannot silently disable the feature.
 local triggerbotPendingTarget = nil
 local triggerbotPendingSince = nil
 local triggerbotFireTarget = nil
 local triggerbotFireLoopRunning = false
-local function getTriggerbotFighter()
-	if not triggerbotFighterController then
-		pcall(function()
-			local globalController = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
-			if globalController and type(globalController.GetFighter) == "function" then
-				triggerbotFighterController = globalController
-			end
-		end)
-		if not triggerbotFighterController then
-			pcall(function()
-				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-				local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
-				local module = controllers and controllers:FindFirstChild("FighterController")
-				if module then
-					triggerbotFighterController = module:IsA("ModuleScript") and require(module) or module
-				end
-			end)
-		end
-	end
-	if not triggerbotFighterController or type(triggerbotFighterController.GetFighter) ~= "function" then return nil end
-	local ok, fighter = pcall(triggerbotFighterController.GetFighter, triggerbotFighterController, LocalPlayer)
-	return ok and fighter or nil
-end
 
 local function stopTriggerbotFiring()
 	triggerbotFireTarget = nil
 end
 
-local function startTriggerbotFiring(targetPlayer, fighterState)
+local function startTriggerbotFiring(targetPlayer)
 	triggerbotFireTarget = targetPlayer
 	if triggerbotFireLoopRunning then return end
 	triggerbotFireLoopRunning = true
@@ -972,11 +948,14 @@ local function startTriggerbotFiring(targetPlayer, fighterState)
 		while triggerbotFireTarget do
 			local activeTarget = triggerbotFireTarget
 			if not (state.autoloadReady and state.combat.triggerbotEnabled and state.windowFocused)
-				or window.Visible or not activeTarget then
+				or window.Visible or not activeTarget or not activeTarget.Parent
+				or not activeTarget.Character then
 				break
 			end
+			local mousePosition = UserInputService:GetMouseLocation()
 			local ok = pcall(function()
-				fighterState:Input("StartShooting")
+				VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, 0, true, game, 0)
+				VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, 0, false, game, 0)
 			end)
 			if not ok then break end
 			task.wait(0.001)
@@ -986,96 +965,74 @@ local function startTriggerbotFiring(targetPlayer, fighterState)
 	end)
 end
 
+local function triggerbotReset()
+	triggerbotPendingTarget = nil
+	triggerbotPendingSince = nil
+	stopTriggerbotFiring()
+end
+
 local function triggerbotStep()
 	local combat = state.combat
 	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused)
 		or window.Visible then
-		triggerbotLastTarget = nil
-		triggerbotPendingTarget = nil
-		triggerbotPendingSince = nil
-		stopTriggerbotFiring()
+		triggerbotReset()
 		return
 	end
+
 	local ok = pcall(function()
-		local fighter = getTriggerbotFighter()
-		local behaviors = fighter and fighter.ItemBehaviors
-		local equipped = behaviors and behaviors:GetEquipped()
-		if not equipped or equipped.__type ~= "Gun" then
-			triggerbotLastTarget = nil
-			triggerbotPendingTarget = nil
-			triggerbotPendingSince = nil
-			stopTriggerbotFiring()
-			return
-		end
-		if combat.triggerbotScopeCheck then
-			local scopeOk, fullyAiming = pcall(function() return equipped:IsFullyAiming() end)
-			if not scopeOk or not fullyAiming then
-				triggerbotLastTarget = nil
-				triggerbotPendingTarget = nil
-				triggerbotPendingSince = nil
-				stopTriggerbotFiring()
-				return
+		-- Include player characters in the acquisition ray so disabling Wall
+		-- check genuinely allows a target behind world geometry to be selected.
+		local characterList = {}
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer and player.Character then
+				table.insert(characterList, player.Character)
 			end
 		end
+		if #characterList == 0 then
+			triggerbotReset()
+			return
+		end
+
 		local viewport = Camera.ViewportSize
 		local ray = Camera:ViewportPointToRay(viewport.X * 0.5, viewport.Y * 0.5)
 		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { LocalPlayer.Character }
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = characterList
 		params.IgnoreWater = true
 		local result = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
 		if not result then
-			triggerbotLastTarget = nil
-			triggerbotPendingTarget = nil
-			triggerbotPendingSince = nil
-			stopTriggerbotFiring()
+			triggerbotReset()
 			return
 		end
+
 		local character = result.Instance:FindFirstAncestorOfClass("Model")
 		local targetPlayer = character and Players:GetPlayerFromCharacter(character)
 		if not targetPlayer or not isValidTarget(targetPlayer, combat.triggerbotTeamCheck) then
-			triggerbotLastTarget = nil
-			triggerbotPendingTarget = nil
-			triggerbotPendingSince = nil
-			stopTriggerbotFiring()
+			triggerbotReset()
 			return
 		end
-		if combat.triggerbotWallCheck and not result.Instance:IsDescendantOf(character) then
-			triggerbotLastTarget = nil
-			triggerbotPendingTarget = nil
-			triggerbotPendingSince = nil
-			stopTriggerbotFiring()
+		if combat.triggerbotWallCheck and not hasLineOfSight(result.Instance, character) then
+			triggerbotReset()
 			return
 		end
-		local fighterState = fighter.FighterState or fighter
-		if type(fighterState.Input) ~= "function" then
-			triggerbotLastTarget = nil
-			triggerbotPendingTarget = nil
-			triggerbotPendingSince = nil
-			stopTriggerbotFiring()
-			return
-		end
+
 		if triggerbotPendingTarget ~= targetPlayer then
 			triggerbotPendingTarget = targetPlayer
 			triggerbotPendingSince = os.clock()
-			triggerbotLastTarget = nil
 			stopTriggerbotFiring()
 			return
 		end
+
 		local delaySeconds = math.max(0, tonumber(combat.triggerbotReactionTimeMs) or 0) / 1000
 		if os.clock() - (triggerbotPendingSince or os.clock()) >= delaySeconds then
-			triggerbotLastTarget = targetPlayer
-			startTriggerbotFiring(targetPlayer, fighterState)
+			startTriggerbotFiring(targetPlayer)
 		else
 			stopTriggerbotFiring()
 		end
 	end)
+
 	if not ok then
-		triggerbotLastTarget = nil
-		triggerbotPendingTarget = nil
-		triggerbotPendingSince = nil
-		stopTriggerbotFiring()
-		triggerbotFighterController = nil
+		triggerbotReset()
 	end
 end
 connect(RunService.Heartbeat, triggerbotStep)
