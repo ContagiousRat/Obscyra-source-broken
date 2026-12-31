@@ -4264,7 +4264,7 @@ local function makeSubtabGroup(parent, names, defaultName)
 		containers[name] = container
 		local button = Instance.new("TextButton")
 		button.Name = name .. "Tab"
-		button.Size = UDim2.new(0, 112, 1, 0)
+		button.Size = UDim2.new(1 / #names, -6 * (#names - 1) / #names, 1, 0)
 		button.BackgroundColor3 = theme.Panel
 		button.BorderSizePixel = 0
 		button.AutoButtonColor = false
@@ -4278,13 +4278,14 @@ local function makeSubtabGroup(parent, names, defaultName)
 		buttons[name] = button
 		button.MouseButton1Click:Connect(function()
 			for tabName, frame in pairs(containers) do
-				local selected = tabName == name
-				frame.Visible = selected
-				local tabButton = buttons[tabName]
-				tabButton.BackgroundColor3 = selected and theme.Element or theme.Panel
-				tabButton.TextColor3 = selected and theme.Accent or theme.SubText
+				frame.Visible = tabName == name
 			end
 			refreshAll()
+		end)
+		table.insert(refreshers, function()
+			local selected = containers[name].Visible
+			button.BackgroundColor3 = selected and theme.Element or theme.Panel
+			button.TextColor3 = selected and theme.Accent or theme.SubText
 		end)
 	end
 	for name, button in pairs(buttons) do
