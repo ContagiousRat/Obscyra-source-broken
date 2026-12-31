@@ -4319,17 +4319,36 @@ local function setDeviceSpoofEnabled(enabled)
 			-- debug.getupvalues may return an iterator tuple rather than a table;
 			-- treating it as a plain table silently misses every capture.
 			local upvalueIndex, originalValue
+			local compatibleIndex, compatibleValue
 			local scanOk, scanError = pcall(function()
 				for index, value in debug.getupvalues(replicateControls) do
 					if value == controlsController then
 						upvalueIndex, originalValue = index, value
 						break
 					end
+					-- Some executor/module-cache combinations expose a second
+					-- table identity for the controller capture. Only accept a
+					-- fallback that demonstrably has the ControlsController
+					-- CurrentControls field with a recognized platform value.
+					if compatibleIndex == nil and type(value) == "table" then
+						local currentControls
+						local readOk = pcall(function()
+							currentControls = value.CurrentControls
+						end)
+						if readOk and (currentControls == "MouseKeyboard"
+							or currentControls == "Touch" or currentControls == "Gamepad"
+							or currentControls == "VR") then
+							compatibleIndex, compatibleValue = index, value
+						end
+					end
 				end
 			end)
 			assert(scanOk, "Could not enumerate _ReplicateControls upvalues: " .. tostring(scanError))
+			if upvalueIndex == nil then
+				upvalueIndex, originalValue = compatibleIndex, compatibleValue
+			end
 			assert(upvalueIndex ~= nil and type(originalValue) == "table",
-				"ControlsController upvalue was not found in _ReplicateControls (Kicia-style scan found no exact module match)")
+				"Could not identify the ControlsController capture in _ReplicateControls (no exact module match or compatible CurrentControls table)")
 			local spoofedControls = setmetatable({}, {
 				__index = function(_, key)
 					if key == "CurrentControls" then
