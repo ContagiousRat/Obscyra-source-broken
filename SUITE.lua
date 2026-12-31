@@ -1704,6 +1704,8 @@ local function saveConfig(name)
 	return true, "Saved \"" .. name .. "\" successfully."
 end
 
+local setDeviceSpoofEnabled
+
 local function loadConfig(name)
 	-- Defer config changes through the complete Ragebot death handoff.
 	-- The death latch remains set after the character respawns until Ragebot has
@@ -1753,6 +1755,18 @@ local function loadConfig(name)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.world, data.world)
+	-- Configs restore the saved spoof state as well as its platform. Reconcile
+	-- the live controller hook immediately; assigning state alone does not
+	-- install the spoof until the UI toggle is interacted with.
+	if type(setDeviceSpoofEnabled) == "function" then
+		local spoofOk, spoofError = pcall(setDeviceSpoofEnabled, state.world.deviceSpoofEnabled == true)
+		if not spoofOk then
+			state.world.deviceSpoofEnabled = false
+			if type(warn) == "function" then
+				warn("[SUITE] Device Spoof config apply failed: " .. tostring(spoofError))
+			end
+		end
+	end
 	state.world.ambienceStrength = math.clamp(tonumber(state.world.ambienceStrength) or 50, 0, 100)
 	state.world.exposure = math.clamp(tonumber(state.world.exposure) or 1, 0.5, 2)
 	state.world.snowAmount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100)
@@ -4428,7 +4442,7 @@ local DEVICE_SPOOF_PLATFORMS = {
 }
 local deviceSpoofRestore = nil
 local deviceSpoofReplicate = nil
-local function setDeviceSpoofEnabled(enabled)
+setDeviceSpoofEnabled = function(enabled)
 	if not enabled then
 		if deviceSpoofRestore then
 			pcall(deviceSpoofRestore)
