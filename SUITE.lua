@@ -4450,7 +4450,7 @@ end
 
 local combatSubtabs = makeSubtabGroup(combatPage, {"Targeting", "Rage"}, "Targeting")
 local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Overlays")
-local worldEnvironmentContent = makeSubtabGroup(worldPage, {"Environment"}, "Environment").Environment
+local worldEnvironmentContent = worldPage
 local deviceSpoofContent = deviceSpoofPage
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
