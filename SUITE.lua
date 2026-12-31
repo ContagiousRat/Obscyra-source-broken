@@ -129,6 +129,9 @@ local state = {
 		stickyAim = true,
 		targetPartIndex = 1,
 		teamCheck = true,
+		wallCheck = true,
+		triggerbotEnabled = false,
+		triggerbotScopeCheck = true,
 		fovEnabled = true,
 		fovRadius = 250,
 	},
@@ -876,13 +879,28 @@ local function targetPartInFov(player, radiusPixels, partIndex, teamCheck, cross
 	return part
 end
 
+-- Visibility check shared by normal targeting and the triggerbot. The ray
+-- must reach the selected character before any wall/obstruction can block it.
+local function hasLineOfSight(targetPart, targetCharacter)
+	if not targetPart or not targetCharacter then return false end
+	local origin = Camera.CFrame.Position
+	local direction = targetPart.Position - origin
+	if direction.Magnitude <= 0.001 then return true end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { LocalPlayer.Character }
+	params.IgnoreWater = true
+	local result = workspace:Raycast(origin, direction, params)
+	return result ~= nil and result.Instance ~= nil and result.Instance:IsDescendantOf(targetCharacter)
+end
+
 local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	local crosshair = crosshairPosition()
 	-- Once acquired, sticky aim keeps this player regardless of FOV-circle distance.
 	-- The lock only breaks when the player/character is no longer a valid target.
 	if lockedPlayer then
 		local lockedPart = targetPartInFov(lockedPlayer, nil, partIndex, teamCheck, crosshair)
-		if lockedPart then
+		if lockedPart and (not state.combat.wallCheck or hasLineOfSight(lockedPart, lockedPlayer.Character)) then
 			return lockedPart, lockedPlayer
 		end
 	end
@@ -891,7 +909,7 @@ local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, teamCheck) then
 			local part = getAimPart(player.Character, partIndex, crosshair)
-			if part then
+			if part and (not state.combat.wallCheck or hasLineOfSight(part, player.Character)) then
 				local screen, onScreen = Camera:WorldToViewportPoint(part.Position)
 				if onScreen and screen.Z > 0 then
 					local distance = (Vector2.new(screen.X, screen.Y) - crosshair).Magnitude
@@ -906,6 +924,93 @@ local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	end
 	return bestPart, bestPlayer
 end
+
+-- Triggerbot follows Kicia's firing path: crosshair raycast -> equipped Gun
+-- -> optional IsFullyAiming() scope gate -> FighterState:Input("StartShooting").
+local triggerbotFighterController
+local triggerbotLastTarget = nil
+local function getTriggerbotFighter()
+	if not triggerbotFighterController then
+		pcall(function()
+			local globalController = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
+			if globalController and type(globalController.GetFighter) == "function" then
+				triggerbotFighterController = globalController
+			end
+		end)
+		if not triggerbotFighterController then
+			pcall(function()
+				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+				local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+				local module = controllers and controllers:FindFirstChild("FighterController")
+				if module then
+					triggerbotFighterController = module:IsA("ModuleScript") and require(module) or module
+				end
+			end)
+		end
+	end
+	if not triggerbotFighterController or type(triggerbotFighterController.GetFighter) ~= "function" then return nil end
+	local ok, fighter = pcall(triggerbotFighterController.GetFighter, triggerbotFighterController, LocalPlayer)
+	return ok and fighter or nil
+end
+
+local function triggerbotStep()
+	local combat = state.combat
+	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused)
+		or window.Visible then
+		triggerbotLastTarget = nil
+		return
+	end
+	local ok = pcall(function()
+		local fighter = getTriggerbotFighter()
+		local behaviors = fighter and fighter.ItemBehaviors
+		local equipped = behaviors and behaviors:GetEquipped()
+		if not equipped or equipped.__type ~= "Gun" then
+			triggerbotLastTarget = nil
+			return
+		end
+		if combat.triggerbotScopeCheck then
+			local scopeOk, fullyAiming = pcall(function() return equipped:IsFullyAiming() end)
+			if not scopeOk or not fullyAiming then
+				triggerbotLastTarget = nil
+				return
+			end
+		end
+		local viewport = Camera.ViewportSize
+		local ray = Camera:ViewportPointToRay(viewport.X * 0.5, viewport.Y * 0.5)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { LocalPlayer.Character }
+		params.IgnoreWater = true
+		local result = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+		if not result then triggerbotLastTarget = nil return end
+		local character = result.Instance:FindFirstAncestorOfClass("Model")
+		local targetPlayer = character and Players:GetPlayerFromCharacter(character)
+		if not targetPlayer or not isValidTarget(targetPlayer, combat.teamCheck) then
+			triggerbotLastTarget = nil
+			return
+		end
+		if combat.wallCheck and not result.Instance:IsDescendantOf(character) then
+			triggerbotLastTarget = nil
+			return
+		end
+		local fighterState = fighter.FighterState or fighter
+		if type(fighterState.Input) ~= "function" then
+			triggerbotLastTarget = nil
+			return
+		end
+		-- Fire once when the crosshair acquires a new target; Kicia's game-side
+		-- input handler owns weapon cadence and the actual shot/release behavior.
+		if triggerbotLastTarget ~= targetPlayer then
+			fighterState:Input("StartShooting")
+			triggerbotLastTarget = targetPlayer
+		end
+	end)
+	if not ok then
+		triggerbotLastTarget = nil
+		triggerbotFighterController = nil
+	end
+end
+connect(RunService.Heartbeat, triggerbotStep)
 
 ---------------------------------------------------------------------------
 -- Aimbot: emulated mouse movement + camera
@@ -4580,6 +4685,12 @@ do
 	addSlider(section, "Smoothness (%)", 0, 100, function() return state.combat.smoothness end, function(v) state.combat.smoothness = v end, "%")
 	addDropdown(section, "Target part", TARGET_PARTS, function() return state.combat.targetPartIndex end, function(i) state.combat.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
+	addToggle(section, "Wall check", function() return state.combat.wallCheck end, function(v) state.combat.wallCheck = v end)
+	addToggle(section, "Triggerbot", function() return state.combat.triggerbotEnabled end, function(v)
+		state.combat.triggerbotEnabled = v
+		triggerbotLastTarget = nil
+	end)
+	addToggle(section, "Triggerbot scope check", function() return state.combat.triggerbotScopeCheck end, function(v) state.combat.triggerbotScopeCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
 end
