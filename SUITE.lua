@@ -5750,7 +5750,7 @@ local function ragebotTeleportToHidePart(root, character)
 	end)
 end
 
-local function ragebotAttackPartFits(part)
+state.ragebot.attackPartFits = function(part)
 	if not part or not part:IsA("BasePart") then return false end
 	local dimensions = { part.Size.X, part.Size.Y, part.Size.Z }
 	table.sort(dimensions, function(a, b) return a > b end)
@@ -5796,7 +5796,7 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 			if centerDistance <= 2000 and centerDistance < nearestAnyDistance then
 				nearestAnyPart, nearestAnyDistance = candidate, centerDistance
 			end
-			if centerDistance <= 20 and ragebotAttackPartFits(candidate)
+			if centerDistance <= 20 and state.ragebot.attackPartFits(candidate)
 				and centerDistance < nearestFittingDistance then
 				nearestFittingPart, nearestFittingDistance = candidate, centerDistance
 			end
