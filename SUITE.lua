@@ -1,5 +1,11 @@
 -- SUITE launcher with teleport persistence.
 -- The full suite source is embedded so the teleport queue works even for a private GitHub repository.
+local function suiteLog(message)
+    local line = "[SUITE] " .. tostring(message)
+    if type(print) == "function" then print(line) end
+    if type(warn) == "function" then warn(line) end
+end
+suiteLog("Launcher started")
 local SUITE_SOURCE = [====[-- Combat / Visuals / Settings suite v2 (single file, Luau, for a Roblox executor).
 -- Not run in Roblox by the author of this file.
 -- Executor globals used when present: Drawing, mousemoverel, hookmetamethod, getnamecallmethod,
@@ -7218,18 +7224,24 @@ if not bootstrapEnv.__SuiteRemoteBootstrap then
         end
     end
     if latestSource then
+        suiteLog("Downloaded latest launcher (" .. #latestSource .. " bytes); compiling")
         local compiler = loadstring or load
-        local latestChunk, latestError = compiler(latestSource)
-        if type(latestChunk) == "function" then
-            local ran, runError = pcall(latestChunk)
-            bootstrapEnv.__SuiteRemoteBootstrap = nil
-            if not ran then  end
-            return
+        if type(compiler) ~= "function" then
+            suiteLog("ERROR: loadstring/load is unavailable")
         else
-            
+            local compileOk, latestChunk, latestError = pcall(compiler, latestSource)
+            if compileOk and type(latestChunk) == "function" then
+                suiteLog("Remote launcher compiled; starting suite")
+                local ran, runError = pcall(latestChunk)
+                bootstrapEnv.__SuiteRemoteBootstrap = nil
+                if not ran then suiteLog("REMOTE RUNTIME ERROR: " .. tostring(runError)) end
+                return
+            else
+                suiteLog("REMOTE COMPILE ERROR: " .. tostring(compileOk and latestError or latestChunk))
+            end
         end
     else
-        
+        suiteLog("Remote refresh unavailable; using embedded fallback")
     end
     bootstrapEnv.__SuiteRemoteBootstrap = nil
 else
@@ -7245,6 +7257,7 @@ end
 
 local compiled, compileError = run(SUITE_SOURCE)
 if not compiled then
+    suiteLog("EMBEDDED COMPILE ERROR: " .. tostring(compileError))
     local errorText = tostring(compileError)
     local errorLine = tonumber(errorText:match(":(%d+):"))
     if errorLine then
@@ -7259,4 +7272,6 @@ if not compiled then
     
     return
 end
-compiled()
+suiteLog("Embedded suite compiled; executing")
+local ran, runError = pcall(compiled)
+if not ran then suiteLog("SUITE RUNTIME ERROR: " .. tostring(runError)) else suiteLog("Suite startup returned successfully") end
