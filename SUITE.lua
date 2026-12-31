@@ -5929,12 +5929,14 @@ end
 state.ragebot.findNearestEnemy = function(root)
 	local configuredDistance = state.ragebot.maxDistanceEnabled
 		and math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000) or 0
+	local marker = state.ragebot._lagMarker
+	local loggedPosition = marker and marker.Parent and marker.Position or root.Position
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if targetRoot and targetRoot:IsA("BasePart") then
-				local distance = (targetRoot.Position - root.Position).Magnitude
+				local distance = (targetRoot.Position - loggedPosition).Magnitude
 				if distance <= bestDistance then
 					bestRoot, bestDistance = targetRoot, distance
 				end
@@ -6399,6 +6401,8 @@ state.ragebot.step = function()
 		state.ragebot._resultTimerMovedOffStart = false
 	end
 
+	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
+	if root then state.ragebot.updateLagMarker(root) end
 	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
 	state.ragebot._roundGate = ragebotRoundActive and timerValue ~= nil
 		and targetRoot ~= nil and not resultShown
@@ -6477,11 +6481,6 @@ state.ragebot.step = function()
 		ragebotAttackPart = nil
 		ragebotPhaseEndsAt = now + 1
 	end
-
-	-- Sample the real client root every active frame so the invisible marker can
-	-- represent the position from ping * 1.2 seconds ago. This history must also
-	-- run during hide; otherwise the marker has no delayed path when attack begins.
-	state.ragebot.updateLagMarker(root)
 
 	-- Pause the normal attack cycle while the current enemy is deflecting.
 	-- Keep the avatar in the existing hide phase and resume only after the
