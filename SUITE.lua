@@ -998,12 +998,10 @@ local function triggerbotStep()
 			triggerbotLastTarget = nil
 			return
 		end
-		-- Fire once when the crosshair acquires a new target; Kicia's game-side
-		-- input handler owns weapon cadence and the actual shot/release behavior.
-		if triggerbotLastTarget ~= targetPlayer then
-			fighterState:Input("StartShooting")
-			triggerbotLastTarget = targetPlayer
-		end
+		-- Match Kicia: keep issuing StartShooting while the crosshair remains
+		-- on a valid enemy; the game's weapon controller owns shot cadence.
+		fighterState:Input("StartShooting")
+		triggerbotLastTarget = targetPlayer
 	end)
 	if not ok then
 		triggerbotLastTarget = nil
