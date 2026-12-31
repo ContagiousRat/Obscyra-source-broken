@@ -4323,7 +4323,24 @@ local function setDeviceSpoofEnabled(enabled)
 			local setupOk, setupResult = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
 			assert(setupOk and setupResult ~= nil, "Could not replace ControlsController upvalue")
 			deviceSpoofReplicate = function()
-				replicateControls(fighterController)
+				-- Kicia invokes _ReplicateControls through its identity wrapper
+				-- (thread identity 2). A plain call from the executor thread can
+				-- fail permission checks and make the toggle appear inert.
+				local getIdentity = getthreadidentity or getidentity
+				local setIdentity = setthreadidentity or setidentity
+				local oldIdentity
+				if type(getIdentity) == "function" then
+					pcall(function() oldIdentity = getIdentity() end)
+				end
+				if type(setIdentity) == "function" then
+					local identityOk, identityError = pcall(setIdentity, 2)
+					assert(identityOk, "Could not set Kicia control replication identity: " .. tostring(identityError))
+				end
+				local callOk, callError = pcall(replicateControls, fighterController)
+				if type(setIdentity) == "function" and oldIdentity ~= nil then
+					pcall(setIdentity, oldIdentity)
+				end
+				assert(callOk, "FighterController._ReplicateControls failed: " .. tostring(callError))
 			end
 			deviceSpoofRestore = function()
 				debug.setupvalue(replicateControls, upvalueIndex, originalValue)
@@ -4342,6 +4359,9 @@ local function setDeviceSpoofEnabled(enabled)
 		deviceSpoofRestore = nil
 		deviceSpoofReplicate = nil
 		state.world.deviceSpoofEnabled = false
+		if type(warn) == "function" then
+			warn("[SUITE] Device Spoof failed: " .. tostring(err))
+		end
 		return false, tostring(err)
 	end
 	return true
@@ -4626,8 +4646,11 @@ do
 	local section = makeSection(deviceSpoofContent, "Device Spoof")
 	addToggle(section, "Enabled", function() return state.world.deviceSpoofEnabled end, function(v)
 		state.world.deviceSpoofEnabled = v
-		local ok = setDeviceSpoofEnabled(v)
-		if not ok then state.world.deviceSpoofEnabled = false end
+		local ok, err = setDeviceSpoofEnabled(v)
+		if not ok then
+			state.world.deviceSpoofEnabled = false
+			if type(warn) == "function" then warn("[SUITE] Device Spoof toggle: " .. tostring(err)) end
+		end
 	end)
 	addDynamicDropdown(section, "Presented platform", function()
 		return {"Desktop", "Mobile", "Console", "VR"}
