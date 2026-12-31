@@ -5929,8 +5929,8 @@ end
 state.ragebot.findNearestEnemy = function(root)
 	local configuredDistance = state.ragebot.maxDistanceEnabled
 		and math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000) or 0
-	local marker = state.ragebot._lagMarker
-	local loggedPosition = marker and marker.Parent and marker.Position or root.Position
+	local roundStartCFrame = state.ragebot._roundStartCFrame
+	local loggedPosition = roundStartCFrame and roundStartCFrame.Position or root.Position
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, state.combat.teamCheck) then
