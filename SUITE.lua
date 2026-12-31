@@ -5859,7 +5859,7 @@ state.ragebot.aimAt = function(targetRoot)
 		-- Positive yaw turns right; positive pitch turns up (negative mouse Y).
 		error = Vector2.new(yaw * focalLength, -pitch * focalLength)
 	end
-	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.35
+	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.40
 	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
 	state.ragebot._mouseResidual = Vector2.new(residual.X - stepX, residual.Y - stepY)
 	if stepX ~= 0 or stepY ~= 0 then
