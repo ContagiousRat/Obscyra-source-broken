@@ -4195,6 +4195,16 @@ local function makeTab(name)
 	button.Parent = tabHolder
 	addCorner(button, 7)
 	button.MouseButton1Click:Connect(function() showTab(name) end)
+	button.MouseEnter:Connect(function()
+		if activeTab ~= name then
+			TweenService:Create(button, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = theme.Text }):Play()
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		if activeTab ~= name then
+			TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = theme.SubText }):Play()
+		end
+	end)
 	tabButtons[name] = button
 	table.insert(refreshers, function()
 		local selected = activeTab == name
@@ -4327,9 +4337,26 @@ local function makeSubtabGroup(parent, names, defaultName)
 		buttons[name] = button
 		button.MouseButton1Click:Connect(function()
 			for tabName, frame in pairs(containers) do
-				frame.Visible = tabName == name
+				local selected = tabName == name
+				frame.Visible = selected
+				if selected then
+					frame.Position = UDim2.new(0, 0, 0, 4)
+					TweenService:Create(frame, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+						Position = UDim2.new(0, 0, 0, 0)
+					}):Play()
+				end
 			end
 			refreshAll()
+		end)
+		button.MouseEnter:Connect(function()
+			if not containers[name].Visible then
+				TweenService:Create(button, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = theme.Text }):Play()
+			end
+		end)
+		button.MouseLeave:Connect(function()
+			if not containers[name].Visible then
+				TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = theme.SubText }):Play()
+			end
 		end)
 		table.insert(refreshers, function()
 			local selected = containers[name].Visible
@@ -5117,10 +5144,12 @@ state.loadStartupAutosaves = function()
 end
 
 local menuTransitionId = 0
+local menuIsOpen = false
 local menuOpenSize = UDim2.fromOffset(620, 440)
 local function setMenuVisible(visible)
 	if visible and not state.introComplete then return end
-	if window.Visible == visible then return end
+	if menuIsOpen == visible then return end
+	menuIsOpen = visible
 	menuTransitionId += 1
 	local transitionId = menuTransitionId
 	if not visible and gui then
@@ -5155,7 +5184,7 @@ local function setMenuVisible(visible)
 		closeTween:Play()
 		task.spawn(function()
 			closeTween.Completed:Wait()
-			if menuTransitionId == transitionId and not visible then
+			if menuTransitionId == transitionId and not menuIsOpen then
 				window.Visible = false
 				modalShield.Visible = false
 				window.Size = menuOpenSize
