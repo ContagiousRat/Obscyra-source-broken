@@ -4175,10 +4175,11 @@ local function showTab(name)
 		local fixedBar = fixedPageBars[page]
 		if selected then
 			page.Visible = true
-			page.Position = UDim2.new(0, 0, 0, 5)
+			local fixedBarOffset = fixedBar and 42 or 0
+			page.Position = UDim2.new(0, 0, 0, fixedBarOffset + 5)
 			page.BackgroundTransparency = 1
 			TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-				Position = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 0
+				Position = UDim2.new(0, 0, 0, fixedBarOffset), BackgroundTransparency = 0
 			}):Play()
 		else
 			page.Visible = false
