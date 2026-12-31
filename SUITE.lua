@@ -2549,7 +2549,7 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 	addCorner(search, 6)
 
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -16, 1, -50)
+	scroll.Size = UDim2.new(1, -16, 0, 34)
 	scroll.Position = UDim2.fromOffset(8, 42)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
@@ -2613,7 +2613,10 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 			empty.Parent = scroll
 			bindTheme(empty, "TextColor3", "SubText")
 		end
-		scroll.CanvasSize = UDim2.new(0, 0, 0, math.max(34, count * 33))
+		local rowsHeight = count > 0 and (count * 30 + math.max(0, count - 1) * 3) or 34
+		scroll.CanvasSize = UDim2.new(0, 0, 0, rowsHeight)
+		scroll.Size = UDim2.new(1, -16, 0, rowsHeight)
+		popup.Size = UDim2.fromOffset(280, 50 + rowsHeight)
 	end
 
 	search:GetPropertyChangedSignal("Text"):Connect(rebuildOptions)
@@ -4269,53 +4272,75 @@ local DEVICE_SPOOF_PLATFORMS = {
 	{ name = "VR", value = "VR" },
 }
 local deviceSpoofRestore = nil
+local deviceSpoofReplicate = nil
 local function setDeviceSpoofEnabled(enabled)
 	if not enabled then
 		if deviceSpoofRestore then
 			pcall(deviceSpoofRestore)
 			deviceSpoofRestore = nil
 		end
+		deviceSpoofReplicate = nil
 		return true
 	end
-	if deviceSpoofRestore then return true end
+
 	local ok, err = pcall(function()
-		assert(type(debug) == "table" and type(debug.getupvalues) == "function"
-			and type(debug.getupvalue) == "function" and type(debug.setupvalue) == "function",
-			"Executor debug upvalue functions are unavailable")
-		local playerScripts = LocalPlayer:WaitForChild("PlayerScripts")
-		local controllers = playerScripts:WaitForChild("Controllers")
-		local controlsController = require(controllers:WaitForChild("ControlsController"))
-		local fighterController = require(controllers:WaitForChild("FighterController"))
-		local controllerMeta = getmetatable(fighterController)
-		local indexTable = controllerMeta and controllerMeta.__index
-		local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
-		assert(type(replicateControls) == "function", "FighterController._ReplicateControls was not found")
-		local upvalueIndex
-		for index, value in pairs(debug.getupvalues(replicateControls)) do
-			if value == controlsController then
-				upvalueIndex = index
-				break
+		if not deviceSpoofRestore then
+			assert(type(debug) == "table" and type(debug.getupvalues) == "function"
+				and type(debug.getupvalue) == "function" and type(debug.setupvalue) == "function",
+				"Kicia's device spoof requires debug.getupvalues, debug.getupvalue, and debug.setupvalue")
+			local playerScripts = LocalPlayer:WaitForChild("PlayerScripts")
+			local controllers = playerScripts:WaitForChild("Controllers")
+			local controlsController = require(controllers:WaitForChild("ControlsController"))
+			local fighterController = require(controllers:WaitForChild("FighterController"))
+			local controllerMeta = getmetatable(fighterController)
+			local indexTable = controllerMeta and controllerMeta.__index
+			local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
+			assert(type(replicateControls) == "function", "FighterController._ReplicateControls was not found")
+
+			-- Kicia finds the ControlsController table captured by
+			-- FighterController._ReplicateControls and swaps that exact upvalue.
+			local upvalueIndex
+			for index, value in pairs(debug.getupvalues(replicateControls)) do
+				if value == controlsController then
+					upvalueIndex = index
+					break
+				end
+			end
+			assert(upvalueIndex ~= nil, "ControlsController upvalue was not found in _ReplicateControls")
+			local firstValue, secondValue = debug.getupvalue(replicateControls, upvalueIndex)
+			local originalValue = secondValue ~= nil and secondValue or firstValue
+			assert(type(originalValue) == "table", "Original ControlsController upvalue could not be read")
+
+			local spoofedControls = setmetatable({}, {
+				__index = function(_, key)
+					if key == "CurrentControls" then
+						local platform = DEVICE_SPOOF_PLATFORMS[state.world.deviceSpoofType]
+						return platform and platform.value or originalValue.CurrentControls
+					end
+					return originalValue[key]
+				end,
+			})
+			local setupOk, setupResult = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
+			assert(setupOk and setupResult ~= nil, "Could not replace ControlsController upvalue")
+			deviceSpoofReplicate = function()
+				replicateControls(fighterController)
+			end
+			deviceSpoofRestore = function()
+				debug.setupvalue(replicateControls, upvalueIndex, originalValue)
+				pcall(replicateControls, fighterController)
 			end
 		end
-		assert(upvalueIndex ~= nil, "ControlsController upvalue was not found")
-		local originalValue = debug.getupvalue(replicateControls, upvalueIndex)
-		assert(originalValue ~= nil, "Original controls value could not be read")
-		local spoofedControls = setmetatable({}, {
-			__index = function(_, key)
-				if key == "CurrentControls" then
-					local platform = DEVICE_SPOOF_PLATFORMS[state.world.deviceSpoofType]
-					return platform and platform.value or originalValue.CurrentControls
-				end
-				return originalValue[key]
-			end,
-		})
-		local changed, setupError = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
-		assert(changed, tostring(setupError or "Could not install device spoof"))
-		deviceSpoofRestore = function()
-			debug.setupvalue(replicateControls, upvalueIndex, originalValue)
-		end
+
+		-- The hook must be followed by a real replication pass; swapping the
+		-- captured table alone does not update the active fighter controls.
+		assert(type(deviceSpoofReplicate) == "function", "Control replication callback was not initialized")
+		deviceSpoofReplicate()
 	end)
+
 	if not ok then
+		if deviceSpoofRestore then pcall(deviceSpoofRestore) end
+		deviceSpoofRestore = nil
+		deviceSpoofReplicate = nil
 		state.world.deviceSpoofEnabled = false
 		return false, tostring(err)
 	end
@@ -4327,14 +4352,14 @@ end
 makeTab("Combat")
 makeTab("Visuals")
 makeTab("World")
-makeTab("Device Spoof")
+makeTab("Misc")
 makeTab("Player")
 makeTab("Settings")
 
 local combatPage = makePage("Combat")
 local visualsPage = makePage("Visuals")
 local worldPage = makePage("World")
-local deviceSpoofPage = makePage("Device Spoof")
+local deviceSpoofPage = makePage("Misc")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
@@ -4600,7 +4625,14 @@ do
 		return ({"Desktop", "Mobile", "Console", "VR"})[state.world.deviceSpoofType]
 	end, function(value)
 		for index, name in ipairs({"Desktop", "Mobile", "Console", "VR"}) do
-			if name == value then state.world.deviceSpoofType = index break end
+			if name == value then
+				state.world.deviceSpoofType = index
+				if state.world.deviceSpoofEnabled then
+					local ok = setDeviceSpoofEnabled(true)
+					if not ok then state.world.deviceSpoofEnabled = false end
+				end
+				break
+			end
 		end
 	end)
 end
