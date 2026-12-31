@@ -4327,12 +4327,14 @@ end
 makeTab("Combat")
 makeTab("Visuals")
 makeTab("World")
+makeTab("Device Spoof")
 makeTab("Player")
 makeTab("Settings")
 
 local combatPage = makePage("Combat")
 local visualsPage = makePage("Visuals")
 local worldPage = makePage("World")
+local deviceSpoofPage = makePage("Device Spoof")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
 
@@ -4448,9 +4450,8 @@ end
 
 local combatSubtabs = makeSubtabGroup(combatPage, {"Targeting", "Rage"}, "Targeting")
 local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Overlays")
-local worldSubtabs = makeSubtabGroup(worldPage, {"Environment", "Misc"}, "Environment")
-local worldEnvironmentContent = worldSubtabs.Environment
-local worldMiscContent = worldSubtabs.Misc
+local worldEnvironmentContent = makeSubtabGroup(worldPage, {"Environment"}, "Environment").Environment
+local deviceSpoofContent = deviceSpoofPage
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
 local visualsOverlayContent = visualsSubtabs.Overlays
@@ -4585,23 +4586,23 @@ do
 end
 
 
--- World > Misc: Kicia-style device spoof controls.
+-- Device Spoof: dedicated top-level page.
 do
-	local section = makeSection(worldMiscContent, "Device Spoof")
-	local deviceSpoofStatus = addNote(section, "Desktop, Mobile, Console, and VR are supported.", 28)
+	local section = makeSection(deviceSpoofContent, "Device Spoof")
 	addToggle(section, "Enabled", function() return state.world.deviceSpoofEnabled end, function(v)
 		state.world.deviceSpoofEnabled = v
-		local ok, err = setDeviceSpoofEnabled(v)
-		if not ok then
-			state.world.deviceSpoofEnabled = false
-			deviceSpoofStatus.Text = "Unavailable: " .. err
-		else
-			deviceSpoofStatus.Text = "Device spoof " .. (v and "enabled." or "disabled.")
+		local ok = setDeviceSpoofEnabled(v)
+		if not ok then state.world.deviceSpoofEnabled = false end
+	end)
+	addDynamicDropdown(section, "Presented platform", function()
+		return {"Desktop", "Mobile", "Console", "VR"}
+	end, function()
+		return ({"Desktop", "Mobile", "Console", "VR"})[state.world.deviceSpoofType]
+	end, function(value)
+		for index, name in ipairs({"Desktop", "Mobile", "Console", "VR"}) do
+			if name == value then state.world.deviceSpoofType = index break end
 		end
 	end)
-	addDropdown(section, "Presented platform", {"Desktop", "Mobile", "Console", "VR"},
-		function() return state.world.deviceSpoofType end,
-		function(index) state.world.deviceSpoofType = index end)
 end
 
 -- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
