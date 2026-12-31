@@ -184,6 +184,7 @@ local state = {
 		snowEnabled = false, snowAmount = 50,
 		rainEnabled = false, rainAmount = 50,
 		fogEnabled = false, fogIntensity = 50,
+		deviceSpoofEnabled = false, deviceSpoofType = 1,
 	},
 	visuals = {
 		espEnabled = true,
@@ -4259,6 +4260,68 @@ end
 
 ---------------------------------------------------------------------------
 -- Pages
+-- Device spoofing: present a selected control platform to the game's
+-- control replication path, and restore the original controller upvalue on disable.
+local DEVICE_SPOOF_PLATFORMS = {
+	{ name = "Desktop", value = "MouseKeyboard" },
+	{ name = "Mobile", value = "Touch" },
+	{ name = "Console", value = "Gamepad" },
+	{ name = "VR", value = "VR" },
+}
+local deviceSpoofRestore = nil
+local function setDeviceSpoofEnabled(enabled)
+	if not enabled then
+		if deviceSpoofRestore then
+			pcall(deviceSpoofRestore)
+			deviceSpoofRestore = nil
+		end
+		return true
+	end
+	if deviceSpoofRestore then return true end
+	local ok, err = pcall(function()
+		assert(type(debug) == "table" and type(debug.getupvalues) == "function"
+			and type(debug.getupvalue) == "function" and type(debug.setupvalue) == "function",
+			"Executor debug upvalue functions are unavailable")
+		local playerScripts = LocalPlayer:WaitForChild("PlayerScripts")
+		local controllers = playerScripts:WaitForChild("Controllers")
+		local controlsController = require(controllers:WaitForChild("ControlsController"))
+		local fighterController = require(controllers:WaitForChild("FighterController"))
+		local controllerMeta = getmetatable(fighterController)
+		local indexTable = controllerMeta and controllerMeta.__index
+		local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
+		assert(type(replicateControls) == "function", "FighterController._ReplicateControls was not found")
+		local upvalueIndex
+		for index, value in pairs(debug.getupvalues(replicateControls)) do
+			if value == controlsController then
+				upvalueIndex = index
+				break
+			end
+		end
+		assert(upvalueIndex ~= nil, "ControlsController upvalue was not found")
+		local originalValue = debug.getupvalue(replicateControls, upvalueIndex)
+		assert(originalValue ~= nil, "Original controls value could not be read")
+		local spoofedControls = setmetatable({}, {
+			__index = function(_, key)
+				if key == "CurrentControls" then
+					local platform = DEVICE_SPOOF_PLATFORMS[state.world.deviceSpoofType]
+					return platform and platform.value or originalValue.CurrentControls
+				end
+				return originalValue[key]
+			end,
+		})
+		local changed, setupError = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
+		assert(changed, tostring(setupError or "Could not install device spoof"))
+		deviceSpoofRestore = function()
+			debug.setupvalue(replicateControls, upvalueIndex, originalValue)
+		end
+	end)
+	if not ok then
+		state.world.deviceSpoofEnabled = false
+		return false, tostring(err)
+	end
+	return true
+end
+
 ---------------------------------------------------------------------------
 
 makeTab("Combat")
@@ -4385,6 +4448,9 @@ end
 
 local combatSubtabs = makeSubtabGroup(combatPage, {"Targeting", "Rage"}, "Targeting")
 local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Overlays")
+local worldSubtabs = makeSubtabGroup(worldPage, {"Environment", "Misc"}, "Environment")
+local worldEnvironmentContent = worldSubtabs.Environment
+local worldMiscContent = worldSubtabs.Misc
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
 local visualsOverlayContent = visualsSubtabs.Overlays
@@ -4502,20 +4568,40 @@ end
 
 -- World
 do
-	local ambience = makeSection(worldPage, "Ambience")
+	local ambience = makeSection(worldEnvironmentContent, "Ambience")
 	addToggle(ambience, "Ambience override", function() return state.world.ambienceEnabled end, function(v) state.world.ambienceEnabled = v end, "worldAmbience")
 	addSlider(ambience, "Ambience strength (%)", 0, 100, function() return state.world.ambienceStrength end, function(v) state.world.ambienceStrength = v end, "%")
-	local exposure = makeSection(worldPage, "Exposure")
+	local exposure = makeSection(worldEnvironmentContent, "Exposure")
 	addToggle(exposure, "Exposure", function() return state.world.exposureEnabled end, function(v) state.world.exposureEnabled = v end)
 	addSlider(exposure, "Exposure level (x)", 0.5, 2, function() return state.world.exposure end, function(v) state.world.exposure = v end, "x", 0.1, function(v) return string.format("%.1fx", v) end)
-	local weather = makeSection(worldPage, "Weather")
+	local weather = makeSection(worldEnvironmentContent, "Weather")
 	addToggle(weather, "Snow", function() return state.world.snowEnabled end, function(v) state.world.snowEnabled = v end)
 	addSlider(weather, "Snow amount (%)", 0, 100, function() return state.world.snowAmount end, function(v) state.world.snowAmount = v end, "%")
 	addToggle(weather, "Rain", function() return state.world.rainEnabled end, function(v) state.world.rainEnabled = v end)
 	addSlider(weather, "Rain amount (%)", 0, 100, function() return state.world.rainAmount end, function(v) state.world.rainAmount = v end, "%")
-	local fog = makeSection(worldPage, "Fog")
+	local fog = makeSection(worldEnvironmentContent, "Fog")
 	addToggle(fog, "Fog", function() return state.world.fogEnabled end, function(v) state.world.fogEnabled = v end)
 	addSlider(fog, "Fog intensity (%)", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
+end
+
+
+-- World > Misc: Kicia-style device spoof controls.
+do
+	local section = makeSection(worldMiscContent, "Device Spoof")
+	local deviceSpoofStatus = addNote(section, "Desktop, Mobile, Console, and VR are supported.", 28)
+	addToggle(section, "Enabled", function() return state.world.deviceSpoofEnabled end, function(v)
+		state.world.deviceSpoofEnabled = v
+		local ok, err = setDeviceSpoofEnabled(v)
+		if not ok then
+			state.world.deviceSpoofEnabled = false
+			deviceSpoofStatus.Text = "Unavailable: " .. err
+		else
+			deviceSpoofStatus.Text = "Device spoof " .. (v and "enabled." or "disabled.")
+		end
+	end)
+	addDropdown(section, "Presented platform", {"Desktop", "Mobile", "Console", "VR"},
+		function() return state.world.deviceSpoofType end,
+		function(index) state.world.deviceSpoofType = index end)
 end
 
 -- UI rule: Do not add explanatory grey helper text beneath features. Keep the interface limited to feature names and controls.
