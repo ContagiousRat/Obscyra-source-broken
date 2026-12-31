@@ -4177,9 +4177,11 @@ local function showTab(name)
 			page.Visible = true
 			local fixedBarOffset = fixedBar and 42 or 0
 			page.Position = UDim2.new(0, 0, 0, fixedBarOffset + 5)
+			-- Keep the scrolling page transparent; tweening this to 0 exposed
+			-- Roblox's default grey ScrollingFrame background behind the cards.
 			page.BackgroundTransparency = 1
 			TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-				Position = UDim2.new(0, 0, 0, fixedBarOffset), BackgroundTransparency = 0
+				Position = UDim2.new(0, 0, 0, fixedBarOffset)
 			}):Play()
 		else
 			page.Visible = false
