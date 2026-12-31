@@ -4300,7 +4300,11 @@ local function setDeviceSpoofEnabled(enabled)
 			if type(cloneReference) ~= "function" then
 				cloneReference = function(instance) return instance end
 			end
-			local playerScripts = cloneReference(LocalPlayer:WaitForChild("PlayerScripts"))
+			-- Kicia starts from a cloneref'd Players service and LocalPlayer,
+			-- then clones every node while traversing the module path.
+			local playersService = cloneReference(game:GetService("Players"))
+			local spoofLocalPlayer = playersService.LocalPlayer
+			local playerScripts = cloneReference(spoofLocalPlayer:WaitForChild("PlayerScripts"))
 			local controllers = cloneReference(playerScripts:WaitForChild("Controllers"))
 			local controlsModule = cloneReference(controllers:WaitForChild("ControlsController"))
 			local fighterModule = cloneReference(controllers:WaitForChild("FighterController"))
