@@ -6815,21 +6815,25 @@ state.world.step = function()
 	end
 
 	local snowAmount = math.clamp(tonumber(state.world.snowAmount) or 50, 0, 100) / 100
+	-- Exponential intensity curve: 0% stays zero, while 100% reaches 10x
+	-- the original full-slider particle rate.
+	local snowIntensity = snowAmount * (10 ^ snowAmount)
 	local snowEnabled = state.world.snowEnabled and snowAmount > 0
 	if runtime.snowEmitter then
 		runtime.snowEmitter.Enabled = snowEnabled
-		runtime.snowEmitter.Rate = snowEnabled and 220 * snowAmount or 0
+		runtime.snowEmitter.Rate = snowEnabled and 220 * snowIntensity or 0
 	end
 	if runtime.snowSparkleEmitter then
 		runtime.snowSparkleEmitter.Enabled = snowEnabled
-		runtime.snowSparkleEmitter.Rate = snowEnabled and 60 * snowAmount or 0
+		runtime.snowSparkleEmitter.Rate = snowEnabled and 60 * snowIntensity or 0
 	end
 
 	local rainAmount = math.clamp(tonumber(state.world.rainAmount) or 50, 0, 100) / 100
+	local rainIntensity = rainAmount * (10 ^ rainAmount)
 	local rainEnabled = state.world.rainEnabled and rainAmount > 0
 	if runtime.rainEmitter then
 		runtime.rainEmitter.Enabled = rainEnabled
-		runtime.rainEmitter.Rate = rainEnabled and 600 * rainAmount or 0
+		runtime.rainEmitter.Rate = rainEnabled and 600 * rainIntensity or 0
 	end
 end
 
