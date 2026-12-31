@@ -6054,7 +6054,7 @@ state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
 end
 
 
-local function ragebotTeleportBehindEnemy(root, targetRoot)
+state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
 	-- The enemy's LookVector points forward, so its negative is the backstab side.
 	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
@@ -6565,7 +6565,7 @@ state.ragebot.step = function()
 		) or targetRoot
 		if state.ragebot.knifeBackstab then
 			ragebotAttackIntroPending = false
-			ragebotTeleportBehindEnemy(root, targetRoot)
+			state.ragebot.teleportBehindEnemy(root, targetRoot)
 			ragebotSetNoclip(false, character)
 		elseif state.ragebot.hideDuringAttack then
 			ragebotAttackIntroPending = false
