@@ -5552,51 +5552,6 @@ local function ragebotSetNoclip(enabled, character)
 	end
 end
 
-state.ragebot.setServerCFrame = function(root, desiredCFrame)
-	if not root or not root.Parent or typeof(desiredCFrame) ~= "CFrame" then return false end
-	local controller = state.ragebot._serverCFrameController
-	if not controller then
-		controller = { root = nil, desired = nil, oldRoot = nil, oldCFrame = nil }
-		state.ragebot._serverCFrameController = controller
-		controller.heartbeat = RunService.Heartbeat:Connect(function()
-			local activeRoot, targetCFrame = controller.root, controller.desired
-			if targetCFrame and activeRoot and activeRoot.Parent then
-				if controller.oldCFrame == nil then controller.oldRoot, controller.oldCFrame = activeRoot, activeRoot.CFrame end
-				activeRoot.CFrame = targetCFrame
-			end
-		end)
-		controller.renderStepName = "SuiteRagebotServerCFrame"
-		RunService:BindToRenderStep(controller.renderStepName, Enum.RenderPriority.First.Value, function()
-			local oldRoot, oldCFrame = controller.oldRoot, controller.oldCFrame
-			controller.oldRoot, controller.oldCFrame = nil, nil
-			if oldRoot and oldRoot.Parent and oldCFrame then oldRoot.CFrame = oldCFrame end
-			if controller.clearRequested then
-				if controller.heartbeat then controller.heartbeat:Disconnect() end
-				if controller.renderStepName then pcall(function() RunService:UnbindFromRenderStep(controller.renderStepName) end) end
-				state.ragebot._serverCFrameController = nil
-			end
-		end)
-	end
-	controller.root, controller.desired = root, desiredCFrame
-	controller.clearRequested = false
-	return true
-end
-state.ragebot.clearServerCFrame = function()
-	local controller = state.ragebot._serverCFrameController
-	if not controller then return end
-	controller.desired = nil
-	controller.clearRequested = true
-	local oldRoot, oldCFrame = controller.oldRoot, controller.oldCFrame
-	controller.oldRoot, controller.oldCFrame = nil, nil
-	local skipRestore = state.ragebot._skipServerCFrameRestore == true
-	state.ragebot._skipServerCFrameRestore = nil
-	if not skipRestore and oldRoot and oldRoot.Parent and oldCFrame then
-		pcall(function() oldRoot.CFrame = oldCFrame end)
-	end
-	if controller.heartbeat then controller.heartbeat:Disconnect() end
-	if controller.renderStepName then pcall(function() RunService:UnbindFromRenderStep(controller.renderStepName) end) end
-	state.ragebot._serverCFrameController = nil
-end
 local function ragebotFindHidePart(root, character, searchPosition, excludedPart, excludedCharacter)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
 	ragebotOverlapParams.FilterDescendantsInstances = { character }
@@ -5631,10 +5586,9 @@ local function ragebotTeleportToHidePart(root, character)
 	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
-		-- Run the existing local teleport and server-CFrame staging together.
+		-- Use the normal local character teleport.
 		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
 		root.CFrame = destination
-		state.ragebot.setServerCFrame(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -5708,7 +5662,6 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	local destination = state.ragebot.attackPartCFrame(part)
 	local moved = pcall(function()
 		character:PivotTo(destination)
-		state.ragebot.setServerCFrame(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -5874,7 +5827,6 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	local ok = pcall(function()
 		local targetCFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
 		root.CFrame = targetCFrame
-		state.ragebot.setServerCFrame(root, targetCFrame)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	if ok then state.ragebot.aimAt(targetRoot) end
@@ -5948,7 +5900,6 @@ local function ragebotTeleportBehindEnemy(root, targetRoot)
 		else
 			root.Position = destination
 		end
-		state.ragebot.setServerCFrame(root, targetTransform)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
@@ -6104,8 +6055,7 @@ state.ragebot.readAmmo = function()
 end
 
 state.ragebot.resetCycle = function()
-	state.ragebot.clearServerCFrame()
-	-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
+		-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
 	state.ragebot._mouseResidual = Vector2.zero
 	state.ragebot._cameraOverrideActive = false
 	state.ragebot._statusActive = false
@@ -6423,7 +6373,6 @@ state.ragebot.step = function()
 				pcall(function()
 					local hideCFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
 					root.CFrame = hideCFrame
-					state.ragebot.setServerCFrame(root, hideCFrame)
 					root.AssemblyLinearVelocity = Vector3.zero
 					root.AssemblyAngularVelocity = Vector3.zero
 				end)
