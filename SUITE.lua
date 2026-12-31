@@ -7188,67 +7188,7 @@ end
 end)()
 ]====]
 
--- Re-fetch the current master launcher on every manual re-execution as well as
--- on teleport. The one-shot environment flag lets the freshly downloaded copy
--- pass through this bootstrap exactly once instead of recursively downloading.
-local bootstrapEnv = (getgenv and getgenv()) or _G
-if not bootstrapEnv.__SuiteRemoteBootstrap then
-    bootstrapEnv.__SuiteRemoteBootstrap = true
-    local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
-    local latestSource
-    local requestFunction =
-        (typeof(request) == "function" and request)
-        or (typeof(http_request) == "function" and http_request)
-        or (typeof(syn) == "table" and typeof(syn.request) == "function" and syn.request)
-    if requestFunction then
-        local ok, response = pcall(requestFunction, {
-            Url = latestUrl, Method = "GET",
-            Headers = { ["Cache-Control"] = "no-cache, no-store, max-age=0", ["Pragma"] = "no-cache" },
-        })
-        if ok and type(response) == "table" then
-            local status = tonumber(response.StatusCode or response.Status)
-            local body = response.Body or response.body
-            if (not status or (status >= 200 and status < 300))
-                and type(body) == "string" and #body > 10000
-                and body:find("local SUITE_SOURCE = [====[", 1, true) then
-                latestSource = body
-            end
-        end
-    end
-    if not latestSource then
-        local ok, body = pcall(function() return game:HttpGet(latestUrl, true) end)
-        if ok and type(body) == "string" and #body > 10000
-            and body:find("local SUITE_SOURCE = [====[", 1, true) then
-            latestSource = body
-        end
-    end
-    if latestSource then
-        suiteLog("Downloaded latest launcher (" .. #latestSource .. " bytes); compiling")
-        local compiler = loadstring or load
-        if type(compiler) ~= "function" then
-            suiteLog("ERROR: loadstring/load is unavailable")
-        else
-            local compileOk, latestChunk, latestError = pcall(compiler, latestSource)
-            if compileOk and type(latestChunk) == "function" then
-                suiteLog("Remote launcher compiled; starting suite")
-                local ran, runError = pcall(latestChunk)
-                bootstrapEnv.__SuiteRemoteBootstrap = nil
-                if not ran then suiteLog("REMOTE RUNTIME ERROR: " .. tostring(runError)) end
-                return
-            else
-                suiteLog("REMOTE COMPILE ERROR: " .. tostring(compileOk and latestError or latestChunk))
-            end
-        end
-    else
-        suiteLog("Remote refresh unavailable; using embedded fallback")
-    end
-    bootstrapEnv.__SuiteRemoteBootstrap = nil
-else
-    bootstrapEnv.__SuiteRemoteBootstrap = nil
-end
 
--- Embedded fallback, or the downloaded copy after it passes the bootstrap guard.
 local run = loadstring or load
 if type(run) ~= "function" then
     
