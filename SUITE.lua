@@ -4299,7 +4299,7 @@ local function makeSubtabGroup(parent, names, defaultName)
 		underline.Name = "ActiveUnderline"
 		underline.AnchorPoint = Vector2.new(0.5, 1)
 		underline.Position = UDim2.new(0.5, 0, 1, -1)
-		underline.Size = UDim2.fromOffset(38, 2)
+		underline.Size = UDim2.fromOffset(50, 2)
 		underline.BorderSizePixel = 0
 		underline.Visible = name == defaultName
 		underline.ZIndex = 12
