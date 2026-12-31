@@ -1000,8 +1000,14 @@ local function triggerbotStep()
 			if not fighterController then triggerbotReset(); return end
 			local fighter = fighterController:GetFighter(LocalPlayer)
 			local equipped = fighter and fighter.ItemBehaviors and fighter.ItemBehaviors:GetEquipped()
-			local scoped = equipped and equipped.__type == "Gun" and equipped:IsFullyAiming()
-			if not scoped then triggerbotReset(); return end
+			local aimingMethod = equipped and equipped.IsFullyAiming
+			-- Some weapon behavior objects do not expose the Gun __type field
+			-- consistently. Use the actual aiming method when available rather
+			-- than requiring that extra type marker; tolerate unsupported methods.
+			if type(aimingMethod) == "function" then
+				local aimOk, scoped = pcall(aimingMethod, equipped)
+				if aimOk and scoped == false then triggerbotReset(); return end
+			end
 		end
 
 		-- Include player characters in the acquisition ray so disabling Wall
@@ -4751,7 +4757,7 @@ do
 	addToggle(section, "Team check", function() return state.combat.triggerbotTeamCheck end, function(v) state.combat.triggerbotTeamCheck = v end)
 	addToggle(section, "Wall check", function() return state.combat.triggerbotWallCheck end, function(v) state.combat.triggerbotWallCheck = v end)
 	addToggle(section, "Scope check", function() return state.combat.triggerbotScopeCheck end, function(v) state.combat.triggerbotScopeCheck = v end)
-	addSlider(section, "Reaction time", 0, 500, function() return state.combat.triggerbotReactionTimeMs end, function(v)
+	addSlider(section, "Reaction time (ms)", 0, 500, function() return state.combat.triggerbotReactionTimeMs end, function(v)
 		state.combat.triggerbotReactionTimeMs = math.floor(v + 0.5)
 	end, "ms", 1, function(v) return tostring(math.floor(v + 0.5)) .. "ms" end)
 end
