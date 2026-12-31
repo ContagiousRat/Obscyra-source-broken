@@ -4023,7 +4023,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.0.0"
+buildCommitLabel.Text = "1.5.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7078,7 +7078,7 @@ for attempt = 1, 3 do
 
 	-- Method 1: executor HTTP request against GitHub's Contents API.
 	if not source and requestFunction then
-		local url = "https://api.github.com/repos/ContagiousRat/Obscyra-source-broken/contents/SUITE.lua?ref=master&nocache=" .. nonce
+		local url = "https://api.github.com/repos/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/contents/SUITE.lua?ref=master&nocache=" .. nonce
 		local ok, response = pcall(requestFunction, {
 			Url = url,
 			Method = "GET",
@@ -7107,7 +7107,7 @@ for attempt = 1, 3 do
 
 	-- Method 2: Roblox's native HttpGet against the raw master file.
 	if not source then
-		local url = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+		local url = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return game:HttpGet(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -7118,7 +7118,7 @@ for attempt = 1, 3 do
 
 	-- Method 3: HttpService:GetAsync against jsDelivr's GitHub mirror.
 	if not source then
-		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/Obscyra-source-broken@master/SUITE.lua?nocache=" .. nonce
+		local url = "https://cdn.jsdelivr.net/gh/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA@master/SUITE.lua?nocache=" .. nonce
 		local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
 		if ok and validSuiteSource(body) then
 			source = body
@@ -7189,7 +7189,7 @@ local bootstrapEnv = (getgenv and getgenv()) or _G
 if not bootstrapEnv.__SuiteRemoteBootstrap then
     bootstrapEnv.__SuiteRemoteBootstrap = true
     local nonce = tostring(DateTime.now().UnixTimestampMillis) .. "-" .. tostring(math.random(100000, 999999))
-    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/Obscyra-source-broken/master/SUITE.lua?nocache=" .. nonce
+    local latestUrl = "https://raw.githubusercontent.com/ContagiousRat/fortnitefortniteOBSCYRA-OBSCYRA/master/SUITE.lua?nocache=" .. nonce
     local latestSource
     local requestFunction =
         (typeof(request) == "function" and request)
