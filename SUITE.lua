@@ -971,6 +971,8 @@ local function triggerbotReset()
 	stopTriggerbotFiring()
 end
 
+local triggerbotRmbHeldSince = nil
+
 local function triggerbotStep()
 	local combat = state.combat
 	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused)
@@ -981,43 +983,19 @@ local function triggerbotStep()
 
 	local ok = pcall(function()
 		if combat.triggerbotScopeCheck then
-			local fighterController = nil
-			pcall(function()
-				local env = type(getgenv) == "function" and getgenv() or nil
-				local candidate = env and rawget(env, "FighterController")
-				if candidate and type(candidate.GetFighter) == "function" then
-					fighterController = candidate
-				end
+			-- Treat RMB held continuously for more than 0.5 seconds as scoped.
+			-- Reset the timer immediately when RMB is released.
+			local rmbDown = false
+			local inputOk, pressed = pcall(function()
+				return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 			end)
-			if not fighterController then
-				pcall(function()
-					local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
-					local controllers = scripts and scripts:FindFirstChild("Controllers")
-					local module = controllers and controllers:FindFirstChild("FighterController")
-					if module then fighterController = module:IsA("ModuleScript") and require(module) or module end
-				end)
+			if inputOk then rmbDown = pressed == true end
+			if rmbDown then
+				triggerbotRmbHeldSince = triggerbotRmbHeldSince or os.clock()
+			else
+				triggerbotRmbHeldSince = nil
 			end
-			if not fighterController then triggerbotReset(); return end
-			local fighterOk, fighter = pcall(function()
-				return fighterController:GetFighter(LocalPlayer)
-			end)
-			local equipped
-			if fighterOk and fighter and fighter.ItemBehaviors then
-				local equippedOk, current = pcall(function()
-					return fighter.ItemBehaviors:GetEquipped()
-				end)
-				if equippedOk then equipped = current end
-			end
-			-- Scope check is fail-closed: only an explicit true from the equipped
-			-- weapon's aiming method permits a shot. Missing controllers, weapons,
-			-- methods, errors, nil, and false all block firing.
-			local aimingMethod = equipped and equipped.IsFullyAiming
-			if type(aimingMethod) ~= "function" then
-				triggerbotReset()
-				return
-			end
-			local aimOk, scoped = pcall(aimingMethod, equipped)
-			if not aimOk or scoped ~= true then
+			if not triggerbotRmbHeldSince or os.clock() - triggerbotRmbHeldSince <= 0.5 then
 				triggerbotReset()
 				return
 			end
