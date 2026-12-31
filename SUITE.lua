@@ -4288,10 +4288,24 @@ local function setDeviceSpoofEnabled(enabled)
 			assert(type(debug) == "table" and type(debug.getupvalues) == "function"
 				and type(debug.getupvalue) == "function" and type(debug.setupvalue) == "function",
 				"Kicia's device spoof requires debug.getupvalues, debug.getupvalue, and debug.setupvalue")
-			local playerScripts = LocalPlayer:WaitForChild("PlayerScripts")
-			local controllers = playerScripts:WaitForChild("Controllers")
-			local controlsController = require(controllers:WaitForChild("ControlsController"))
-			local fighterController = require(controllers:WaitForChild("FighterController"))
+			-- Match Kicia's module resolver: it clonerefs the PlayerScripts
+			-- hierarchy before requiring controller modules. Mixing a raw
+			-- Instance reference with a cloned reference can produce a different
+			-- module identity in some executors.
+			local cloneReference = cloneref
+			if type(cloneReference) ~= "function" then
+				local env = getgenv and getgenv() or nil
+				cloneReference = env and env.cloneref or nil
+			end
+			if type(cloneReference) ~= "function" then
+				cloneReference = function(instance) return instance end
+			end
+			local playerScripts = cloneReference(LocalPlayer:WaitForChild("PlayerScripts"))
+			local controllers = cloneReference(playerScripts:WaitForChild("Controllers"))
+			local controlsModule = cloneReference(controllers:WaitForChild("ControlsController"))
+			local fighterModule = cloneReference(controllers:WaitForChild("FighterController"))
+			local controlsController = require(controlsModule)
+			local fighterController = require(fighterModule)
 			local controllerMeta = getmetatable(fighterController)
 			local indexTable = controllerMeta and controllerMeta.__index
 			local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
