@@ -4308,45 +4308,24 @@ local function setDeviceSpoofEnabled(enabled)
 			local fighterController = require(fighterModule)
 			local controllerMeta = getmetatable(fighterController)
 			local indexTable = controllerMeta and controllerMeta.__index
-			local replicateControls = type(indexTable) == "table" and indexTable._ReplicateControls
+			local replicateControls = type(indexTable) == "table" and rawget(indexTable, "_ReplicateControls")
 			assert(type(replicateControls) == "function", "FighterController._ReplicateControls was not found")
 
-			-- Resolve the captured module using both executor debug API shapes:
-			-- some return a value array from getupvalues, while others expose
-			-- name/value pairs only through getupvalue(index).
+			-- Match Kicia's generalized-iterator scan exactly. In Luau,
+			-- debug.getupvalues may return an iterator tuple rather than a table;
+			-- treating it as a plain table silently misses every capture.
 			local upvalueIndex, originalValue
-			local upvaluesOk, upvalues = pcall(debug.getupvalues, replicateControls)
-			if upvaluesOk and type(upvalues) == "table" then
-				for index, value in next, upvalues do
+			local scanOk, scanError = pcall(function()
+				for index, value in debug.getupvalues(replicateControls) do
 					if value == controlsController then
 						upvalueIndex, originalValue = index, value
 						break
-					elseif type(value) == "table" then
-						-- Accommodate executors that return {name=..., value=...}
-					-- records rather than the raw upvalue value.
-					local candidate = rawget(value, "value") or rawget(value, 2)
-					local candidateName = rawget(value, "name") or rawget(value, 1)
-					if candidate == controlsController or (candidateName == "controlsController" and type(candidate) == "table") then
-						upvalueIndex, originalValue = index, candidate
-						break
 					end
 				end
-			end
-			end
-			if upvalueIndex == nil then
-				for index = 1, 128 do
-					local readOk, upvalueName, upvalueValue = pcall(debug.getupvalue, replicateControls, index)
-					if not readOk or upvalueName == nil then break end
-					if upvalueValue == controlsController
-						or (upvalueName == "controlsController" and type(upvalueValue) == "table") then
-						upvalueIndex, originalValue = index, upvalueValue
-						break
-					end
-				end
-			end
+			end)
+			assert(scanOk, "Could not enumerate _ReplicateControls upvalues: " .. tostring(scanError))
 			assert(upvalueIndex ~= nil and type(originalValue) == "table",
-				"ControlsController upvalue was not found in _ReplicateControls (executor upvalue format/module identity mismatch)")
-
+				"ControlsController upvalue was not found in _ReplicateControls (Kicia-style scan found no exact module match)")
 			local spoofedControls = setmetatable({}, {
 				__index = function(_, key)
 					if key == "CurrentControls" then
