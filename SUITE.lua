@@ -132,6 +132,9 @@ local state = {
 		wallCheck = true,
 		triggerbotEnabled = false,
 		triggerbotScopeCheck = true,
+		triggerbotTeamCheck = true,
+		triggerbotWallCheck = true,
+		triggerbotReactionTimeMs = 0,
 		fovEnabled = true,
 		fovRadius = 250,
 	},
@@ -929,6 +932,8 @@ end
 -- -> optional IsFullyAiming() scope gate -> FighterState:Input("StartShooting").
 local triggerbotFighterController
 local triggerbotLastTarget = nil
+local triggerbotPendingTarget = nil
+local triggerbotPendingSince = nil
 local function getTriggerbotFighter()
 	if not triggerbotFighterController then
 		pcall(function()
@@ -958,6 +963,8 @@ local function triggerbotStep()
 	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused)
 		or window.Visible then
 		triggerbotLastTarget = nil
+		triggerbotPendingTarget = nil
+		triggerbotPendingSince = nil
 		return
 	end
 	local ok = pcall(function()
@@ -985,11 +992,12 @@ local function triggerbotStep()
 		if not result then triggerbotLastTarget = nil return end
 		local character = result.Instance:FindFirstAncestorOfClass("Model")
 		local targetPlayer = character and Players:GetPlayerFromCharacter(character)
-		if not targetPlayer or not isValidTarget(targetPlayer, combat.teamCheck) then
+		if not targetPlayer or not isValidTarget(targetPlayer, combat.triggerbotTeamCheck) then
 			triggerbotLastTarget = nil
+			triggerbotPendingSince = nil
 			return
 		end
-		if combat.wallCheck and not result.Instance:IsDescendantOf(character) then
+		if combat.triggerbotWallCheck and not result.Instance:IsDescendantOf(character) then
 			triggerbotLastTarget = nil
 			return
 		end
@@ -998,10 +1006,19 @@ local function triggerbotStep()
 			triggerbotLastTarget = nil
 			return
 		end
-		-- Match Kicia: keep issuing StartShooting while the crosshair remains
-		-- on a valid enemy; the game's weapon controller owns shot cadence.
-		fighterState:Input("StartShooting")
-		triggerbotLastTarget = targetPlayer
+		-- Start the reaction timer on acquisition/change. Fire only after
+		-- the configured delay has elapsed and the target is still under aim.
+		if triggerbotPendingTarget ~= targetPlayer then
+			triggerbotPendingTarget = targetPlayer
+			triggerbotPendingSince = os.clock()
+			triggerbotLastTarget = nil
+			return
+		end
+		local delaySeconds = math.max(0, tonumber(combat.triggerbotReactionTimeMs) or 0) / 1000
+		if os.clock() - (triggerbotPendingSince or os.clock()) >= delaySeconds then
+			fighterState:Input("StartShooting")
+			triggerbotLastTarget = targetPlayer
+		end
 	end)
 	if not ok then
 		triggerbotLastTarget = nil
@@ -4684,13 +4701,25 @@ do
 	addDropdown(section, "Target part", TARGET_PARTS, function() return state.combat.targetPartIndex end, function(i) state.combat.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.combat.teamCheck end, function(v) state.combat.teamCheck = v end)
 	addToggle(section, "Wall check", function() return state.combat.wallCheck end, function(v) state.combat.wallCheck = v end)
-	addToggle(section, "Triggerbot", function() return state.combat.triggerbotEnabled end, function(v)
-		state.combat.triggerbotEnabled = v
-		triggerbotLastTarget = nil
-	end)
-	addToggle(section, "Triggerbot scope check", function() return state.combat.triggerbotScopeCheck end, function(v) state.combat.triggerbotScopeCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.combat.fovEnabled end, function(v) state.combat.fovEnabled = v end, "fovAim")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.combat.fovRadius end, function(v) state.combat.fovRadius = v end)
+end
+
+-- Combat: Triggerbot
+do
+	local section = makeSection(combatTargetingContent, "Triggerbot")
+	addToggle(section, "Enabled", function() return state.combat.triggerbotEnabled end, function(v)
+		state.combat.triggerbotEnabled = v
+		triggerbotLastTarget = nil
+		triggerbotPendingTarget = nil
+		triggerbotPendingSince = nil
+	end)
+	addToggle(section, "Team check", function() return state.combat.triggerbotTeamCheck end, function(v) state.combat.triggerbotTeamCheck = v end)
+	addToggle(section, "Wall check", function() return state.combat.triggerbotWallCheck end, function(v) state.combat.triggerbotWallCheck = v end)
+	addToggle(section, "Scope check", function() return state.combat.triggerbotScopeCheck end, function(v) state.combat.triggerbotScopeCheck = v end)
+	addSlider(section, "Reaction time", 0, 500, function() return state.combat.triggerbotReactionTimeMs end, function(v)
+		state.combat.triggerbotReactionTimeMs = math.floor(v + 0.5)
+	end, "ms", 1, function(v) return tostring(math.floor(v + 0.5)) .. "ms" end)
 end
 
 -- Combat: Silent aim
