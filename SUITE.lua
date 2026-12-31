@@ -1012,7 +1012,7 @@ local function ensureSilentHooks()
 		local ok, hookError = pcall(function()
 			local oldIndex
 			oldIndex = hookmetamethod(game, "__index", wrap(function(self, key)
-				local target = silentHookState.target
+				local target = silentHookState.ragebotTarget or silentHookState.target
 				if target and key == "ViewportSize" and self == Camera and not checkcaller() then
 					local targetScreen, onScreen = Camera:WorldToViewportPoint(target.Position)
 					if onScreen and targetScreen.Z > 0 then
@@ -6055,7 +6055,9 @@ state.ragebot.readAmmo = function()
 end
 
 state.ragebot.resetCycle = function()
-		-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
+	-- Clear the Ragebot override so normal Silent Aim can resume cleanly.
+	silentHookState.ragebotTarget = nil
+	-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
 	state.ragebot._mouseResidual = Vector2.zero
 	state.ragebot._cameraOverrideActive = false
 	state.ragebot._statusActive = false
@@ -6091,6 +6093,8 @@ end
 ragebotCleanup = state.ragebot.resetCycle
 
 state.ragebot.step = function()
+	-- Silent Aim redirection is active only during the Ragebot attack interval.
+	silentHookState.ragebotTarget = nil
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -6389,6 +6393,14 @@ state.ragebot.step = function()
 			state.ragebot.zeroVelocity(root)
 		end
 	else
+		-- Reuse the existing ViewportSize-based Silent Aim redirection while
+		-- Ragebot is in its attack phase, using Silent Aim's configured target part.
+		ensureSilentHooks()
+		silentHookState.ragebotTarget = getAimPart(
+			targetRoot.Parent,
+			state.silent.targetPartIndex,
+			crosshairPosition()
+		) or targetRoot
 		if state.ragebot.knifeBackstab then
 			ragebotAttackIntroPending = false
 			ragebotTeleportBehindEnemy(root, targetRoot)
