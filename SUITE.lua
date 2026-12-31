@@ -144,6 +144,7 @@ local state = {
 		stickyAim = true,
 		targetPartIndex = 1,
 		teamCheck = true,
+		wallCheck = true,
 		fovEnabled = true,
 		fovRadius = 150,
 	},
@@ -897,13 +898,13 @@ local function hasLineOfSight(targetPart, targetCharacter)
 	return result ~= nil and result.Instance ~= nil and result.Instance:IsDescendantOf(targetCharacter)
 end
 
-local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
+local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer, wallCheck)
 	local crosshair = crosshairPosition()
 	-- Once acquired, sticky aim keeps this player regardless of FOV-circle distance.
 	-- The lock only breaks when the player/character is no longer a valid target.
 	if lockedPlayer then
 		local lockedPart = targetPartInFov(lockedPlayer, nil, partIndex, teamCheck, crosshair)
-		if lockedPart and (not state.combat.wallCheck or hasLineOfSight(lockedPart, lockedPlayer.Character)) then
+		if lockedPart and (not wallCheck or hasLineOfSight(lockedPart, lockedPlayer.Character)) then
 			return lockedPart, lockedPlayer
 		end
 	end
@@ -912,7 +913,7 @@ local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer)
 	for _, player in ipairs(Players:GetPlayers()) do
 		if isValidTarget(player, teamCheck) then
 			local part = getAimPart(player.Character, partIndex, crosshair)
-			if part and (not state.combat.wallCheck or hasLineOfSight(part, player.Character)) then
+			if part and (not wallCheck or hasLineOfSight(part, player.Character)) then
 				local screen, onScreen = Camera:WorldToViewportPoint(part.Position)
 				if onScreen and screen.Z > 0 then
 					local distance = (Vector2.new(screen.X, screen.Y) - crosshair).Magnitude
@@ -1208,7 +1209,8 @@ local function silentStep(dt)
 				radius,
 				silent.targetPartIndex,
 				silent.teamCheck,
-				lockedPlayer
+				lockedPlayer,
+				silent.wallCheck
 			)
 		end
 	else
@@ -4770,6 +4772,7 @@ do
 	end)
 	addDropdown(section, "Target part", TARGET_PARTS, function() return state.silent.targetPartIndex end, function(i) state.silent.targetPartIndex = i end)
 	addToggle(section, "Team check", function() return state.silent.teamCheck end, function(v) state.silent.teamCheck = v end)
+	addToggle(section, "Wall check", function() return state.silent.wallCheck end, function(v) state.silent.wallCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
 end
