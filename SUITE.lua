@@ -1556,7 +1556,7 @@ local function loadConfig(name)
 	local currentCharacter = LocalPlayer.Character
 	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
 	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
-	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot or ragebotDeathLatched then
+	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot or state.ragebot._ragebotDeathLatched then
 		-- Do not reset Ragebot here: its death path owns cleanup and the game owns
 		-- the spectator-to-respawn camera transition. Keep only the latest request.
 		state._pendingConfigName = name
@@ -5697,40 +5697,40 @@ end
 -- Ragebot cycle
 ---------------------------------------------------------------------------
 
-local ragebotPhase = "hide"
-local ragebotRoundActive = false
-local ragebotResultLatched = false
-local ragebotDeathLatched = false
+local state.ragebot._ragebotPhase = "hide"
+local state.ragebot._ragebotRoundActive = false
+local state.ragebot._ragebotResultLatched = false
+local state.ragebot._ragebotDeathLatched = false
 -- A fresh execution may begin before the first round timer is rendered.
 -- Permit the first observed 1:30, then require a post-result timer transition
 -- before any later round can arm.
 state.ragebot._roundSawTimerOffStart = true
-local ragebotAttackIntroPending = false
-local ragebotAttackIntroUntil = 0
-local ragebotAttackPart = nil
-local ragebotPhaseEndsAt = 0
-local ragebotWasActive = false
-local ragebotEngaged = false
-local ragebotOriginalCFrame = nil
-local ragebotVoidHidePosition = nil
-local ragebotReturnedToOriginal = false
-local ragebotMouseHeld = false
-local ragebotHidePart = nil
-local ragebotLastHealth = nil
+local state.ragebot._ragebotAttackIntroPending = false
+local state.ragebot._ragebotAttackIntroUntil = 0
+local state.ragebot._ragebotAttackPart = nil
+local state.ragebot._ragebotPhaseEndsAt = 0
+local state.ragebot._ragebotWasActive = false
+local state.ragebot._ragebotEngaged = false
+local state.ragebot._ragebotOriginalCFrame = nil
+local state.ragebot._ragebotVoidHidePosition = nil
+local state.ragebot._ragebotReturnedToOriginal = false
+local state.ragebot._ragebotMouseHeld = false
+local state.ragebot._ragebotHidePart = nil
+local state.ragebot._ragebotLastHealth = nil
 state.ragebot._lagMarker = nil
 state.ragebot._lagRoot = nil
 state.ragebot._positionHistory = {}
-local ragebotNoclipOriginal = {}
-local ragebotOverlapParams = OverlapParams.new()
-ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
-ragebotOverlapParams.RespectCanCollide = true
-ragebotOverlapParams.MaxParts = 0
-local ragebotRaycastParams = RaycastParams.new()
-ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
-ragebotRaycastParams.RespectCanCollide = true
+local state.ragebot._ragebotNoclipOriginal = {}
+local state.ragebot._ragebotOverlapParams = OverlapParams.new()
+state.ragebot._ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
+state.ragebot._ragebotOverlapParams.RespectCanCollide = true
+state.ragebot._ragebotOverlapParams.MaxParts = 0
+local state.ragebot._ragebotRaycastParams = RaycastParams.new()
+state.ragebot._ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+state.ragebot._ragebotRaycastParams.RespectCanCollide = true
 
-local function ragebotSetMouseHeld(held)
-	if ragebotMouseHeld == held then return end
+state.ragebot.ragebotSetMouseHeld = function(held)
+	if state.ragebot._ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
 	if held then
 		state.ragebot.mouseButton = state.ragebot.knifeBackstab and 1 or 0
@@ -5740,48 +5740,48 @@ local function ragebotSetMouseHeld(held)
 		VIM:SendMouseButtonEvent(mousePosition.X, mousePosition.Y, button, held, game, 0)
 	end)
 	if ok then
-		ragebotMouseHeld = held
+		state.ragebot._ragebotMouseHeld = held
 		if not held then state.ragebot.mouseButton = nil end
 	end
 end
 
-local ragebotClickSpamActive = false
-local ragebotClickSpamGeneration = 0
-local function ragebotSetClickSpam(enabled)
+local state.ragebot._ragebotClickSpamActive = false
+local state.ragebot._ragebotClickSpamGeneration = 0
+state.ragebot.ragebotSetClickSpam = function(enabled)
 	if enabled then
-		if ragebotClickSpamActive then return end
-		ragebotClickSpamGeneration += 1
-		local generation = ragebotClickSpamGeneration
-		ragebotClickSpamActive = true
+		if state.ragebot._ragebotClickSpamActive then return end
+		state.ragebot._ragebotClickSpamGeneration += 1
+		local generation = state.ragebot._ragebotClickSpamGeneration
+		state.ragebot._ragebotClickSpamActive = true
 		task.spawn(function()
-			while generation == ragebotClickSpamGeneration and ragebotClickSpamActive
-				and ragebotRoundActive and state.ragebot._roundGate
+			while generation == state.ragebot._ragebotClickSpamGeneration and state.ragebot._ragebotClickSpamActive
+				and state.ragebot._ragebotRoundActive and state.ragebot._roundGate
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
-				and ragebotPhase == "attack" do
-				ragebotSetMouseHeld(true)
-				ragebotSetMouseHeld(false)
+				and state.ragebot._ragebotPhase == "attack" do
+				state.ragebot.ragebotSetMouseHeld(true)
+				state.ragebot.ragebotSetMouseHeld(false)
 				task.wait(0.005)
 			end
 			-- An old worker must never clear the active flag belonging to a
 			-- newer config/cycle or continue sending input after a config switch.
-			if generation == ragebotClickSpamGeneration then
-				ragebotSetMouseHeld(false)
-				ragebotClickSpamActive = false
+			if generation == state.ragebot._ragebotClickSpamGeneration then
+				state.ragebot.ragebotSetMouseHeld(false)
+				state.ragebot._ragebotClickSpamActive = false
 			end
 		end)
 	else
-		ragebotClickSpamGeneration += 1
-		ragebotClickSpamActive = false
-		ragebotSetMouseHeld(false)
+		state.ragebot._ragebotClickSpamGeneration += 1
+		state.ragebot._ragebotClickSpamActive = false
+		state.ragebot.ragebotSetMouseHeld(false)
 	end
 end
 
-local function ragebotSetNoclip(enabled, character)
+state.ragebot.ragebotSetNoclip = function(enabled, character)
 	if enabled and character then
 		for _, descendant in ipairs(character:GetDescendants()) do
 			if descendant:IsA("BasePart") then
-				if ragebotNoclipOriginal[descendant] == nil then
-					ragebotNoclipOriginal[descendant] = descendant.CanCollide
+				if state.ragebot._ragebotNoclipOriginal[descendant] == nil then
+					state.ragebot._ragebotNoclipOriginal[descendant] = descendant.CanCollide
 				end
 				if descendant.CanCollide then
 					pcall(function() descendant.CanCollide = false end)
@@ -5790,19 +5790,19 @@ local function ragebotSetNoclip(enabled, character)
 		end
 		return
 	end
-	for part, originalCanCollide in pairs(ragebotNoclipOriginal) do
+	for part, originalCanCollide in pairs(state.ragebot._ragebotNoclipOriginal) do
 		if part and part.Parent then
 			pcall(function() part.CanCollide = originalCanCollide end)
 		end
-		ragebotNoclipOriginal[part] = nil
+		state.ragebot._ragebotNoclipOriginal[part] = nil
 	end
 end
 
-local function ragebotFindHidePart(root, character, searchPosition, excludedPart, excludedCharacter)
+state.ragebot.ragebotFindHidePart = function(root, character, searchPosition, excludedPart, excludedCharacter)
 	searchPosition = typeof(searchPosition) == "Vector3" and searchPosition or root.Position
-	ragebotOverlapParams.FilterDescendantsInstances = { character }
+	state.ragebot._ragebotOverlapParams.FilterDescendantsInstances = { character }
 	local ok, parts = pcall(function()
-		return workspace:GetPartBoundsInRadius(searchPosition, 300, ragebotOverlapParams)
+		return workspace:GetPartBoundsInRadius(searchPosition, 300, state.ragebot._ragebotOverlapParams)
 	end)
 	if not ok or type(parts) ~= "table" then return nil end
 
@@ -5821,14 +5821,14 @@ local function ragebotFindHidePart(root, character, searchPosition, excludedPart
 	end
 	return bestPart
 end
-local function ragebotTeleportToHidePart(root, character)
-	local part = ragebotHidePart
+state.ragebot.ragebotTeleportToHidePart = function(root, character)
+	local part = state.ragebot._ragebotHidePart
 	if not (part and part.Parent and part:IsA("BasePart") and part.CanCollide
 		and part.Transparency < 1 and part.LocalTransparencyModifier < 1
 		and part.Size.X >= 5 and part.Size.Y >= 5 and part.Size.Z >= 5) then
-		local searchPosition = ragebotOriginalCFrame and ragebotOriginalCFrame.Position or root.Position
-		part = ragebotFindHidePart(root, character, searchPosition)
-		ragebotHidePart = part
+		local searchPosition = state.ragebot._ragebotOriginalCFrame and state.ragebot._ragebotOriginalCFrame.Position or root.Position
+		part = state.ragebot.ragebotFindHidePart(root, character, searchPosition)
+		state.ragebot._ragebotHidePart = part
 	end
 	if not part or not part.Parent then return false end
 	return pcall(function()
@@ -5869,9 +5869,9 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 
 	-- Query world parts out to 2,000 studs. Measure from each part's CENTER
 	-- to the enemy head, not from its surface or bounding-box edge.
-	ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
+	state.ragebot._ragebotOverlapParams.FilterDescendantsInstances = { character, enemyCharacter }
 	local ok, nearbyParts = pcall(function()
-		return workspace:GetPartBoundsInRadius(referencePosition, 2000, ragebotOverlapParams)
+		return workspace:GetPartBoundsInRadius(referencePosition, 2000, state.ragebot._ragebotOverlapParams)
 	end)
 	if not ok or type(nearbyParts) ~= "table" then return false end
 
@@ -5896,14 +5896,14 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	-- Otherwise choose the closest-center part of any size within 2,000 studs.
 	local part = nearestFittingPart or nearestAnyPart
 	if not part or not part.Parent then
-		ragebotAttackPart = nil
+		state.ragebot._ragebotAttackPart = nil
 		return false
 	end
-	ragebotAttackPart = part
+	state.ragebot._ragebotAttackPart = part
 
 	-- Noclip before moving; pivot the entire avatar to the part center and
 	-- clear linear/angular velocity on every frame of the attack interval.
-	ragebotSetNoclip(true, character)
+	state.ragebot.ragebotSetNoclip(true, character)
 	local destination = state.ragebot.attackPartCFrame(part)
 	local moved = pcall(function()
 		root.CFrame = destination
@@ -6325,21 +6325,21 @@ state.ragebot.resetCycle = function()
 	state.ragebot._katanaDeflectResumeRemaining = nil
 	state.ragebot._ammoWasEmpty = false
 	state.ragebot._lastAmmoTool = nil
-	ragebotSetClickSpam(false)
-	ragebotSetMouseHeld(false)
-	ragebotSetNoclip(false)
-	ragebotWasActive = false
-	ragebotEngaged = false
-	ragebotPhase = "hide"
-	ragebotAttackIntroPending = false
-	ragebotAttackIntroUntil = 0
-	ragebotAttackPart = nil
-	ragebotPhaseEndsAt = 0
-	ragebotOriginalCFrame = nil
-	ragebotVoidHidePosition = nil
-	ragebotHidePart = nil
-	ragebotLastHealth = nil
-	ragebotReturnedToOriginal = false
+	state.ragebot.ragebotSetClickSpam(false)
+	state.ragebot.ragebotSetMouseHeld(false)
+	state.ragebot.ragebotSetNoclip(false)
+	state.ragebot._ragebotWasActive = false
+	state.ragebot._ragebotEngaged = false
+	state.ragebot._ragebotPhase = "hide"
+	state.ragebot._ragebotAttackIntroPending = false
+	state.ragebot._ragebotAttackIntroUntil = 0
+	state.ragebot._ragebotAttackPart = nil
+	state.ragebot._ragebotPhaseEndsAt = 0
+	state.ragebot._ragebotOriginalCFrame = nil
+	state.ragebot._ragebotVoidHidePosition = nil
+	state.ragebot._ragebotHidePart = nil
+	state.ragebot._ragebotLastHealth = nil
+	state.ragebot._ragebotReturnedToOriginal = false
 	if unloadStarted and state.ragebot._lagMarker then
 		pcall(function() state.ragebot._lagMarker:Destroy() end)
 		state.ragebot._lagMarker = nil
@@ -6385,8 +6385,8 @@ state.ragebot.step = function()
 	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
 	if playerDead then
 		-- Death always overrides the timer, even if Ragebot had not armed yet.
-		ragebotDeathLatched = true
-		ragebotRoundActive = false
+		state.ragebot._ragebotDeathLatched = true
+		state.ragebot._ragebotRoundActive = false
 		state.ragebot._roundGate = false
 		-- Do not let resetCycle restore a staged pre-death CFrame onto the
 		-- dead character. Death must stop movement, not trigger a final move.
@@ -6398,19 +6398,19 @@ state.ragebot.step = function()
 		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 		return
 	end
-	if ragebotDeathLatched then
+	if state.ragebot._ragebotDeathLatched then
 		state.ragebot.resetCycle()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
 		state.ragebot._attackTargetRoot = nil
 		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 		if timerInStartWindow then return end
-		ragebotDeathLatched = false
+		state.ragebot._ragebotDeathLatched = false
 	end
 
 	-- The live Top.RoundResult status is the authoritative per-round outcome.
 	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
-	if ragebotRoundActive and resultShown then
+	if state.ragebot._ragebotRoundActive and resultShown then
 		-- Return to the position captured at the 1:30 start, before clearing cycle state.
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
@@ -6419,8 +6419,8 @@ state.ragebot.step = function()
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
-		ragebotResultLatched = true
-		ragebotRoundActive = false
+		state.ragebot._ragebotResultLatched = true
+		state.ragebot._ragebotRoundActive = false
 		state.ragebot._roundGate = false
 		state.ragebot._resultTimerMovedOffStart = false
 		state.ragebot.resetCycle()
@@ -6438,15 +6438,15 @@ state.ragebot.step = function()
 
 	-- After a result, ignore timer values until the timer has moved away from
 	-- 1:30. A later value in the 1:30-to-0:20 window starts the next round.
-	if ragebotResultLatched then
+	if state.ragebot._ragebotResultLatched then
 		if timerText ~= "" and timerText ~= "1:30" then
 			state.ragebot._resultTimerMovedOffStart = true
 		end
 		if state.ragebot._resultTimerMovedOffStart
 			and timerInStartWindow and not resultShown then
-			ragebotResultLatched = false
+			state.ragebot._ragebotResultLatched = false
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
-			ragebotRoundActive = true
+			state.ragebot._ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
 		else
 			state.ragebot.resetCycle()
@@ -6455,12 +6455,12 @@ state.ragebot.step = function()
 			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 			return
 		end
-	elseif not ragebotRoundActive then
+	elseif not state.ragebot._ragebotRoundActive then
 		-- The timer never carries a stale value between rounds in this game:
 		-- arm immediately when the live timer reads 1:30.
 		if timerInStartWindow and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
-			ragebotRoundActive = true
+			state.ragebot._ragebotRoundActive = true
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
@@ -6473,7 +6473,7 @@ state.ragebot.step = function()
 	-- The gate stays closed until both the 1:30 round start and an enemy
 	-- are detected. The live RoundResult WON/LOST status closes it immediately.
 
-	if resultShown and ragebotRoundActive then
+	if resultShown and state.ragebot._ragebotRoundActive then
 		-- Win/Lose text can be detected before the results frame becomes visible.
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
@@ -6482,15 +6482,15 @@ state.ragebot.step = function()
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
-		ragebotResultLatched = true
-		ragebotRoundActive = false
+		state.ragebot._ragebotResultLatched = true
+		state.ragebot._ragebotRoundActive = false
 		state.ragebot._resultTimerMovedOffStart = false
 	end
 
 	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
 	if root then state.ragebot.updateLagMarker(root) end
 	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
-	state.ragebot._roundGate = ragebotRoundActive and timerValue ~= nil
+	state.ragebot._roundGate = state.ragebot._ragebotRoundActive and timerValue ~= nil
 		and targetRoot ~= nil and not resultShown
 	if not state.ragebot._roundGate then
 		state.ragebot._statusActive = false
@@ -6515,31 +6515,31 @@ state.ragebot.step = function()
 	state.ragebot._attackTargetRoot = targetRoot
 	if not targetRoot then
 		state.ragebot._attackTargetRoot = nil
-		ragebotSetMouseHeld(false)
-		ragebotSetNoclip(false)
-		if ragebotEngaged and ragebotOriginalCFrame and not ragebotReturnedToOriginal then
+		state.ragebot.ragebotSetMouseHeld(false)
+		state.ragebot.ragebotSetNoclip(false)
+		if state.ragebot._ragebotEngaged and state.ragebot._ragebotOriginalCFrame and not state.ragebot._ragebotReturnedToOriginal then
 			pcall(function()
-				root.CFrame = ragebotOriginalCFrame
+				root.CFrame = state.ragebot._ragebotOriginalCFrame
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
-			ragebotReturnedToOriginal = true
+			state.ragebot._ragebotReturnedToOriginal = true
 		end
-		ragebotWasActive = false
-		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = 0
+		state.ragebot._ragebotWasActive = false
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotPhaseEndsAt = 0
 		return
 	end
 
 	local now = os.clock()
-	if not ragebotWasActive then
-		if not ragebotOriginalCFrame then
-			ragebotOriginalCFrame = root.CFrame
+	if not state.ragebot._ragebotWasActive then
+		if not state.ragebot._ragebotOriginalCFrame then
+			state.ragebot._ragebotOriginalCFrame = root.CFrame
 		end
-		ragebotLastHealth = humanoid.Health
-		ragebotEngaged = true
-		ragebotWasActive = true
-		ragebotPhase = "hide"
-		ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotLastHealth = humanoid.Health
+		state.ragebot._ragebotEngaged = true
+		state.ragebot._ragebotWasActive = true
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -6555,17 +6555,17 @@ state.ragebot.step = function()
 	-- that same primary Tool.Ammo.Value to refill.
 	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
-		ragebotPhase = "hide"
-		ragebotAttackIntroPending = false
-		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = math.huge
-		ragebotSetClickSpam(false)
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = math.huge
+		state.ragebot.ragebotSetClickSpam(false)
 	elseif state.ragebot._ammoWasEmpty then
 		state.ragebot._ammoWasEmpty = false
-		ragebotPhase = "hide"
-		ragebotAttackIntroPending = false
-		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = now + 1
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + 1
 	end
 
 	-- Pause the normal attack cycle while the current enemy is deflecting.
@@ -6577,69 +6577,69 @@ state.ragebot.step = function()
 		-- Save the exact phase and remaining time once, then freeze the cycle
 		-- while the target's katana is actively deflecting.
 		if not state.ragebot._katanaDeflectPaused then
-			state.ragebot._katanaDeflectResumePhase = ragebotPhase
-			state.ragebot._katanaDeflectResumeRemaining = math.max(0, ragebotPhaseEndsAt - now)
+			state.ragebot._katanaDeflectResumePhase = state.ragebot._ragebotPhase
+			state.ragebot._katanaDeflectResumeRemaining = math.max(0, state.ragebot._ragebotPhaseEndsAt - now)
 		end
 		state.ragebot._katanaDeflectPaused = true
-		ragebotPhase = "hide"
-		ragebotAttackIntroPending = false
-		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = math.huge
-		ragebotSetClickSpam(false)
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = math.huge
+		state.ragebot.ragebotSetClickSpam(false)
 	elseif state.ragebot._katanaDeflectPaused then
 		-- Resume the interrupted phase rather than forcing a fresh attack phase.
 		state.ragebot._katanaDeflectPaused = false
-		ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
-		ragebotAttackIntroPending = ragebotPhase == "attack" and state.ragebot.hideDuringAttack
-		ragebotAttackIntroUntil = now + 0.001
-		ragebotAttackPart = nil
-		ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
+		state.ragebot._ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
+		state.ragebot._ragebotAttackIntroPending = state.ragebot._ragebotPhase == "attack" and state.ragebot.hideDuringAttack
+		state.ragebot._ragebotAttackIntroUntil = now + 0.001
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
 		state.ragebot._katanaDeflectResumePhase = nil
 		state.ragebot._katanaDeflectResumeRemaining = nil
-		ragebotSetClickSpam(false)
+		state.ragebot.ragebotSetClickSpam(false)
 	end
 
-	if state.ragebot._ammoCount >= 1 and now >= ragebotPhaseEndsAt then
-		if ragebotPhase == "hide" then
-			ragebotPhase = "attack"
-			ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-			ragebotAttackIntroUntil = now + 0.001
-			ragebotAttackPart = nil
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
+	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+		if state.ragebot._ragebotPhase == "hide" then
+			state.ragebot._ragebotPhase = "attack"
+			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+			state.ragebot._ragebotAttackIntroUntil = now + 0.001
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		else
-			ragebotPhase = "hide"
-			ragebotVoidHidePosition = nil
-			ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotVoidHidePosition = nil
+			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 		end
 	end
 
-	if ragebotPhase == "hide" then
-		ragebotSetClickSpam(false)
+	if state.ragebot._ragebotPhase == "hide" then
+		state.ragebot.ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
-			if not ragebotVoidHidePosition and ragebotOriginalCFrame then
+			if not state.ragebot._ragebotVoidHidePosition and state.ragebot._ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
 				local radius = math.sqrt(math.random()) * 10000
 				local verticalOffset = (math.random() * 2 - 1) * 10000
-				local origin = ragebotOriginalCFrame.Position
-				ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 5000000 + verticalOffset, math.sin(angle) * radius)
+				local origin = state.ragebot._ragebotOriginalCFrame.Position
+				state.ragebot._ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 5000000 + verticalOffset, math.sin(angle) * radius)
 			end
-			if ragebotVoidHidePosition then
-				ragebotSetNoclip(false, character)
+			if state.ragebot._ragebotVoidHidePosition then
+				state.ragebot.ragebotSetNoclip(false, character)
 				pcall(function()
-					local hideCFrame = CFrame.lookAt(ragebotVoidHidePosition, ragebotVoidHidePosition + root.CFrame.LookVector)
+					local hideCFrame = CFrame.lookAt(state.ragebot._ragebotVoidHidePosition, state.ragebot._ragebotVoidHidePosition + root.CFrame.LookVector)
 					root.CFrame = hideCFrame
 					root.AssemblyLinearVelocity = Vector3.zero
 							end)
 			end
 		else
-		if ragebotLastHealth and humanoid.Health < ragebotLastHealth then
+		if state.ragebot._ragebotLastHealth and humanoid.Health < state.ragebot._ragebotLastHealth then
 			-- Damage means this hiding spot was compromised; choose a different valid part.
-			local nextPart = ragebotFindHidePart(root, character, root.Position, ragebotHidePart, nil)
-			if nextPart then ragebotHidePart = nextPart end
+			local nextPart = state.ragebot.ragebotFindHidePart(root, character, root.Position, state.ragebot._ragebotHidePart, nil)
+			if nextPart then state.ragebot._ragebotHidePart = nextPart end
 		end
-		ragebotLastHealth = humanoid.Health
-			ragebotSetNoclip(true, character)
-			ragebotTeleportToHidePart(root, character)
+		state.ragebot._ragebotLastHealth = humanoid.Health
+			state.ragebot.ragebotSetNoclip(true, character)
+			state.ragebot.ragebotTeleportToHidePart(root, character)
 			state.ragebot.zeroVelocity(root)
 		end
 	else
@@ -6652,34 +6652,34 @@ state.ragebot.step = function()
 			crosshairPosition()
 		) or targetRoot
 		if state.ragebot.knifeBackstab then
-			ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackIntroPending = false
 			state.ragebot.teleportBehindEnemy(root, targetRoot)
-			ragebotSetNoclip(false, character)
+			state.ragebot.ragebotSetNoclip(false, character)
 		elseif state.ragebot.hideDuringAttack then
-			ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackIntroPending = false
 			local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
 			if not movedToPart then
-				ragebotSetNoclip(false, character)
+				state.ragebot.ragebotSetNoclip(false, character)
 			end
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			state.ragebot.teleportAboveEnemy(root, targetRoot)
-			ragebotSetNoclip(false)
+			state.ragebot.ragebotSetNoclip(false)
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		state.ragebot.aimAt(targetRoot)
 		if state.ragebot.shootAutomatically and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
-			ragebotSetClickSpam(true)
+			state.ragebot.ragebotSetClickSpam(true)
 		else
-			ragebotSetClickSpam(false)
+			state.ragebot.ragebotSetClickSpam(false)
 		end
 		state.ragebot.zeroVelocity(root)
 	end
 
 	-- Randomize the full avatar orientation on every render frame while
 	-- voidhiding or during the attack phase.
-	if (ragebotPhase == "hide" and state.ragebot.voidhide)
-		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
+	if (state.ragebot._ragebotPhase == "hide" and state.ragebot.voidhide)
+		or (state.ragebot._ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
 			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
@@ -6974,7 +6974,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	-- Apply the latest queued config only after the living character is ready
 	-- AND Ragebot has cleared its death latch. This lets the existing death path
 	-- finish releasing input, noclip and camera steering before config merging.
-	if state._pendingConfigName and not ragebotDeathLatched then
+	if state._pendingConfigName and not state.ragebot._ragebotDeathLatched then
 		local pendingCharacter = LocalPlayer.Character
 		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
 		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
@@ -7007,9 +7007,9 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true and state.ragebot._statusActive == true
 		if state.ragebot._statusLabel.Visible then
 			local statusText
-			if ragebotWasActive and ragebotPhase == "hide" then
+			if state.ragebot._ragebotWasActive and state.ragebot._ragebotPhase == "hide" then
 				statusText = "Ragebot hiding"
-			elseif ragebotWasActive and ragebotPhase == "attack" and state.ragebot._statusTarget then
+			elseif state.ragebot._ragebotWasActive and state.ragebot._ragebotPhase == "attack" and state.ragebot._statusTarget then
 				statusText = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
 			else
 				statusText = "Ragebot searching for target"
