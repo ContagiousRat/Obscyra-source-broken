@@ -5831,17 +5831,25 @@ state.ragebot.aimAt = function(targetRoot)
 	end
 	if not aimPart or not aimPart:IsA("BasePart") then return end
 
-	-- Convert the target's screen-space error into mouse deltas. This changes
-	-- camera rotation only through normal input; no CFrame or position is written.
+	-- Convert target direction to relative mouse deltas. For targets in front
+	-- of the camera, use their viewport projection. For targets behind it, use
+	-- camera-local yaw/pitch so the direction remains valid at every angle.
+	-- This only sends mouse input; it never assigns Camera.CFrame or position.
 	local screen = Camera:WorldToViewportPoint(aimPart.Position)
-	-- Keep steering toward targets outside the viewport too. Roblox still
-	-- returns their projected coordinates while they are in front of the camera;
-	-- rejecting onScreen == false made Ragebot stop as soon as they left the view.
-	if screen.Z <= 0 then
-		state.ragebot._mouseResidual = Vector2.zero
-		return
+	local error
+	if screen.Z > 0 then
+		error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
+	else
+		local direction = (aimPart.Position - Camera.CFrame.Position).Unit
+		local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
+		local yaw = math.atan2(localDirection.X, -localDirection.Z)
+		local pitch = math.atan2(localDirection.Y,
+			math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
+		local viewport = Camera.ViewportSize
+		local focalLength = viewport.Y / (2 * math.tan(math.rad(Camera.FieldOfView) / 2))
+		-- Positive yaw turns right; positive pitch turns up (negative mouse Y).
+		error = Vector2.new(yaw * focalLength, -pitch * focalLength)
 	end
-	local error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
 	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.35
 	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
 	state.ragebot._mouseResidual = Vector2.new(residual.X - stepX, residual.Y - stepY)
