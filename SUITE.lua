@@ -4358,8 +4358,23 @@ local function setDeviceSpoofEnabled(enabled)
 					return originalValue[key]
 				end,
 			})
-			local setupOk, setupResult = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
-			assert(setupOk and setupResult ~= nil, "Could not replace ControlsController upvalue")
+			-- Executor implementations differ: some return the upvalue name,
+			-- while others return nil even when the assignment succeeds.
+			-- Verify the actual captured value instead of treating the return
+			-- value as the success signal.
+			local setupOk, setupError = pcall(debug.setupvalue, replicateControls, upvalueIndex, spoofedControls)
+			assert(setupOk, "Could not write ControlsController upvalue: " .. tostring(setupError))
+			local verifyOk, verifyError = pcall(function()
+				local foundReplacement = false
+				for index, value in debug.getupvalues(replicateControls) do
+					if index == upvalueIndex and value == spoofedControls then
+						foundReplacement = true
+						break
+					end
+				end
+				assert(foundReplacement, "executor did not retain the replacement upvalue")
+			end)
+			assert(verifyOk, "Could not verify ControlsController upvalue replacement: " .. tostring(verifyError))
 			deviceSpoofReplicate = function()
 				-- Kicia invokes _ReplicateControls through its identity wrapper
 				-- (thread identity 2). A plain call from the executor thread can
