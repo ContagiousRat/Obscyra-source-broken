@@ -556,6 +556,8 @@ local function unload()
 	state.movement.noclipEnabled = false
 	state.visuals.espEnabled = false
 	state.visuals.chams = false
+	state.world.deviceSpoofEnabled = false
+	pcall(setDeviceSpoofEnabled, false)
 	state.combat.fovEnabled = false
 	state.silent.fovEnabled = false
 	resetBind(state.combat.bind)
@@ -4502,6 +4504,9 @@ local function setDeviceSpoofEnabled(enabled)
 			end
 			assert(upvalueIndex ~= nil and type(originalValue) == "table",
 				"Could not identify the ControlsController capture in _ReplicateControls (no exact module match or compatible CurrentControls table)")
+			-- Preserve the exact platform active before spoofing, independently of
+			-- any later control replication performed while the proxy is installed.
+			local originalControlsPlatform = originalValue.CurrentControls
 			local spoofedControls = setmetatable({}, {
 				__index = function(_, key)
 					if key == "CurrentControls" then
@@ -4549,8 +4554,16 @@ local function setDeviceSpoofEnabled(enabled)
 				assert(callOk, "FighterController._ReplicateControls failed: " .. tostring(callError))
 			end
 			deviceSpoofRestore = function()
-				debug.setupvalue(replicateControls, upvalueIndex, originalValue)
-				pcall(replicateControls, fighterController)
+				-- Restore both the captured controller object and its original
+				-- platform value, then run the normal replication path again.
+				local restoreOk, restoreError = pcall(debug.setupvalue, replicateControls, upvalueIndex, originalValue)
+				assert(restoreOk, "Could not restore ControlsController upvalue: " .. tostring(restoreError))
+				pcall(function() originalValue.CurrentControls = originalControlsPlatform end)
+				if deviceSpoofReplicate then
+					pcall(deviceSpoofReplicate)
+				else
+					pcall(replicateControls, fighterController)
+				end
 			end
 		end
 
