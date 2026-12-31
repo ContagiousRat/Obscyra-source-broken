@@ -5697,35 +5697,35 @@ end
 -- Ragebot cycle
 ---------------------------------------------------------------------------
 
-local state.ragebot._ragebotPhase = "hide"
-local state.ragebot._ragebotRoundActive = false
-local state.ragebot._ragebotResultLatched = false
-local state.ragebot._ragebotDeathLatched = false
+state.ragebot._ragebotPhase = "hide"
+state.ragebot._ragebotRoundActive = false
+state.ragebot._ragebotResultLatched = false
+state.ragebot._ragebotDeathLatched = false
 -- A fresh execution may begin before the first round timer is rendered.
 -- Permit the first observed 1:30, then require a post-result timer transition
 -- before any later round can arm.
 state.ragebot._roundSawTimerOffStart = true
-local state.ragebot._ragebotAttackIntroPending = false
-local state.ragebot._ragebotAttackIntroUntil = 0
-local state.ragebot._ragebotAttackPart = nil
-local state.ragebot._ragebotPhaseEndsAt = 0
-local state.ragebot._ragebotWasActive = false
-local state.ragebot._ragebotEngaged = false
-local state.ragebot._ragebotOriginalCFrame = nil
-local state.ragebot._ragebotVoidHidePosition = nil
-local state.ragebot._ragebotReturnedToOriginal = false
-local state.ragebot._ragebotMouseHeld = false
-local state.ragebot._ragebotHidePart = nil
-local state.ragebot._ragebotLastHealth = nil
+state.ragebot._ragebotAttackIntroPending = false
+state.ragebot._ragebotAttackIntroUntil = 0
+state.ragebot._ragebotAttackPart = nil
+state.ragebot._ragebotPhaseEndsAt = 0
+state.ragebot._ragebotWasActive = false
+state.ragebot._ragebotEngaged = false
+state.ragebot._ragebotOriginalCFrame = nil
+state.ragebot._ragebotVoidHidePosition = nil
+state.ragebot._ragebotReturnedToOriginal = false
+state.ragebot._ragebotMouseHeld = false
+state.ragebot._ragebotHidePart = nil
+state.ragebot._ragebotLastHealth = nil
 state.ragebot._lagMarker = nil
 state.ragebot._lagRoot = nil
 state.ragebot._positionHistory = {}
-local state.ragebot._ragebotNoclipOriginal = {}
-local state.ragebot._ragebotOverlapParams = OverlapParams.new()
+state.ragebot._ragebotNoclipOriginal = {}
+state.ragebot._ragebotOverlapParams = OverlapParams.new()
 state.ragebot._ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
 state.ragebot._ragebotOverlapParams.RespectCanCollide = true
 state.ragebot._ragebotOverlapParams.MaxParts = 0
-local state.ragebot._ragebotRaycastParams = RaycastParams.new()
+state.ragebot._ragebotRaycastParams = RaycastParams.new()
 state.ragebot._ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 state.ragebot._ragebotRaycastParams.RespectCanCollide = true
 
@@ -5745,8 +5745,8 @@ state.ragebot.ragebotSetMouseHeld = function(held)
 	end
 end
 
-local state.ragebot._ragebotClickSpamActive = false
-local state.ragebot._ragebotClickSpamGeneration = 0
+state.ragebot._ragebotClickSpamActive = false
+state.ragebot._ragebotClickSpamGeneration = 0
 state.ragebot.ragebotSetClickSpam = function(enabled)
 	if enabled then
 		if state.ragebot._ragebotClickSpamActive then return end
