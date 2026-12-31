@@ -4219,18 +4219,14 @@ end
 -- Pages
 ---------------------------------------------------------------------------
 
-makeTab("Targeting")
-makeTab("Weapons")
-makeTab("Overlays")
-makeTab("Rage")
+makeTab("Combat")
+makeTab("Visuals")
 makeTab("World")
 makeTab("Player")
 makeTab("Settings")
 
-local combatPage = makePage("Targeting")
-local weaponsPage = makePage("Weapons")
-local visualsPage = makePage("Overlays")
-local ragePage = makePage("Rage")
+local combatPage = makePage("Combat")
+local visualsPage = makePage("Visuals")
 local worldPage = makePage("World")
 local playerPage = makePage("Player")
 local settingsPage = makePage("Settings")
@@ -4243,17 +4239,72 @@ playerMovementContent.LayoutOrder = nextOrder(playerPage)
 playerMovementContent.Parent = playerPage
 addList(playerMovementContent, 10)
 
-local playerWeaponsContent = Instance.new("Frame")
-playerWeaponsContent.Size = UDim2.new(1, 0, 0, 0)
-playerWeaponsContent.AutomaticSize = Enum.AutomaticSize.Y
-playerWeaponsContent.BackgroundTransparency = 1
-playerWeaponsContent.LayoutOrder = nextOrder(weaponsPage)
-playerWeaponsContent.Parent = weaponsPage
-addList(playerWeaponsContent, 10)
+local function makeSubtabGroup(parent, names, defaultName)
+	local bar = Instance.new("Frame")
+	bar.Name = "SubtabBar"
+	bar.Size = UDim2.new(1, 0, 0, 34)
+	bar.BackgroundTransparency = 1
+	bar.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = bar
+	local containers, buttons = {}, {}
+	for index, name in ipairs(names) do
+		local container = Instance.new("Frame")
+		container.Name = name .. "Content"
+		container.Size = UDim2.new(1, 0, 0, 0)
+		container.AutomaticSize = Enum.AutomaticSize.Y
+		container.BackgroundTransparency = 1
+		container.Visible = name == defaultName
+		container.LayoutOrder = index
+		container.Parent = parent
+		addList(container, 10)
+		containers[name] = container
+		local button = Instance.new("TextButton")
+		button.Name = name .. "Tab"
+		button.Size = UDim2.new(0, 112, 1, 0)
+		button.BackgroundColor3 = theme.Panel
+		button.BorderSizePixel = 0
+		button.AutoButtonColor = false
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 12
+		button.Text = name
+		button.TextColor3 = theme.SubText
+		button.LayoutOrder = index
+		button.Parent = bar
+		addCorner(button, 7)
+		buttons[name] = button
+		button.MouseButton1Click:Connect(function()
+			for tabName, frame in pairs(containers) do
+				local selected = tabName == name
+				frame.Visible = selected
+				local tabButton = buttons[tabName]
+				tabButton.BackgroundColor3 = selected and theme.Element or theme.Panel
+				tabButton.TextColor3 = selected and theme.Accent or theme.SubText
+			end
+			refreshAll()
+		end)
+	end
+	for name, button in pairs(buttons) do
+		local selected = name == defaultName
+		button.BackgroundColor3 = selected and theme.Element or theme.Panel
+		button.TextColor3 = selected and theme.Accent or theme.SubText
+	end
+	return containers
+end
+
+local combatSubtabs = makeSubtabGroup(combatPage, {"Targeting", "Rage"}, "Targeting")
+local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Overlays")
+local combatTargetingContent = combatSubtabs.Targeting
+local ragePage = combatSubtabs.Rage
+local visualsOverlayContent = visualsSubtabs.Overlays
+local playerWeaponsContent = visualsSubtabs.Weapons
 
 -- Combat: Aimbot
 do
-	local section = makeSection(combatPage, "Aimbot")
+	local section = makeSection(combatTargetingContent, "Aimbot")
 	addToggle(section, "Enabled", function() return state.combat.enabled end, function(v)
 		state.combat.enabled = v
 		resetBind(state.combat.bind)
@@ -4272,7 +4323,7 @@ end
 
 -- Combat: Silent aim
 do
-	local section = makeSection(combatPage, "Silent aim")
+	local section = makeSection(combatTargetingContent, "Silent aim")
 	addToggle(section, "Enabled", function() return state.silent.enabled end, function(v)
 		state.silent.enabled = v
 		resetBind(state.silent.bind)
@@ -4293,7 +4344,7 @@ end
 
 -- Combat: Always backstab
 do
-	local section = makeSection(combatPage, "ALWAYS BACKSTAB")
+	local section = makeSection(combatTargetingContent, "ALWAYS BACKSTAB")
 	addToggle(section, "Enabled", function() return state.alwaysBackstab.enabled end, function(v) state.alwaysBackstab.enabled = v end)
 end
 
@@ -4338,7 +4389,7 @@ end
 
 -- ESP overlays
 do
-	local section = makeSection(visualsPage, "ESP")
+	local section = makeSection(visualsOverlayContent, "ESP")
 	if not HAS_DRAWING then
 		addNote(section, "This executor does not expose the Drawing library, so ESP is disabled.", 30)
 	end
@@ -4436,7 +4487,7 @@ end
 
 
 -- Legacy loader compatibility markers: SKIN CHANGER and WRAP CHANGER.
--- Weapons > Cosmetics
+-- Visuals > Weapons cosmetics
 do
 	-- Catalog discovery can traverse large asset trees and executor GC state.
 	-- Run it after the UI is visible, in the background startup worker below.
@@ -6803,7 +6854,7 @@ end)
 -- chunk's local-register table; this file is close to Luau's 200-local limit.
 ;(function()
 	local uiStartupOk, uiStartupError = pcall(function()
-		showTab("Targeting")
+		showTab("Combat")
 		applyTheme()
 		if gui then gui.Enabled = true end
 		if window then setMenuVisible(false) end
