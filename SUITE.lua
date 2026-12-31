@@ -6421,11 +6421,16 @@ state.ragebot.step = function()
 	if (ragebotPhase == "hide" and state.ragebot.voidhide)
 		or (ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
+			local targetRootCFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2
 			)
+			local character = root.Parent
+			if character and character:IsA("Model") then
+				local delta = targetRootCFrame * root.CFrame:Inverse()
+				character:PivotTo(delta * character:GetPivot())
+			end
 		end)
 	end
 end
