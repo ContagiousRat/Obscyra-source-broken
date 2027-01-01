@@ -6985,7 +6985,6 @@ ragebotCleanup = state.ragebot.resetCycle
 do
 -- Round-state tracker is stored on Ragebot so the outer chunk allocates
 -- no helper locals; each callback compiles in its own function register frame.
-do
 state.ragebot._roundTracker = state.ragebot._roundTracker or {}
 state.ragebot._roundTracker.duelState = state.ragebot._roundTracker.duelState
 state.ragebot._roundTracker.scanAt = state.ragebot._roundTracker.scanAt or 0
