@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.5"
+buildCommitLabel.Text = "1.6.3"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6877,6 +6877,50 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	return ok
 end
 
+state.ragebot.updateLagMarker = function(root)
+	if not root or not root.Parent then return nil end
+	if not (state.ragebot._lagMarker and state.ragebot._lagMarker.Parent) then
+		state.ragebot._lagMarker = Instance.new("Part")
+		state.ragebot._lagMarker.Name = "SuiteLocalPingDelayMarker"
+		state.ragebot._lagMarker.Size = Vector3.new(0.2, 0.2, 0.2)
+		state.ragebot._lagMarker.Transparency = 1
+		state.ragebot._lagMarker.Anchored = true
+		state.ragebot._lagMarker.CanCollide = false
+		state.ragebot._lagMarker.CanTouch = false
+		state.ragebot._lagMarker.CanQuery = false
+		state.ragebot._lagMarker.CastShadow = false
+		state.ragebot._lagMarker.Massless = true
+		state.ragebot._lagMarker.Parent = workspace
+	end
+	if state.ragebot._lagRoot ~= root then
+		state.ragebot._lagRoot = root
+		table.clear(state.ragebot._positionHistory)
+		state.ragebot._lagMarker.CFrame = root.CFrame
+	end
+	local now = os.clock()
+	table.insert(state.ragebot._positionHistory, { time = now, cframe = root.CFrame })
+	local pingSeconds = 0
+	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 1.2 end)
+	local sampleTime = now - pingSeconds
+	while #state.ragebot._positionHistory > 2 and state.ragebot._positionHistory[2].time <= sampleTime do
+		table.remove(state.ragebot._positionHistory, 1)
+	end
+	local delayedCFrame = state.ragebot._positionHistory[1].cframe
+	for index = 1, #state.ragebot._positionHistory - 1 do
+		local older, newer = state.ragebot._positionHistory[index], state.ragebot._positionHistory[index + 1]
+		if older.time <= sampleTime and sampleTime <= newer.time then
+			local span = newer.time - older.time
+			local alpha = span > 0 and math.clamp((sampleTime - older.time) / span, 0, 1) or 1
+			delayedCFrame = older.cframe:Lerp(newer.cframe, alpha)
+			break
+		elseif sampleTime >= newer.time then
+			delayedCFrame = newer.cframe
+		end
+	end
+	pcall(function() state.ragebot._lagMarker.CFrame = delayedCFrame end)
+	return state.ragebot._lagMarker
+end
+
 state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
 	if not root or not root.Parent or not targetRoot or not targetRoot.Parent then return false end
 	if state.ragebot.knifeBackstab then
@@ -7089,7 +7133,12 @@ state.ragebot.resetCycle = function()
 	state.ragebot._ragebotHidePart = nil
 	state.ragebot._ragebotLastHealth = nil
 	state.ragebot._ragebotReturnedToOriginal = false
-
+	if unloadStarted and state.ragebot._lagMarker then
+		pcall(function() state.ragebot._lagMarker:Destroy() end)
+		state.ragebot._lagMarker = nil
+		state.ragebot._lagRoot = nil
+		table.clear(state.ragebot._positionHistory)
+	end
 end
 ragebotCleanup = state.ragebot.resetCycle
 
@@ -7386,6 +7435,8 @@ state.ragebot.step = function()
 		state.ragebot._resultTimerMovedOffStart = false
 	end
 
+	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
+	if root then state.ragebot.updateLagMarker(root) end
 	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
 	state.ragebot._roundGate = state.ragebot._ragebotRoundActive == true
 		and targetRoot ~= nil
@@ -7437,9 +7488,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
 		state.ragebot._ragebotPhase = "hide"
-		state.ragebot._ragebotAttackIntroPending = false
-		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -7462,12 +7511,10 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetClickSpam(false)
 	elseif state.ragebot._ammoWasEmpty then
 		state.ragebot._ammoWasEmpty = false
-		state.ragebot._ragebotPhase = "attack"
-		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-		state.ragebot._ragebotAttackIntroUntil = now
-		state.ragebot._ragebotAttackFireAfter = now
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotAttackIntroPending = false
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + 1
 	end
 
 	-- Pause the normal attack cycle while the current enemy is deflecting.
@@ -7506,32 +7553,105 @@ state.ragebot.step = function()
 	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-	-- Alternate a full hide interval followed by a full attack interval.
+	-- Both modes use the same hide-first timed cycle. "Attack when near"
+	-- adds a 100-stud condition to the hide-to-attack transition rather than
+	-- bypassing the configured hide interval.
 	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
-			state.ragebot._ragebotPhase = "attack"
-			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-			state.ragebot._ragebotAttackIntroUntil = now
-			state.ragebot._ragebotAttackFireAfter = now
-			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+			if not adaptMode or adaptDistance <= 100 then
+				state.ragebot._ragebotPhase = "attack"
+				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+				state.ragebot._ragebotAttackIntroUntil = now + 0.001
+				state.ragebot._ragebotAttackFireAfter = now
+				state.ragebot._ragebotAttackPart = nil
+				state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+			else
+				-- Stay hidden and retry after another full hide interval.
+				state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+			end
 		else
 			state.ragebot._ragebotPhase = "hide"
 			state.ragebot._ragebotAttackIntroPending = false
 			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 			state.ragebot.ragebotSetClickSpam(false)
+			-- Keep the existing Voidhide coordinate when returning to the hide phase.
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
 	end
 
 	if state.ragebot._ragebotPhase == "hide" then
 		state.ragebot.ragebotSetClickSpam(false)
-		state.ragebot.ragebotSetNoclip(true, character)
-		state.ragebot.ragebotTeleportToHidePart(root, character)
-		return
-	end
-
-	-- Attack phase: Silent Aim redirection remains active for the current target.
+		if state.ragebot.voidhide then
+			-- Keep a randomized anchor in the void. If a valid enemy approaches
+			-- the current 15-stud movement area, choose a fresh anchor in the
+			-- existing 10,000-stud horizontal radius.
+			local origin = state.ragebot._ragebotOriginalCFrame
+			if origin then
+				local anchor = state.ragebot._ragebotVoidHidePosition
+				local enemyNearby = false
+				-- Knife + Voidhide uses a much wider target-presence radius.
+				local voidHideTargetRange = state.ragebot.knifeBackstab and 50000000000000 or 5000
+				if anchor then
+					for _, player in ipairs(Players:GetPlayers()) do
+						if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
+							local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+							if enemyRoot and enemyRoot:IsA("BasePart")
+								and (enemyRoot.Position - root.Position).Magnitude <= voidHideTargetRange then
+								enemyNearby = true
+								break
+							end
+						end
+					end
+				end
+				if not anchor or enemyNearby then
+					local angle = math.random() * math.pi * 2
+					local radius = math.sqrt(math.random()) * 10000
+					local verticalOffset = (math.random() * 2 - 1) * 10000
+					anchor = origin.Position + Vector3.new(
+						math.cos(angle) * radius,
+						5000000 + verticalOffset,
+						math.sin(angle) * radius
+					)
+					state.ragebot._ragebotVoidHidePosition = anchor
+				end
+				if anchor then
+					local angle = math.random() * math.pi * 2
+					local radius = math.sqrt(math.random()) * 15
+					local verticalOffset = (math.random() * 2 - 1) * 15
+					local offsetPosition = anchor + Vector3.new(
+						math.cos(angle) * radius,
+						verticalOffset,
+						math.sin(angle) * radius
+					)
+					state.ragebot.ragebotSetNoclip(false, character)
+					pcall(function()
+						root.CFrame = CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector)
+						root.AssemblyLinearVelocity = Vector3.zero
+					end)
+				end
+			end
+			-- Preserve the attack phase's target acquisition and aim path while
+			-- hiding, including Silent Aim's Ragebot target override.
+			ensureSilentHooks()
+			silentHookState.ragebotTarget = getAimPart(
+				targetRoot.Parent,
+				state.silent.targetPartIndex,
+				crosshairPosition()
+			) or targetRoot
+			state.ragebot.aimAt(targetRoot)
+		else
+		if state.ragebot._ragebotLastHealth and humanoid.Health < state.ragebot._ragebotLastHealth then
+			-- Damage means this hiding spot was compromised; choose a different valid part.
+			local nextPart = state.ragebot.ragebotFindHidePart(root, character, root.Position, state.ragebot._ragebotHidePart, nil)
+			if nextPart then state.ragebot._ragebotHidePart = nextPart end
+		end
+		state.ragebot._ragebotLastHealth = humanoid.Health
+			state.ragebot.ragebotSetNoclip(true, character)
+			state.ragebot.ragebotTeleportToHidePart(root, character)
+			state.ragebot.zeroVelocity(root)
+		end
+	else
+		-- Reuse the existing ViewportSize-based Silent Aim redirection while
 		-- Ragebot is in its attack phase, using Silent Aim's configured target part.
 		ensureSilentHooks()
 		silentHookState.ragebotTarget = getAimPart(
@@ -7594,6 +7714,7 @@ state.ragebot.step = function()
 				end
 			end)
 		end
+	end
 
 	-- Randomize the full avatar orientation on every render frame while
 	-- voidhiding or during the attack phase.
