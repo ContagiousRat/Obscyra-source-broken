@@ -1778,9 +1778,19 @@ local function loadConfig(name)
 			end
 		end
 	end
-	-- Always tear down the previous Ragebot cycle before merging another config.
-	-- Do not rely on Enabled or the legacy camera flag: an interrupted cycle can
-	-- leave input, target, or phase state behind even when either flag is stale.
+	-- Preserve authoritative round/return anchors across the transient cycle reset.
+	-- Otherwise a mid-round config load can mistake a void/attack position for
+	-- the round start when Ragebot next engages.
+	local ragebotRoundSnapshot = {
+		originalCFrame = state.ragebot._ragebotOriginalCFrame,
+		roundStartCFrame = state.ragebot._roundStartCFrame,
+		roundActive = state.ragebot._ragebotRoundActive,
+		resultLatched = state.ragebot._ragebotResultLatched,
+		resultTimerMovedOffStart = state.ragebot._resultTimerMovedOffStart,
+		deathLatched = state.ragebot._ragebotDeathLatched,
+		roundSawTimerOffStart = state.ragebot._roundSawTimerOffStart,
+	}
+	-- Stop transient input/target/phase state before applying new settings.
 	if state.ragebot and type(state.ragebot.resetCycle) == "function" then
 		pcall(state.ragebot.resetCycle)
 	end
@@ -1820,6 +1830,15 @@ local function loadConfig(name)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	mergeSection(state.ragebot, data.ragebot)
+	-- Restore round identity after the transient cycle reset. Round detection
+	-- remains authoritative even when the loaded config disables Ragebot.
+	state.ragebot._ragebotOriginalCFrame = ragebotRoundSnapshot.originalCFrame or ragebotRoundSnapshot.roundStartCFrame
+	state.ragebot._roundStartCFrame = ragebotRoundSnapshot.roundStartCFrame
+	state.ragebot._ragebotRoundActive = ragebotRoundSnapshot.roundActive == true
+	state.ragebot._ragebotResultLatched = ragebotRoundSnapshot.resultLatched == true
+	state.ragebot._resultTimerMovedOffStart = ragebotRoundSnapshot.resultTimerMovedOffStart == true
+	state.ragebot._ragebotDeathLatched = ragebotRoundSnapshot.deathLatched == true
+	state.ragebot._roundSawTimerOffStart = ragebotRoundSnapshot.roundSawTimerOffStart ~= false
 	-- A config restores bind keys and modes, but never restores a live Toggle state.
 	-- Every Toggle bind starts inactive after each load (including queued respawn loads).
 	for _, bind in ipairs({
@@ -1842,16 +1861,11 @@ local function loadConfig(name)
 	if not state.ragebot.enabled then
 		state.ragebot.bind.holding = false
 		state.ragebot.bind.toggled = false
-		-- Run teardown again after applying the loaded values. This guarantees
-		-- that a config with no Ragebot section (or Ragebot explicitly disabled)
-		-- cannot inherit an in-flight phase, teleport anchor, hook target, or
-		-- held input from the config that was active before this load.
-		if type(state.ragebot.resetCycle) == "function" then
-			pcall(state.ragebot.resetCycle)
-		end
+		-- The pre-merge reset already released transient controls and cleared
+		-- targets. Do not reset a second time: preserve round/return anchors and
+		-- keep round detection running while Ragebot itself is disabled.
 		state.ragebot.enabled = false
 		state.ragebot._roundGate = false
-		state.ragebot._ragebotRoundActive = false
 		state.ragebot._ragebotWasActive = false
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
@@ -7082,6 +7096,7 @@ state.ragebot.step = function()
 			and timerInStartWindow and not resultShown then
 			state.ragebot._ragebotResultLatched = false
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
+			state.ragebot._ragebotOriginalCFrame = state.ragebot._roundStartCFrame
 			state.ragebot._ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
 		else
@@ -7093,6 +7108,7 @@ state.ragebot.step = function()
 		-- arm immediately when the live timer reads 1:30.
 		if timerInStartWindow and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
+			state.ragebot._ragebotOriginalCFrame = state.ragebot._roundStartCFrame
 			state.ragebot._ragebotRoundActive = true
 		else
 			ragebotIdleReset()
