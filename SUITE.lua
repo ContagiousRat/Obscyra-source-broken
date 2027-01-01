@@ -3591,6 +3591,8 @@ local function weaponRestoreCodeNames(record)
 	end)
 end
 
+local weaponNativeSkinCache = {}
+
 local function weaponRestoreSkin(weaponName)
 	local record = weaponChanger.skinApplied[weaponName]
 	if not record then return false end
@@ -3632,7 +3634,6 @@ end
 
 local weaponNativeSkinHooksInstalled = false
 local weaponNativeSkinConstructing = nil
-local weaponNativeSkinCache = {}
 
 local function weaponNativeSkinData(weaponName)
 	local skinName = weaponChanger.selectedSkins[weaponName]
