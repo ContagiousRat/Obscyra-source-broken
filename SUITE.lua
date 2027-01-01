@@ -6408,9 +6408,6 @@ state.ragebot._ragebotReturnedToOriginal = false
 state.ragebot._ragebotMouseHeld = false
 state.ragebot._ragebotHidePart = nil
 state.ragebot._ragebotLastHealth = nil
-state.ragebot._lagMarker = nil
-state.ragebot._lagRoot = nil
-state.ragebot._positionHistory = {}
 state.ragebot._ragebotNoclipOriginal = {}
 state.ragebot._ragebotOverlapParams = OverlapParams.new()
 state.ragebot._ragebotOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -6877,60 +6874,14 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	return ok
 end
 
-state.ragebot.updateLagMarker = function(root)
-	if not root or not root.Parent then return nil end
-	if not (state.ragebot._lagMarker and state.ragebot._lagMarker.Parent) then
-		state.ragebot._lagMarker = Instance.new("Part")
-		state.ragebot._lagMarker.Name = "SuiteLocalPingDelayMarker"
-		state.ragebot._lagMarker.Size = Vector3.new(0.2, 0.2, 0.2)
-		state.ragebot._lagMarker.Transparency = 1
-		state.ragebot._lagMarker.Anchored = true
-		state.ragebot._lagMarker.CanCollide = false
-		state.ragebot._lagMarker.CanTouch = false
-		state.ragebot._lagMarker.CanQuery = false
-		state.ragebot._lagMarker.CastShadow = false
-		state.ragebot._lagMarker.Massless = true
-		state.ragebot._lagMarker.Parent = workspace
-	end
-	if state.ragebot._lagRoot ~= root then
-		state.ragebot._lagRoot = root
-		table.clear(state.ragebot._positionHistory)
-		state.ragebot._lagMarker.CFrame = root.CFrame
-	end
-	local now = os.clock()
-	table.insert(state.ragebot._positionHistory, { time = now, cframe = root.CFrame })
-	local pingSeconds = 0
-	pcall(function() pingSeconds = math.max(0, LocalPlayer:GetNetworkPing()) * 1.2 end)
-	local sampleTime = now - pingSeconds
-	while #state.ragebot._positionHistory > 2 and state.ragebot._positionHistory[2].time <= sampleTime do
-		table.remove(state.ragebot._positionHistory, 1)
-	end
-	local delayedCFrame = state.ragebot._positionHistory[1].cframe
-	for index = 1, #state.ragebot._positionHistory - 1 do
-		local older, newer = state.ragebot._positionHistory[index], state.ragebot._positionHistory[index + 1]
-		if older.time <= sampleTime and sampleTime <= newer.time then
-			local span = newer.time - older.time
-			local alpha = span > 0 and math.clamp((sampleTime - older.time) / span, 0, 1) or 1
-			delayedCFrame = older.cframe:Lerp(newer.cframe, alpha)
-			break
-		elseif sampleTime >= newer.time then
-			delayedCFrame = newer.cframe
-		end
-	end
-	pcall(function() state.ragebot._lagMarker.CFrame = delayedCFrame end)
-	return state.ragebot._lagMarker
-end
-
 state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
 	if not root or not root.Parent or not targetRoot or not targetRoot.Parent then return false end
 	if state.ragebot.knifeBackstab then
-		-- Knife heavy-stab reach is reported at roughly 8 studs; keep a small
-		-- margin so the right-click pulse is sent only when actually in range.
+		-- Keep the existing melee reach check; ranged attacks fire as soon as
+		-- the attack phase begins, without a ping-marker position gate.
 		return (targetRoot.Position - root.Position).Magnitude <= 7.5
 	end
-	local marker = state.ragebot._lagMarker
-	return marker ~= nil and marker.Parent ~= nil
-		and (marker.Position - root.Position).Magnitude <= 6
+	return true
 end
 
 
@@ -7133,12 +7084,6 @@ state.ragebot.resetCycle = function()
 	state.ragebot._ragebotHidePart = nil
 	state.ragebot._ragebotLastHealth = nil
 	state.ragebot._ragebotReturnedToOriginal = false
-	if unloadStarted and state.ragebot._lagMarker then
-		pcall(function() state.ragebot._lagMarker:Destroy() end)
-		state.ragebot._lagMarker = nil
-		state.ragebot._lagRoot = nil
-		table.clear(state.ragebot._positionHistory)
-	end
 end
 ragebotCleanup = state.ragebot.resetCycle
 
@@ -7373,12 +7318,6 @@ state.ragebot.step = function()
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
 		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
-		if state.ragebot._lagMarker then
-			pcall(function() state.ragebot._lagMarker:Destroy() end)
-			state.ragebot._lagMarker = nil
-			state.ragebot._lagRoot = nil
-			table.clear(state.ragebot._positionHistory)
-		end
 		return
 	end
 
@@ -7435,8 +7374,6 @@ state.ragebot.step = function()
 		state.ragebot._resultTimerMovedOffStart = false
 	end
 
-	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
-	if root then state.ragebot.updateLagMarker(root) end
 	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
 	state.ragebot._roundGate = state.ragebot._ragebotRoundActive == true
 		and targetRoot ~= nil
