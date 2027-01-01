@@ -23,6 +23,27 @@ local VIM = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
+-- Reattach the current camera to the living character and restart Roblox's
+-- standard Custom camera controller. Used by Settings and after config loads.
+local function resetCamera()
+	local character = LocalPlayer and LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local currentCamera = workspace.CurrentCamera
+	if not currentCamera or not humanoid or humanoid.Health <= 0 then
+		return false, "No living character is available."
+	end
+	Camera = currentCamera
+	local ok = pcall(function()
+		currentCamera.CameraSubject = nil
+		currentCamera.CameraType = Enum.CameraType.Custom
+		currentCamera.CameraSubject = humanoid
+	end)
+	if not ok then
+		return false, "Could not reset the camera."
+	end
+	return true, "Camera reset."
+end
+
 -- A queued copy can start before the destination client has finished spawning.
 -- Wait for the game, local character, humanoid and root part before initializing anything.
 do
@@ -1926,18 +1947,8 @@ local function loadConfig(name)
 	if state.silent.enabled then
 		ensureSilentHooks()
 	end
-	-- Reattach Roblox's normal camera controller to the current living
-	-- character after a config switch. Ragebot aims with synthetic mouse input;
-	-- if the game's camera subject/controller was left stale at round end,
-	-- restarting Custom camera ownership lets the normal camera script recover.
-	local currentCamera = workspace.CurrentCamera
-	if currentCamera and currentHumanoid and currentHumanoid.Health > 0 then
-		pcall(function()
-			currentCamera.CameraSubject = nil
-			currentCamera.CameraType = Enum.CameraType.Custom
-			currentCamera.CameraSubject = currentHumanoid
-		end)
-	end
+	-- Reattach Roblox's normal camera controller after a config switch.
+	resetCamera()
 	refreshChams()
 	refreshAll()
 	return true, "Loaded \"" .. name .. "\"."
@@ -5774,6 +5785,10 @@ do
 	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
 
 	local danger = makeSection(settingsPage, "Danger zone")
+	addButton(danger, "Reset camera", true, function()
+		local ok, message = resetCamera()
+		if notify then notify(message) end
+	end)
 	addButton(danger, "Unload everything", true, function()
 	local activeGui = gui
 	local activeParent = activeGui and activeGui.Parent
