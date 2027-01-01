@@ -1928,6 +1928,7 @@ local function saveConfig(name)
 end
 
 local setDeviceSpoofEnabled, restoreDeviceSpoofHook
+local extendMeleeRangeSlider
 
 local function loadConfig(name)
 	-- Defer config changes through the complete Ragebot death handoff.
@@ -1995,6 +1996,10 @@ local function loadConfig(name)
 	mergeSection(state.extendMeleeRange, data.extendMeleeRange)
 	state.extendMeleeRange.enabled = state.extendMeleeRange.enabled == true
 	state.extendMeleeRange.range = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+	-- Config loading changes state directly, so synchronize the dependent slider too.
+	if extendMeleeRangeSlider then
+		extendMeleeRangeSlider.Visible = state.extendMeleeRange.enabled
+	end
 	state.combat.targetPartIndex = math.clamp(tonumber(state.combat.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
@@ -5285,15 +5290,14 @@ do
 	addToggle(section, "Always Backstab", function() return state.alwaysBackstab.enabled end, function(v)
 		state.alwaysBackstab.enabled = v
 	end)
-	local rangeSlider
 	addToggle(section, "Hitbox expander", function() return state.extendMeleeRange.enabled end, function(v)
 		state.extendMeleeRange.enabled = v
-		if rangeSlider then rangeSlider.Visible = v end
+		if extendMeleeRangeSlider then extendMeleeRangeSlider.Visible = v end
 	end)
-	rangeSlider = addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
+	extendMeleeRangeSlider = addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
 		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 20)
 	end, " studs", 1)
-	rangeSlider.Visible = state.extendMeleeRange.enabled
+	extendMeleeRangeSlider.Visible = state.extendMeleeRange.enabled
 end
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
