@@ -157,6 +157,10 @@ local state = {
 		enabled = false,
 		intervalMs = 50,
 	},
+	autoEquip = {
+		enabled = false,
+		slot = "Primary",
+	},
 	ragebot = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
@@ -253,6 +257,39 @@ local function connect(signal, callback)
 	table.insert(connections, connection)
 	return connection
 end
+
+---------------------------------------------------------------------------
+-- Auto-equip: press the selected weapon slot on respawn, then at +5s and +10s.
+---------------------------------------------------------------------------
+
+local autoEquipRespawnToken = 0
+local AUTO_EQUIP_KEYS = {
+	Primary = Enum.KeyCode.One,
+	Secondary = Enum.KeyCode.Two,
+	Melee = Enum.KeyCode.Three,
+}
+
+local function autoEquipPressSlot(character, token)
+	if token ~= autoEquipRespawnToken or not state.autoEquip.enabled
+		or LocalPlayer.Character ~= character then return end
+	local keyCode = AUTO_EQUIP_KEYS[state.autoEquip.slot] or AUTO_EQUIP_KEYS.Primary
+	local ok, err = pcall(function()
+		VIM:SendKeyEvent(true, keyCode, false, game)
+		VIM:SendKeyEvent(false, keyCode, false, game)
+	end)
+	if not ok and type(warn) == "function" then
+		warn("[SUITE] Auto-equip key press failed: " .. tostring(err))
+	end
+end
+
+connect(LocalPlayer.CharacterAdded, function(character)
+	autoEquipRespawnToken += 1
+	local token = autoEquipRespawnToken
+	if not state.autoEquip.enabled then return end
+	autoEquipPressSlot(character, token)
+	task.delay(5, function() autoEquipPressSlot(character, token) end)
+	task.delay(10, function() autoEquipPressSlot(character, token) end)
+end)
 
 ---------------------------------------------------------------------------
 -- Rapid fire
@@ -1716,6 +1753,7 @@ local function saveConfig(name)
 		world = serializeSection(state.world),
 		movement = serializeSection(state.movement),
 		rapidFire = serializeSection(state.rapidFire),
+		autoEquip = serializeSection(state.autoEquip),
 		ragebot = serializeSection(state.ragebot),
 		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
@@ -1834,6 +1872,10 @@ local function loadConfig(name)
 	state.world.fogIntensity = math.clamp(tonumber(state.world.fogIntensity) or 50, 0, 100)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
+	mergeSection(state.autoEquip, data.autoEquip)
+	if state.autoEquip.slot ~= "Primary" and state.autoEquip.slot ~= "Secondary" and state.autoEquip.slot ~= "Melee" then
+		state.autoEquip.slot = "Primary"
+	end
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	-- Apply Ragebot settings immediately through the same setters used by its UI.
 	if type(state.ragebot._applyConfig) == "function" then
@@ -5273,6 +5315,23 @@ do
 	addSlider(fog, "Fog intensity (%)", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
 end
 
+
+-- Auto-equip: selected slot is pressed once on respawn and again after 5s and 10s.
+do
+	local section = makeSection(deviceSpoofContent, "Auto-equip")
+	addToggle(section, "Enabled", function() return state.autoEquip.enabled end, function(v)
+		state.autoEquip.enabled = v
+	end)
+	addDynamicDropdown(section, "Slot", function()
+		return {"Primary", "Secondary", "Melee"}
+	end, function()
+		return state.autoEquip.slot
+	end, function(value)
+		if value == "Primary" or value == "Secondary" or value == "Melee" then
+			state.autoEquip.slot = value
+		end
+	end)
+end
 
 -- Device Spoof: dedicated top-level page.
 do
