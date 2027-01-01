@@ -557,7 +557,7 @@ local function unload()
 	state.visuals.espEnabled = false
 	state.visuals.chams = false
 	state.world.deviceSpoofEnabled = false
-	pcall(setDeviceSpoofEnabled, false)
+	pcall(restoreDeviceSpoofHook)
 	state.combat.fovEnabled = false
 	state.silent.fovEnabled = false
 	resetBind(state.combat.bind)
@@ -1705,7 +1705,7 @@ local function saveConfig(name)
 	return true, "Saved \"" .. name .. "\" successfully."
 end
 
-local setDeviceSpoofEnabled
+local setDeviceSpoofEnabled, restoreDeviceSpoofHook
 
 local function loadConfig(name)
 	-- Defer config changes through the complete Ragebot death handoff.
@@ -4627,16 +4627,8 @@ local DEVICE_SPOOF_PLATFORMS = {
 }
 local deviceSpoofRestore = nil
 local deviceSpoofReplicate = nil
+local deviceSpoofOriginalPlatform = nil
 setDeviceSpoofEnabled = function(enabled)
-	if not enabled then
-		if deviceSpoofRestore then
-			pcall(deviceSpoofRestore)
-			deviceSpoofRestore = nil
-		end
-		deviceSpoofReplicate = nil
-		return true
-	end
-
 	local ok, err = pcall(function()
 		if not deviceSpoofRestore then
 			assert(type(debug) == "table" and type(debug.getupvalues) == "function"
@@ -4705,12 +4697,28 @@ setDeviceSpoofEnabled = function(enabled)
 				"Could not identify the ControlsController capture in _ReplicateControls (no exact module match or compatible CurrentControls table)")
 			-- Preserve the exact platform active before spoofing, independently of
 			-- any later control replication performed while the proxy is installed.
-			local originalControlsPlatform = originalValue.CurrentControls
+			-- Capture the real platform once for this script execution. Never
+			-- refresh this value when configs load or the spoof toggle changes.
+			if deviceSpoofOriginalPlatform == nil then
+				deviceSpoofOriginalPlatform = originalValue.CurrentControls
+				local platformName = tostring(deviceSpoofOriginalPlatform)
+				for _, platform in ipairs(DEVICE_SPOOF_PLATFORMS) do
+					if platform.value == deviceSpoofOriginalPlatform then
+						platformName = platform.name
+						break
+					end
+				end
+				print("[SUITE] Original device: " .. platformName .. " (" .. tostring(deviceSpoofOriginalPlatform) .. ")")
+			end
+			local originalControlsPlatform = deviceSpoofOriginalPlatform
 			local spoofedControls = setmetatable({}, {
 				__index = function(_, key)
 					if key == "CurrentControls" then
-						local platform = DEVICE_SPOOF_PLATFORMS[state.world.deviceSpoofType]
-						return platform and platform.value or originalValue.CurrentControls
+						if state.world.deviceSpoofEnabled then
+							local platform = DEVICE_SPOOF_PLATFORMS[state.world.deviceSpoofType]
+							if platform then return platform.value end
+						end
+						return originalControlsPlatform
 					end
 					return originalValue[key]
 				end,
@@ -4753,8 +4761,7 @@ setDeviceSpoofEnabled = function(enabled)
 				assert(callOk, "FighterController._ReplicateControls failed: " .. tostring(callError))
 			end
 			deviceSpoofRestore = function()
-				-- Restore both the captured controller object and its original
-				-- platform value, then run the normal replication path again.
+				-- Restore the original controller object only when the suite unloads.
 				local restoreOk, restoreError = pcall(debug.setupvalue, replicateControls, upvalueIndex, originalValue)
 				assert(restoreOk, "Could not restore ControlsController upvalue: " .. tostring(restoreError))
 				pcall(function() originalValue.CurrentControls = originalControlsPlatform end)
@@ -4766,6 +4773,8 @@ setDeviceSpoofEnabled = function(enabled)
 			end
 		end
 
+		-- Off means "present the platform captured at startup", not "remove
+		-- the hook". Keep the proxy installed across config changes.
 		-- The hook must be followed by a real replication pass; swapping the
 		-- captured table alone does not update the active fighter controls.
 		assert(type(deviceSpoofReplicate) == "function", "Control replication callback was not initialized")
@@ -4776,6 +4785,7 @@ setDeviceSpoofEnabled = function(enabled)
 		if deviceSpoofRestore then pcall(deviceSpoofRestore) end
 		deviceSpoofRestore = nil
 		deviceSpoofReplicate = nil
+		deviceSpoofOriginalPlatform = nil
 		state.world.deviceSpoofEnabled = false
 		if type(warn) == "function" then
 			warn("[SUITE] Device Spoof failed: " .. tostring(err))
@@ -4783,6 +4793,28 @@ setDeviceSpoofEnabled = function(enabled)
 		return false, tostring(err)
 	end
 	return true
+end
+
+-- Explicitly remove the persistent proxy only when the suite itself unloads.
+restoreDeviceSpoofHook = function()
+	if deviceSpoofRestore then
+		local restoreOk, restoreError = pcall(deviceSpoofRestore)
+		deviceSpoofRestore = nil
+		deviceSpoofReplicate = nil
+		if not restoreOk then
+			warn("[SUITE] Device Spoof cleanup failed: " .. tostring(restoreError))
+		end
+	end
+end
+
+-- Capture and log the real platform once during startup. The proxy remains
+-- installed even while the feature is off, so config loads always resolve to
+-- this immutable startup platform instead of the last spoofed value.
+do
+	local captured, captureError = setDeviceSpoofEnabled(false)
+	if not captured then
+		warn("[SUITE] Could not capture original device: " .. tostring(captureError))
+	end
 end
 
 -- Reconcile again after a respawn, when the active fighter state is rebuilt.
