@@ -3875,6 +3875,17 @@ local function weaponChangerRescan()
 	local weapons, skins, byWeapon, byName = {}, {}, {}, {}
 	local weaponSet = {}
 	local moduleSkinOwners = {}
+	if not viewmodels or not weaponModels then
+		weaponChanger.skinStatus = "Waiting for weapon assets to replicate"
+	else
+		for _, model in ipairs(weaponModels:GetChildren()) do
+			if model.Name ~= "Unobtainable" and (model:IsA("Model") or model:IsA("Folder")) then
+				weapons[#weapons + 1] = model.Name
+				weaponSet[model.Name] = true
+			end
+		end
+		table.sort(weapons)
+
 	-- The game's code-side catalog is separate from Assets.ViewModels:
 	-- Modules.ViewModels.<weapon-or-BaseWeapon> contains one ModuleScript
 	-- per cosmetic. Use that catalog as the authoritative owner mapping.
@@ -3898,16 +3909,6 @@ local function weaponChangerRescan()
 			end
 		end
 	end
-	if not viewmodels or not weaponModels then
-		weaponChanger.skinStatus = "Waiting for weapon assets to replicate"
-	else
-		for _, model in ipairs(weaponModels:GetChildren()) do
-			if model.Name ~= "Unobtainable" and (model:IsA("Model") or model:IsA("Folder")) then
-				weapons[#weapons + 1] = model.Name
-				weaponSet[model.Name] = true
-			end
-		end
-		table.sort(weapons)
 		local function inferWeapon(folderName, skinName, node)
 			local moduleOwners = moduleSkinOwners[skinName]
 			if moduleOwners then
