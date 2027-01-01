@@ -262,6 +262,7 @@ end
 -- Auto-equip: press the selected weapon slot on respawn, then at +5s and +10s.
 ---------------------------------------------------------------------------
 
+do
 local autoEquipRespawnToken = 0
 local AUTO_EQUIP_KEYS = {
 	Primary = Enum.KeyCode.One,
@@ -290,6 +291,7 @@ connect(LocalPlayer.CharacterAdded, function(character)
 	task.delay(5, function() autoEquipPressSlot(character, token) end)
 	task.delay(10, function() autoEquipPressSlot(character, token) end)
 end)
+end
 
 ---------------------------------------------------------------------------
 -- Rapid fire
