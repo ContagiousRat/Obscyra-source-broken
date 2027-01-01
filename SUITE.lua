@@ -2852,6 +2852,7 @@ local weaponChanger = {
 	selectedSkins = {}, skinApplied = {}, wrapApplied = {},
 	skinStatus = "Waiting for weapon assets", wrapStatus = "Waiting for wrap data",
 	viewmodels = nil, weaponModels = nil, cosmetics = nil, inventory = nil,
+	nativeCosmeticLibrary = nil, nativeEnumLibrary = nil,
 }
 
 local weaponSkinOwners = {
@@ -3601,10 +3602,13 @@ local function weaponRestoreSkin(weaponName)
 	end
 	weaponRestoreDefinitionSwaps(record.definitions)
 	weaponRestoreCodeNames(record.codeNames)
+	if weaponChanger.selectedSkins[weaponName] == record.skinName then
+		weaponChanger.selectedSkins[weaponName] = nil
+	end
+	weaponNativeSkinCache[weaponName] = nil
 	weaponChanger.skinApplied[weaponName] = nil
 	return true
 end
-
 local function weaponRestoreAllSkins()
 	local names = {}
 	for name in pairs(weaponChanger.skinApplied) do names[#names + 1] = name end
@@ -3626,112 +3630,178 @@ local function weaponFindSkinInfo(weaponName, skinName)
 	return nil
 end
 
+local weaponNativeSkinHooksInstalled = false
+local weaponNativeSkinConstructing = nil
+local weaponNativeSkinCache = {}
+
+local function weaponNativeSkinData(weaponName)
+	local skinName = weaponChanger.selectedSkins[weaponName]
+	if type(skinName) ~= "string" or skinName == "" then return nil end
+	local cache = weaponNativeSkinCache[weaponName]
+	if cache and cache.name == skinName then return cache.data end
+	local library = weaponChanger.nativeCosmeticLibrary
+	local cosmetics = type(library) == "table" and rawget(library, "Cosmetics") or nil
+	local base = type(cosmetics) == "table" and rawget(cosmetics, skinName) or nil
+	if type(base) ~= "table" or (base.Type and base.Type ~= "Skin") then return nil end
+	local data = {}
+	for key, value in pairs(base) do data[key] = value end
+	data.Name = skinName
+	data.Type = data.Type or "Skin"
+	data.Seed = data.Seed or math.random(1, 1000000)
+	local enumLibrary = weaponChanger.nativeEnumLibrary
+	if type(enumLibrary) == "table" and type(enumLibrary.ToEnum) == "function" then
+		local ok, enumId = pcall(enumLibrary.ToEnum, enumLibrary, skinName)
+		if ok and enumId then
+			data.Enum = enumId
+			data.ObjectID = data.ObjectID or enumId
+		end
+	end
+	weaponNativeSkinCache[weaponName] = { name = skinName, data = data }
+	return data
+end
+
+local function weaponNativeWriteSkinData(target, weaponName, enumOwner)
+	if type(target) ~= "table" then return false end
+	local cosmetic = weaponNativeSkinData(weaponName)
+	if not cosmetic then return false end
+	local dataKey, skinKey, nameKey
+	pcall(function()
+		dataKey = enumOwner:ToEnum("Data")
+		skinKey = enumOwner:ToEnum("Skin")
+		nameKey = enumOwner:ToEnum("Name")
+	end)
+	local nested = dataKey and rawget(target, dataKey) or rawget(target, "Data")
+	if type(nested) ~= "table" then
+		nested = {}
+		if dataKey then target[dataKey] = nested else target.Data = nested end
+	end
+	nested[skinKey or "Skin"] = cosmetic
+	nested[nameKey or "Name"] = cosmetic.Name
+	return true
+end
+
+local function weaponInstallNativeSkinHooks()
+	if weaponNativeSkinHooksInstalled then return true end
+	local replicated = game:GetService("ReplicatedStorage")
+	local replicatedModules = replicated:FindFirstChild("Modules")
+	local cosmeticModule = replicatedModules and replicatedModules:FindFirstChild("CosmeticLibrary")
+	local enumModule = replicatedModules and replicatedModules:FindFirstChild("EnumLibrary")
+	local classModule = replicatedModules and replicatedModules:FindFirstChild("ReplicatedClass")
+	local okCos, cosmeticLibrary = pcall(function() return require(cosmeticModule) end)
+	if okCos and type(cosmeticLibrary) == "table" then weaponChanger.nativeCosmeticLibrary = cosmeticLibrary end
+	local okEnum, enumLibrary = pcall(function() return require(enumModule) end)
+	if okEnum and type(enumLibrary) == "table" then
+		weaponChanger.nativeEnumLibrary = enumLibrary
+		pcall(function() enumLibrary:WaitForEnumBuilder() end)
+	end
+	local okClass, replicatedClass = pcall(function() return require(classModule) end)
+	if not okClass or type(replicatedClass) ~= "table" then return false end
+
+	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	local modules = scripts and scripts:FindFirstChild("Modules")
+	local classes = modules and modules:FindFirstChild("ClientReplicatedClasses")
+	local fighter = classes and classes:FindFirstChild("ClientFighter")
+	local clientItemModule = fighter and fighter:FindFirstChild("ClientItem")
+	if not clientItemModule then return false end
+	local okItem, clientItem = pcall(require, clientItemModule)
+	if not okItem or type(clientItem) ~= "table" then return false end
+	local installed = false
+
+	if type(clientItem._CreateViewModel) == "function" and not clientItem.__suiteNativeSkinHook then
+		local originalCreate = clientItem._CreateViewModel
+		clientItem._CreateViewModel = function(self, viewmodelRef, ...)
+			local weaponName = self and self.Name
+			local owner = self and self.ClientFighter and self.ClientFighter.Player
+			weaponNativeSkinConstructing = owner == LocalPlayer and weaponName or nil
+			if owner == LocalPlayer and weaponName then
+				pcall(weaponNativeWriteSkinData, viewmodelRef, weaponName, self)
+			end
+			local ok, result = pcall(originalCreate, self, viewmodelRef, ...)
+			weaponNativeSkinConstructing = nil
+			if not ok then error(result, 0) end
+			return result
+		end
+		clientItem.__suiteNativeSkinHook = true
+		installed = true
+	end
+
+	local viewModelModule = clientItemModule:FindFirstChild("ClientViewModel")
+	if viewModelModule then
+		local okView, clientViewModel = pcall(require, viewModelModule)
+		if okView and type(clientViewModel) == "table"
+			and type(clientViewModel.new) == "function"
+			and not clientViewModel.__suiteNativeSkinHook then
+			local originalNew = clientViewModel.new
+			clientViewModel.new = function(replicatedData, clientItemObject, ...)
+				local owner = clientItemObject and clientItemObject.ClientFighter and clientItemObject.ClientFighter.Player
+				local weaponName = weaponNativeSkinConstructing or (clientItemObject and clientItemObject.Name)
+				if owner == LocalPlayer and weaponName and type(replicatedData) == "table" then
+					pcall(function()
+						local cosmetic = weaponNativeSkinData(weaponName)
+						if cosmetic then
+							local dataKey = replicatedClass:ToEnum("Data")
+							local skinKey = replicatedClass:ToEnum("Skin")
+							local nameKey = replicatedClass:ToEnum("Name")
+							replicatedData[dataKey] = type(replicatedData[dataKey]) == "table" and replicatedData[dataKey] or {}
+							replicatedData[dataKey][skinKey] = cosmetic
+							replicatedData[dataKey][nameKey] = cosmetic.Name
+						end
+					end)
+				end
+				return originalNew(replicatedData, clientItemObject, ...)
+			end
+			clientViewModel.__suiteNativeSkinHook = true
+			installed = true
+		end
+	end
+
+	weaponNativeSkinHooksInstalled = installed
+	return installed
+end
+
 local function weaponApplySkin(weaponName, skinName)
 	local skinInfo = weaponFindSkinInfo(weaponName, skinName)
 	if not weaponName or weaponName == "" or not skinInfo then
 		weaponChanger.skinStatus = "Select a weapon and skin"
 		return false
 	end
-	local existing = weaponChanger.skinApplied[weaponName]
-	if existing and existing.skinName == skinName then
-		weaponChanger.skinStatus = skinName .. " is already applied"
+	if weaponChanger.skinApplied[weaponName]
+		and weaponChanger.skinApplied[weaponName].skinName == skinName then
+		weaponChanger.skinStatus = skinName .. " is already selected"
 		return true
 	end
-	for otherWeapon, record in pairs(weaponChanger.skinApplied) do
-		if otherWeapon ~= weaponName and record.skinName == skinName then
-			weaponRestoreSkin(otherWeapon)
-		end
-	end
 	weaponRestoreSkin(weaponName)
-
-	-- Always apply from the original weapon template. The inventory's Skin
-	-- field can describe the currently selected cosmetic, not the model that
-	-- should be used as the source for the next swap.
-	local weaponModels = weaponChanger.weaponModels
-	local baseModel = weaponModels and weaponModels:FindFirstChild(weaponName)
-	local baseKey = weaponName
-	local skinModel = skinInfo.model
-	if not baseModel or not baseModel.Parent or not skinModel or not skinModel.Parent then
-		weaponChanger.skinStatus = "Weapon or skin model is no longer available; refresh"
+	if not weaponInstallNativeSkinHooks() then
+		weaponChanger.skinStatus = "Waiting for the game's ClientItem viewmodel modules"
 		return false
 	end
-	if baseModel == skinModel then
-		weaponChanger.skinStatus = "Selected skin is already the active model"
+	local cosmetics = weaponChanger.nativeCosmeticLibrary
+	local catalog = type(cosmetics) == "table" and rawget(cosmetics, "Cosmetics") or nil
+	local cosmetic = type(catalog) == "table" and rawget(catalog, skinName) or nil
+	if type(cosmetic) ~= "table" or (cosmetic.Type and cosmetic.Type ~= "Skin") then
+		weaponChanger.skinStatus = "Skin metadata is missing from CosmeticLibrary: " .. skinName
 		return false
 	end
 
-	-- Redirect the animation modules before the yielding definition scan.
-	-- This keeps the ViewModels name swap in place while the heavier GC scan
-	-- yields across frames, instead of delaying animation setup until afterward.
-	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
-	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
-	-- Some weapon bundles store a cosmetic model inside the base weapon model.
-	-- Detach it before swapping contents; swapping an ancestor with its own
-	-- descendant would otherwise try to reparent the model into itself.
-	local skinOriginalParent
-	local detachOk = pcall(function()
-		if skinModel:IsDescendantOf(baseModel) then
-			skinOriginalParent = skinModel.Parent
-			skinModel.Parent = weaponModels
-		end
-	end)
-	if not detachOk or not skinModel.Parent then
-		weaponRestoreDefinitionSwaps(definitions)
-		weaponRestoreCodeNames(codeNames)
-		if skinOriginalParent then pcall(function() skinModel.Parent = skinOriginalParent end) end
-		weaponChanger.skinStatus = "Could not detach the nested skin model"
+	-- Keep the selection as cosmetic data. The game's own ClientItem and
+	-- ClientViewModel constructors consume it and build the matching model,
+	-- animation set, and other skin-specific behavior.
+	weaponChanger.selectedSkins[weaponName] = skinName
+	weaponNativeSkinCache[weaponName] = nil
+	local prepared = weaponNativeSkinData(weaponName)
+	if not prepared then
+		weaponChanger.selectedSkins[weaponName] = nil
+		weaponChanger.skinStatus = "Could not prepare native skin metadata"
 		return false
 	end
-	local swapped = weaponSwapModelContents(baseModel, skinModel)
-	if not swapped then
-		if skinOriginalParent then pcall(function() skinModel.Parent = skinOriginalParent end) end
-		weaponRestoreDefinitionSwaps(definitions)
-		weaponRestoreCodeNames(codeNames)
-		weaponChanger.skinStatus = "Could not swap the weapon model contents"
-		return false
-	end
-	local appliedRecord = {
+	weaponChanger.skinApplied[weaponName] = {
 		skinName = skinName,
-		baseModel = baseModel,
-		skinModel = skinModel,
-		skinOriginalParent = skinOriginalParent,
-		definitions = definitions,
-		codeNames = codeNames,
-		baseKey = baseKey,
+		native = true,
+		cosmetic = prepared,
 	}
-	weaponChanger.skinApplied[weaponName] = appliedRecord
-
-	-- Weapon models can replicate before their code-side cosmetic modules and
-	-- live definition tables. Keep the visible model swap, then retry those
-	-- two supporting swaps once the game finishes loading the weapon assets.
-	task.spawn(function()
-		for attempt = 1, 12 do
-			if unloadStarted or weaponChanger.skinApplied[weaponName] ~= appliedRecord then return end
-			if not appliedRecord.codeNames then
-				appliedRecord.codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
-			end
-			if type(appliedRecord.definitions) ~= "table" or #appliedRecord.definitions == 0 then
-				appliedRecord.definitions = weaponFindDefinitionSwaps(baseKey, skinName)
-			end
-			if appliedRecord.codeNames and #appliedRecord.definitions > 0 then return end
-			task.wait(1)
-		end
-		if weaponChanger.skinApplied[weaponName] == appliedRecord then
-			local missing = {}
-			if not appliedRecord.codeNames then missing[#missing + 1] = "animation modules" end
-			if type(appliedRecord.definitions) ~= "table" or #appliedRecord.definitions == 0 then
-				missing[#missing + 1] = "sound/definition data"
-			end
-			if #missing > 0 then
-				
-			end
-		end
-	end)
-
-	weaponChanger.skinStatus = skinName .. " applied to " .. weaponName .. " (syncing animations and sounds)"
+	weaponChanger.skinStatus = skinName .. " selected; re-equip the weapon to rebuild its viewmodel"
 	return true
 end
-
 local function weaponRestoreWrap(fromName)
 	local function restoreRecord(record)
 		if not record then return false end
@@ -4040,6 +4110,7 @@ local function weaponChangerRescan()
 	elseif #weaponChanger.wraps == 0 then
 		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 	end
+	weaponInstallNativeSkinHooks()
 	if weaponChanger.weaponTryApplySavedConfig then weaponChanger.weaponTryApplySavedConfig() end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
 	return #weapons > 0
