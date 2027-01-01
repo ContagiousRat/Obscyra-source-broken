@@ -7111,7 +7111,7 @@ state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 		end
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
-	if ok then state.ragebot.aimAt(targetRoot) end
+	-- Position only. Ragebot's attack loop owns camera aiming separately.
 	return ok
 end
 
