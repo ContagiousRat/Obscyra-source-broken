@@ -3897,7 +3897,8 @@ local function weaponChangerRescan()
 		for nodeIndex, node in ipairs(viewmodelNodes) do
 			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
 			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
-				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable" then
+				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
+				and (node:IsA("Model") or #node:GetChildren() > 0) then
 				local top = node
 				while top.Parent and top.Parent ~= viewmodels do top = top.Parent end
 				local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
@@ -5150,8 +5151,8 @@ do
 end
 
 
--- Discover cosmetics after startup; the saved picks are reloaded once,
--- four seconds after the UI is first shown.
+-- Discover cosmetics after startup, after the game has had time to settle.
+-- The scan yields periodically so a large asset tree does not monopolize a frame.
 weaponChanger._initialScanComplete = false
 task.spawn(function()
 	task.wait(7)
@@ -5180,7 +5181,7 @@ task.spawn(function()
 	-- the ViewModels index as well as re-run the apply pass; retrying against the
 	-- old index would leave every missing skin pending forever.
 	while not unloadStarted and hookAlive do
-		task.wait(20)
+		task.wait(60)
 		if weaponChanger.weaponAutoApplyPending then
 			local scanOk, scanErr = pcall(weaponChangerRescan)
 			if not scanOk then
