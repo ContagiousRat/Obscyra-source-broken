@@ -3462,33 +3462,48 @@ local function weaponSafeSwapTableValues(target, firstKey, secondKey)
 	return ok, firstValue, secondValue
 end
 
+local weaponDefinitionScanBusy = false
 local function weaponFindDefinitionSwaps(fromName, toName, wrapOnly)
-	local objects = weaponGetGC()
-	local records = {}
-	if not objects then return records end
-	-- getgc returns a dense object list. Do not build a second hash-set
-	-- containing every table in the client: that duplicate index can itself
-	-- consume substantial memory on large game clients.
-	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local fromValue, toValue = rawget(object, fromName), rawget(object, toName)
-			local isPair = type(fromValue) == "table" and type(toValue) == "table"
-			if isPair then
-				if wrapOnly then
-					isPair = type(rawget(fromValue, "WrapGroups")) == "table"
-						and type(rawget(toValue, "WrapGroups")) == "table"
-				else
-					isPair = rawget(fromValue, "Image") ~= nil or rawget(toValue, "Image") ~= nil
-				end
-			end
-			if isPair then
-				local ok = weaponSafeSwapTableValues(object, fromName, toName)
-				if ok then
-					table.insert(records, { target = object, from = fromName, to = toName, originalFrom = fromValue, originalTo = toValue })
-				end
-			end
-		end
+	-- Saved loadouts can request several scans at once. Serialize them so
+	-- multiple full-client traversals do not compete for the same frame time.
+	while weaponDefinitionScanBusy and not unloadStarted do
+		task.wait()
 	end
+	if unloadStarted then return {} end
+	weaponDefinitionScanBusy = true
+
+	local records = {}
+	local objects = weaponGetGC()
+	if objects then
+		-- getgc returns a dense object list. Avoid a duplicate hash-set and
+		-- yield periodically so a large client scan cannot freeze rendering.
+		local scanOk = pcall(function()
+			for index, object in ipairs(objects) do
+				if type(object) == "table" then
+					local fromValue, toValue = rawget(object, fromName), rawget(object, toName)
+					local isPair = type(fromValue) == "table" and type(toValue) == "table"
+					if isPair then
+						if wrapOnly then
+							isPair = type(rawget(fromValue, "WrapGroups")) == "table"
+								and type(rawget(toValue, "WrapGroups")) == "table"
+						else
+							isPair = rawget(fromValue, "Image") ~= nil or rawget(toValue, "Image") ~= nil
+						end
+					end
+					if isPair then
+						local ok = weaponSafeSwapTableValues(object, fromName, toName)
+						if ok then
+							table.insert(records, { target = object, from = fromName, to = toName, originalFrom = fromValue, originalTo = toValue })
+						end
+					end
+				end
+				if index % 400 == 0 then task.wait() end
+			end
+		end)
+		if not scanOk then records = {} end
+	end
+
+	weaponDefinitionScanBusy = false
 	return records
 end
 
