@@ -259,14 +259,13 @@ local function connect(signal, callback)
 end
 
 ---------------------------------------------------------------------------
--- Auto-equip through Rivals' native ItemBehaviors item API after
--- the local fighter dies and the next character is fully recovered.
----------------------------------------------------------------------------
-
+-- Auto-equip through Rivals' native ItemBehaviors API as soon as the
+-- respawned fighter and its inventory are ready.
 do
 local autoEquipPendingRecovery = false
 local autoEquipBoundHumanoid = nil
 local autoEquipFighterController = nil
+local autoEquipRecoverySerial = 0
 
 local function autoEquipGetFighter()
 	if not autoEquipFighterController then
@@ -294,6 +293,18 @@ local function autoEquipGetFighter()
 	return ok and fighter or nil
 end
 
+local function autoEquipItemType(item)
+	local itemType
+	pcall(function()
+		itemType = item.__type
+			or (item.Info and item.Info.Type)
+			or (item.Inner and item.Inner.Info and item.Inner.Info.Type)
+			or item.Type
+			or (item.Inner and item.Inner.Type)
+	end)
+	return itemType
+end
+
 local function autoEquipNativeSlot()
 	if not state.autoEquip.enabled then return false end
 	local fighter = autoEquipGetFighter()
@@ -308,11 +319,10 @@ local function autoEquipNativeSlot()
 	end)
 	if not ok or type(items) ~= "table" then return false end
 
-	local selectedItem = nil
+	local selectedItem
 	if state.autoEquip.slot == "Melee" then
 		for _, item in pairs(items) do
-			local itemType = item and (item.__type or (item.Info and item.Info.Type))
-			if itemType == "Melee" then
+			if item and autoEquipItemType(item) == "Melee" then
 				selectedItem = item
 				break
 			end
@@ -320,47 +330,65 @@ local function autoEquipNativeSlot()
 	else
 		local guns = {}
 		for _, item in pairs(items) do
-			local itemType = item and (item.__type or (item.Info and item.Info.Type)
-				or (item.Inner and item.Inner.Info and item.Inner.Info.Type))
-			if itemType == "Gun" then
+			if item and autoEquipItemType(item) == "Gun" then
 				table.insert(guns, item)
 			end
 		end
 		table.sort(guns, function(a, b)
-			return (tonumber(a.Index) or math.huge) < (tonumber(b.Index) or math.huge)
+			local ai, bi = tonumber(a.Index) or math.huge, tonumber(b.Index) or math.huge
+			return ai < bi
 		end)
-		local gunIndex = state.autoEquip.slot == "Secondary" and 2 or 1
-		selectedItem = guns[gunIndex]
+		selectedItem = guns[state.autoEquip.slot == "Secondary" and 2 or 1]
 	end
 
 	if not selectedItem or type(selectedItem.Equip) ~= "function" then return false end
-	local equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
-	if not equipOk and type(warn) == "function" then
-		warn("[SUITE] Native auto-equip failed: " .. tostring(equipErr))
+
+	local equipped = false
+	if type(selectedItem.IsEquipped) == "function" then
+		local checkOk, result = pcall(selectedItem.IsEquipped, selectedItem)
+		equipped = checkOk and result == true
 	end
-	return equipOk
+	if equipped then return true end
+
+	local equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
+	if not equipOk then
+		if type(warn) == "function" then
+			warn("[SUITE] Native auto-equip failed: " .. tostring(equipErr))
+		end
+		return false
+	end
+
+	-- Equip() can request the server-side switch asynchronously. Do not
+	-- treat a successful function call as success until the item reports
+	-- that it is actually equipped; the retry loop will keep trying meanwhile.
+	if type(selectedItem.IsEquipped) == "function" then
+		local checkOk, result = pcall(selectedItem.IsEquipped, selectedItem)
+		return checkOk and result == true
+	end
+	return false
 end
 
-local function autoEquipObserveHealth(health)
-	if not state.autoEquip.enabled then return end
-	if health < 1 then
-		autoEquipPendingRecovery = true
-	elseif autoEquipPendingRecovery and health > 99 then
-		autoEquipPendingRecovery = false
-		-- FighterController context and ItemBehaviors can initialize slightly
-		-- after CharacterAdded/HealthChanged; retry briefly instead of dropping
-		-- the one-shot equip request during that replication window.
-		task.spawn(function()
-			for attempt = 1, 30 do
-				if not state.autoEquip.enabled then return end
-				if autoEquipNativeSlot() then return end
-				task.wait(0.2)
+local function autoEquipStartRecovery()
+	if not state.autoEquip.enabled or not autoEquipPendingRecovery then return end
+	autoEquipRecoverySerial = autoEquipRecoverySerial + 1
+	local serial = autoEquipRecoverySerial
+	task.spawn(function()
+		-- Retry quickly while the new character's fighter context and item
+		-- behavior objects are being replicated/constructed.
+		for attempt = 1, 100 do
+			if serial ~= autoEquipRecoverySerial or not state.autoEquip.enabled then return end
+			local character = LocalPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.Health > 0 and autoEquipNativeSlot() then
+				autoEquipPendingRecovery = false
+				return
 			end
-			if type(warn) == "function" then
-				warn("[SUITE] Auto-equip: fighter item data was not ready after respawn")
-			end
-		end)
-	end
+			task.wait(0.1)
+		end
+		if serial == autoEquipRecoverySerial and type(warn) == "function" then
+			warn("[SUITE] Auto-equip: selected item was not ready/equipped after 10 seconds")
+		end
+	end)
 end
 
 local function autoEquipBindCharacter(character)
@@ -371,18 +399,31 @@ local function autoEquipBindCharacter(character)
 		if autoEquipBoundHumanoid == humanoid then return end
 		autoEquipBoundHumanoid = humanoid
 		connect(humanoid.Died, function()
-			if state.autoEquip.enabled then autoEquipPendingRecovery = true end
+			autoEquipPendingRecovery = true
 		end)
-		connect(humanoid.HealthChanged, autoEquipObserveHealth)
-		-- A respawn can finish before this listener is attached.
-		autoEquipObserveHealth(humanoid.Health)
+		connect(humanoid.HealthChanged, function(health)
+			if health <= 0 then
+				autoEquipPendingRecovery = true
+			elseif health > 0 then
+				autoEquipStartRecovery()
+			end
+		end)
+		if autoEquipPendingRecovery and humanoid.Health > 0 then
+			autoEquipStartRecovery()
+		end
 	end)
 end
 
-connect(LocalPlayer.CharacterAdded, autoEquipBindCharacter)
+connect(LocalPlayer.CharacterAdded, function(character)
+	-- The old character's Died/HealthChanged event sets the recovery latch.
+	-- Start as soon as the replacement character exists; do not wait for 100 HP.
+	autoEquipBindCharacter(character)
+	if autoEquipPendingRecovery then
+		task.defer(autoEquipStartRecovery)
+	end
+end)
 if LocalPlayer.Character then autoEquipBindCharacter(LocalPlayer.Character) end
 end
-
 ---------------------------------------------------------------------------
 -- Rapid fire
 ---------------------------------------------------------------------------
