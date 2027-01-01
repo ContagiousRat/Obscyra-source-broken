@@ -4590,6 +4590,11 @@ state.showIntroSplash = function()
 	backdropIn:Play()
 	logoIn:Play()
 	underlineIn:Play()
+	-- Wait for every intro element to finish fading in before starting the hold.
+	-- This prevents the fade-out from overlapping an unfinished fade-in.
+	logoIn.Completed:Wait()
+	underlineIn.Completed:Wait()
+	backdropIn.Completed:Wait()
 
 	task.wait(2)
 
@@ -4599,6 +4604,9 @@ state.showIntroSplash = function()
 	backdropOut:Play()
 	logoOut:Play()
 	underlineOut:Play()
+	-- Keep the splash alive until all three fade-out tweens have completed.
+	logoOut.Completed:Wait()
+	underlineOut.Completed:Wait()
 	backdropOut.Completed:Wait()
 	splash:Destroy()
 	state.introComplete = true
