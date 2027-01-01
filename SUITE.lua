@@ -7044,7 +7044,7 @@ end
 local function ragebotReadRoundStatus()
 	local now = os.clock()
 	if not ragebotLocalDuelState or now >= ragebotLocalDuelStateScanAt then
-		ragebotLocalDuelStateScanAt = now + 2
+		ragebotLocalDuelStateScanAt = now + (ragebotLocalDuelState and 5 or 0.5)
 		local found = ragebotFindLocalDuelState()
 		if found and found ~= ragebotLocalDuelState then
 			ragebotLocalDuelState = found
@@ -7071,6 +7071,7 @@ local function ragebotReadRoundStatus()
 	end
 	if not statusOk or type(status) ~= "string" or not mapOk or mapName == nil then
 		ragebotLocalDuelState = nil
+		ragebotLocalDuelStateScanAt = 0
 		if ragebotLocalDuelStateConnection then
 			pcall(function() ragebotLocalDuelStateConnection:Disconnect() end)
 			ragebotLocalDuelStateConnection = nil
