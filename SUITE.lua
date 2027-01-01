@@ -6983,17 +6983,19 @@ end
 ragebotCleanup = state.ragebot.resetCycle
 
 do
--- Read the live LocalDuelState used by the game. Kicia's round tracker
--- observes the replicated Status property and considers only "RoundStarted"
--- active; GetRoundStatus() is the current-state fallback for late injection.
-local ragebotLocalDuelState = nil
-local ragebotLocalDuelStateScanAt = 0
-local ragebotLocalDuelStateConnection = nil
+-- Round-state tracker is stored on Ragebot so the outer chunk allocates
+-- no helper locals; each callback compiles in its own function register frame.
+do
+state.ragebot._roundTracker = state.ragebot._roundTracker or {}
+local tracker = state.ragebot._roundTracker
+tracker.duelState = tracker.duelState
+tracker.scanAt = tracker.scanAt or 0
+tracker.connection = tracker.connection
 
-local function ragebotBindLocalDuelStateStatusSignal(duelState)
-	if ragebotLocalDuelStateConnection then
-		pcall(function() ragebotLocalDuelStateConnection:Disconnect() end)
-		ragebotLocalDuelStateConnection = nil
+tracker.bindStatusSignal = function(duelState)
+	if tracker.connection then
+		pcall(function() tracker.connection:Disconnect() end)
+		tracker.connection = nil
 	end
 	local mt
 	pcall(function() mt = getmetatable(duelState) end)
@@ -7003,14 +7005,14 @@ local function ragebotBindLocalDuelStateStatusSignal(duelState)
 	local signalOk, signal = pcall(signalGetter, duelState)
 	if signalOk and signal then
 		pcall(function()
-			ragebotLocalDuelStateConnection = connect(signal, function()
+			tracker.connection = connect(signal, function()
 				state.ragebot._roundStatusSignalChangedAt = os.clock()
 			end)
 		end)
 	end
 end
 
-local function ragebotFindLocalDuelState()
+tracker.find = function()
 	if type(getgc) ~= "function" then return nil end
 	local ok, objects = pcall(getgc, true)
 	if not ok or type(objects) ~= "table" then
@@ -7044,24 +7046,24 @@ end
 
 state.ragebot._readRoundStatus = function()
 	local now = os.clock()
-	if not ragebotLocalDuelState or now >= ragebotLocalDuelStateScanAt then
-		ragebotLocalDuelStateScanAt = now + (ragebotLocalDuelState and 5 or 0.5)
-		local found = ragebotFindLocalDuelState()
-		if found and found ~= ragebotLocalDuelState then
-			ragebotLocalDuelState = found
-			ragebotBindLocalDuelStateStatusSignal(found)
-		elseif not found and not ragebotLocalDuelState then
-			ragebotLocalDuelState = nil
+	if not tracker.duelState or now >= tracker.scanAt then
+		tracker.scanAt = now + (tracker.duelState and 5 or 0.5)
+		local found = tracker.find()
+		if found and found ~= tracker.duelState then
+			tracker.duelState = found
+			tracker.bindStatusSignal(found)
+		elseif not found and not tracker.duelState then
+			tracker.duelState = nil
 		end
 	end
-	local duelState = ragebotLocalDuelState
+	local duelState = tracker.duelState
 	if not duelState then return nil end
 	local mt
 	local ok = pcall(function() mt = getmetatable(duelState) end)
 	local index = ok and type(mt) == "table" and rawget(mt, "__index") or nil
 	local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
 	if type(getter) ~= "function" then
-		ragebotLocalDuelState = nil
+		tracker.duelState = nil
 		return nil
 	end
 	local statusOk, status = pcall(getter, duelState)
@@ -7071,11 +7073,11 @@ state.ragebot._readRoundStatus = function()
 		mapOk, mapName = pcall(mapGetter, duelState)
 	end
 	if not statusOk or type(status) ~= "string" or not mapOk or mapName == nil then
-		ragebotLocalDuelState = nil
-		ragebotLocalDuelStateScanAt = 0
-		if ragebotLocalDuelStateConnection then
-			pcall(function() ragebotLocalDuelStateConnection:Disconnect() end)
-			ragebotLocalDuelStateConnection = nil
+		tracker.duelState = nil
+		tracker.scanAt = 0
+		if tracker.connection then
+			pcall(function() tracker.connection:Disconnect() end)
+			tracker.connection = nil
 		end
 		return nil
 	end
@@ -7083,7 +7085,6 @@ state.ragebot._readRoundStatus = function()
 end
 
 end
-
 local function ragebotIdleReset()
 	-- Before a round starts, leave the feature completely idle. Only perform
 	-- cleanup once when transitioning out of an active cycle; do not repeatedly
@@ -7161,7 +7162,7 @@ state.ragebot.step = function()
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local roundStatus = state.ragebot._readRoundStatus()
+	local roundStatus = state.ragebot._roundTracker.read()
 	local roundStatusAvailable = type(roundStatus) == "string"
 
 	if not humanoid or humanoid.Health <= 0 or not root then
