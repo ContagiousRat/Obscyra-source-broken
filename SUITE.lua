@@ -297,6 +297,7 @@ local function autoEquipItemType(item)
 	local itemType
 	pcall(function()
 		itemType = item.__type
+			or (item._info and item._info.Type)
 			or (item.Info and item.Info.Type)
 			or (item.Inner and item.Inner.Info and item.Inner.Info.Type)
 			or item.Type
@@ -321,8 +322,12 @@ local function autoEquipNativeSlot()
 
 	local selectedItem
 	if state.autoEquip.slot == "Melee" then
+		-- In the reference implementation Melee wrappers expose __type on
+		-- their metatable and keep the original item at .Inner. Check both
+		-- forms because some executor-side table proxies hide __index fields.
 		for _, item in pairs(items) do
-			if item and autoEquipItemType(item) == "Melee" then
+			if item and (autoEquipItemType(item) == "Melee"
+				or (item.Inner and item.Inner.Info and item.Inner.Info.Type == "Melee")) then
 				selectedItem = item
 				break
 			end
@@ -341,7 +346,9 @@ local function autoEquipNativeSlot()
 		selectedItem = guns[state.autoEquip.slot == "Secondary" and 2 or 1]
 	end
 
-	if not selectedItem or type(selectedItem.Equip) ~= "function" then return false end
+	if not selectedItem then
+		return false
+	end
 
 	local equipped = false
 	if type(selectedItem.IsEquipped) == "function" then
@@ -350,24 +357,35 @@ local function autoEquipNativeSlot()
 	end
 	if equipped then return true end
 
-	local equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
+	-- Match Kicia's native route: item.Equip() ultimately invokes
+	-- clientFighter.EquipItem(clientFighter, item.Index). Call that exact
+	-- native method when the wrapper exposes its fighter and index.
+	local clientFighter = selectedItem._clientFighter
+	local itemIndex = tonumber(selectedItem.Index)
+	if not clientFighter and selectedItem.Inner then
+		pcall(function() clientFighter = selectedItem.Inner.ClientFighter end)
+	end
+	local equipOk, equipErr = false, nil
+	if clientFighter and type(clientFighter.EquipItem) == "function" and itemIndex then
+		equipOk, equipErr = pcall(function()
+			task.spawn(clientFighter.EquipItem, clientFighter, itemIndex)
+		end)
+	elseif type(selectedItem.Equip) == "function" then
+		equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
+	end
 	if not equipOk then
 		if type(warn) == "function" then
-			warn("[SUITE] Native auto-equip failed: " .. tostring(equipErr))
+			warn("[SUITE] Native auto-equip failed (" .. tostring(state.autoEquip.slot) .. "): " .. tostring(equipErr))
 		end
 		return false
 	end
 
-	-- Equip() can request the server-side switch asynchronously. Do not
-	-- treat a successful function call as success until the item reports
-	-- that it is actually equipped; the retry loop will keep trying meanwhile.
 	if type(selectedItem.IsEquipped) == "function" then
 		local checkOk, result = pcall(selectedItem.IsEquipped, selectedItem)
 		return checkOk and result == true
 	end
 	return false
 end
-
 local function autoEquipStartRecovery()
 	if not state.autoEquip.enabled or not autoEquipPendingRecovery then return end
 	autoEquipRecoverySerial = autoEquipRecoverySerial + 1
