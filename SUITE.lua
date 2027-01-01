@@ -6987,15 +6987,14 @@ do
 -- no helper locals; each callback compiles in its own function register frame.
 do
 state.ragebot._roundTracker = state.ragebot._roundTracker or {}
-local tracker = state.ragebot._roundTracker
-tracker.duelState = tracker.duelState
-tracker.scanAt = tracker.scanAt or 0
-tracker.connection = tracker.connection
+state.ragebot._roundTracker.duelState = state.ragebot._roundTracker.duelState
+state.ragebot._roundTracker.scanAt = state.ragebot._roundTracker.scanAt or 0
+state.ragebot._roundTracker.connection = state.ragebot._roundTracker.connection
 
-tracker.bindStatusSignal = function(duelState)
-	if tracker.connection then
-		pcall(function() tracker.connection:Disconnect() end)
-		tracker.connection = nil
+state.ragebot._roundTracker.bindStatusSignal = function(duelState)
+	if state.ragebot._roundTracker.connection then
+		pcall(function() state.ragebot._roundTracker.connection:Disconnect() end)
+		state.ragebot._roundTracker.connection = nil
 	end
 	local mt
 	pcall(function() mt = getmetatable(duelState) end)
@@ -7005,14 +7004,14 @@ tracker.bindStatusSignal = function(duelState)
 	local signalOk, signal = pcall(signalGetter, duelState)
 	if signalOk and signal then
 		pcall(function()
-			tracker.connection = connect(signal, function()
+			state.ragebot._roundTracker.connection = connect(signal, function()
 				state.ragebot._roundStatusSignalChangedAt = os.clock()
 			end)
 		end)
 	end
 end
 
-tracker.find = function()
+state.ragebot._roundTracker.find = function()
 	if type(getgc) ~= "function" then return nil end
 	local ok, objects = pcall(getgc, true)
 	if not ok or type(objects) ~= "table" then
@@ -7044,26 +7043,26 @@ tracker.find = function()
 	return nil
 end
 
-state.ragebot._readRoundStatus = function()
+state.ragebot._roundTracker.read = function()
 	local now = os.clock()
-	if not tracker.duelState or now >= tracker.scanAt then
-		tracker.scanAt = now + (tracker.duelState and 5 or 0.5)
-		local found = tracker.find()
-		if found and found ~= tracker.duelState then
-			tracker.duelState = found
-			tracker.bindStatusSignal(found)
-		elseif not found and not tracker.duelState then
-			tracker.duelState = nil
+	if not state.ragebot._roundTracker.duelState or now >= state.ragebot._roundTracker.scanAt then
+		state.ragebot._roundTracker.scanAt = now + (state.ragebot._roundTracker.duelState and 5 or 0.5)
+		local found = state.ragebot._roundTracker.find()
+		if found and found ~= state.ragebot._roundTracker.duelState then
+			state.ragebot._roundTracker.duelState = found
+			state.ragebot._roundTracker.bindStatusSignal(found)
+		elseif not found and not state.ragebot._roundTracker.duelState then
+			state.ragebot._roundTracker.duelState = nil
 		end
 	end
-	local duelState = tracker.duelState
+	local duelState = state.ragebot._roundTracker.duelState
 	if not duelState then return nil end
 	local mt
 	local ok = pcall(function() mt = getmetatable(duelState) end)
 	local index = ok and type(mt) == "table" and rawget(mt, "__index") or nil
 	local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
 	if type(getter) ~= "function" then
-		tracker.duelState = nil
+		state.ragebot._roundTracker.duelState = nil
 		return nil
 	end
 	local statusOk, status = pcall(getter, duelState)
@@ -7073,11 +7072,11 @@ state.ragebot._readRoundStatus = function()
 		mapOk, mapName = pcall(mapGetter, duelState)
 	end
 	if not statusOk or type(status) ~= "string" or not mapOk or mapName == nil then
-		tracker.duelState = nil
-		tracker.scanAt = 0
-		if tracker.connection then
-			pcall(function() tracker.connection:Disconnect() end)
-			tracker.connection = nil
+		state.ragebot._roundTracker.duelState = nil
+		state.ragebot._roundTracker.scanAt = 0
+		if state.ragebot._roundTracker.connection then
+			pcall(function() state.ragebot._roundTracker.connection:Disconnect() end)
+			state.ragebot._roundTracker.connection = nil
 		end
 		return nil
 	end
