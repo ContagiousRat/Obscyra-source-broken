@@ -6615,39 +6615,36 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
-	-- Accept either a character part (normal attack aim) or a world position
-	-- (Voidhide anchor aim), while steering only through relative mouse input.
+	-- Ragebot must never assign Camera.CFrame (or any camera position property).
+	-- Steer through relative mouse input so the game's camera controller owns
+	-- the camera transform and its position remains entirely game-controlled.
 	local localCharacter = LocalPlayer.Character
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
-	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot or not Camera then return end
-	local aimPosition
-	if typeof(targetRoot) == "Vector3" then
-		aimPosition = targetRoot
-	elseif targetRoot and targetRoot.Parent then
-		local character = targetRoot.Parent
-		local aimPart
-		if state.ragebot.knifeBackstab then
-			aimPart = character:FindFirstChild("HumanoidRootPart") or targetRoot
-		else
-			aimPart = character:FindFirstChild("Head")
-				or character:FindFirstChild("HumanoidRootPart")
-				or targetRoot
-		end
-		if aimPart and aimPart:IsA("BasePart") then aimPosition = aimPart.Position end
+	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
+	if not targetRoot or not targetRoot.Parent or not Camera then return end
+	local character = targetRoot.Parent
+	-- Knife mode always looks at HumanoidRootPart; other modes prioritize Head.
+	local aimPart
+	if state.ragebot.knifeBackstab then
+		aimPart = character:FindFirstChild("HumanoidRootPart") or targetRoot
+	else
+		aimPart = character:FindFirstChild("Head")
+			or character:FindFirstChild("HumanoidRootPart")
+			or targetRoot
 	end
-	if not aimPosition then return end
+	if not aimPart or not aimPart:IsA("BasePart") then return end
 
 	-- Convert target direction to relative mouse deltas. For targets in front
 	-- of the camera, use their viewport projection. For targets behind it, use
 	-- camera-local yaw/pitch so the direction remains valid at every angle.
 	-- This only sends mouse input; it never assigns Camera.CFrame or position.
-	local screen = Camera:WorldToViewportPoint(aimPosition)
+	local screen = Camera:WorldToViewportPoint(aimPart.Position)
 	local error
 	if screen.Z > 0 then
 		error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
 	else
-		local direction = (aimPosition - Camera.CFrame.Position).Unit
+		local direction = (aimPart.Position - Camera.CFrame.Position).Unit
 		local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
 		local yaw = math.atan2(localDirection.X, -localDirection.Z)
 		local pitch = math.atan2(localDirection.Y,
@@ -7283,28 +7280,15 @@ state.ragebot.step = function()
 					end)
 				end
 			end
-			-- Aim at the fixed Voidhide anchor, not the enemy. A dedicated
-			-- invisible part supplies the same anchor position to Silent Aim.
-			local anchor = state.ragebot._ragebotVoidHidePosition
-			if anchor then
-				local aimPart = state.ragebot._ragebotVoidAimPart
-				if not (aimPart and aimPart.Parent) then
-					aimPart = Instance.new("Part")
-					aimPart.Name = "SuiteVoidhideAimAnchor"
-					aimPart.Size = Vector3.new(0.2, 0.2, 0.2)
-					aimPart.Anchored = true
-					aimPart.Transparency = 1
-					aimPart.CanCollide = false
-					aimPart.CanTouch = false
-					aimPart.CanQuery = false
-					aimPart.Parent = workspace
-					state.ragebot._ragebotVoidAimPart = aimPart
-				end
-				pcall(function() aimPart.Position = anchor end)
-				ensureSilentHooks()
-				silentHookState.ragebotTarget = aimPart
-				state.ragebot.aimAt(anchor)
-			end
+			-- Preserve the attack phase's target acquisition and aim path while
+			-- hiding, including Silent Aim's Ragebot target override.
+			ensureSilentHooks()
+			silentHookState.ragebotTarget = getAimPart(
+				targetRoot.Parent,
+				state.silent.targetPartIndex,
+				crosshairPosition()
+			) or targetRoot
+			state.ragebot.aimAt(targetRoot)
 		else
 		if state.ragebot._ragebotLastHealth and humanoid.Health < state.ragebot._ragebotLastHealth then
 			-- Damage means this hiding spot was compromised; choose a different valid part.
