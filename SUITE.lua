@@ -5121,24 +5121,39 @@ end
 -- Rage: Ragebot
 do
 	local section = makeSection(ragePage, "RAGEBOT")
-	addToggle(section, "Enabled", function() return state.ragebot.enabled end, function(v) state.ragebot.enabled = v end)
-	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
+	-- Shared setters are the single source of truth for both UI interaction and config loading.
+	-- Applying a config calls these same handlers in UI order instead of bulk-merging Ragebot state.
+	state.ragebot._configSetters = {
+		enabled = function(v) state.ragebot.enabled = v == true end,
+		statusEnabled = function(v) state.ragebot.statusEnabled = v == true end,
+		hideIntervalMs = function(v) state.ragebot.hideIntervalMs = math.clamp(tonumber(v) or 0, 0, 5000) end,
+		attackIntervalMs = function(v) state.ragebot.attackIntervalMs = math.max(80, math.clamp(tonumber(v) or 80, 80, 5000)) end,
+		shootAutomatically = function(v) state.ragebot.shootAutomatically = v == true end,
+		hideDuringAttack = function(v)
+			state.ragebot.hideDuringAttack = v == true
+			if v == true then state.ragebot.knifeBackstab = false end
+		end,
+		knifeBackstab = function(v)
+			state.ragebot.knifeBackstab = v == true
+			if v == true then state.ragebot.hideDuringAttack = false end
+		end,
+		voidhide = function(v) state.ragebot.voidhide = v == true end,
+		distanceFromPlayer = function(v) state.ragebot.distanceFromPlayer = math.clamp(tonumber(v) or 0, -10, 30) end,
+		maxDistanceEnabled = function(v) state.ragebot.maxDistanceEnabled = v == true end,
+		maxDistance = function(v) state.ragebot.maxDistance = math.clamp(tonumber(v) or 1000, 0, 10000) end,
+	}
+	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
+	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
 	addKeybind(section, "Keybind", state.ragebot.bind)
-	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
-	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
-	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
-	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v)
-		state.ragebot.hideDuringAttack = v
-		if v then state.ragebot.knifeBackstab = false end
-	end)
-	local knifeBackstabRow = addToggle(section, "Knife", function() return state.ragebot.knifeBackstab end, function(v)
-		state.ragebot.knifeBackstab = v
-		if v then state.ragebot.hideDuringAttack = false end
-	end)
-	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, function(v) state.ragebot.voidhide = v end)
-	local distanceSlider = addSlider(section, "Distance from player (studs)", -10, 30, function() return state.ragebot.distanceFromPlayer end, function(v) state.ragebot.distanceFromPlayer = v end, " studs", 0.1)
-	local maxDistanceToggle = addToggle(section, "Limit enemy distance", function() return state.ragebot.maxDistanceEnabled end, function(v) state.ragebot.maxDistanceEnabled = v end)
-	local maxDistanceSlider = addSlider(section, "Max enemy distance (studs)", 0, 10000, function() return state.ragebot.maxDistance end, function(v) state.ragebot.maxDistance = v end, "", 1, nil, true)
+	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms")
+	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms")
+	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, state.ragebot._configSetters.shootAutomatically)
+	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, state.ragebot._configSetters.hideDuringAttack)
+	local knifeBackstabRow = addToggle(section, "Knife", function() return state.ragebot.knifeBackstab end, state.ragebot._configSetters.knifeBackstab)
+	addToggle(section, "Voidhide", function() return state.ragebot.voidhide end, state.ragebot._configSetters.voidhide)
+	local distanceSlider = addSlider(section, "Distance from player (studs)", -10, 30, function() return state.ragebot.distanceFromPlayer end, state.ragebot._configSetters.distanceFromPlayer, " studs", 0.1)
+	local maxDistanceToggle = addToggle(section, "Limit enemy distance", function() return state.ragebot.maxDistanceEnabled end, state.ragebot._configSetters.maxDistanceEnabled)
+	local maxDistanceSlider = addSlider(section, "Max enemy distance (studs)", 0, 10000, function() return state.ragebot.maxDistance end, state.ragebot._configSetters.maxDistance, "", 1, nil, true)
 	local function refreshRagebotModeControls()
 		hideDuringAttackRow.Visible = not state.ragebot.knifeBackstab
 		knifeBackstabRow.Visible = not state.ragebot.hideDuringAttack
@@ -7129,7 +7144,19 @@ state.ragebot._applyPendingConfig = function()
 	if type(data) ~= "table" then return false end
 	state._pendingRagebotConfig = nil
 	local roundStart = state.ragebot._roundStartCFrame
-	mergeSection(state.ragebot, data)
+	local setters = state.ragebot._configSetters
+	if type(setters) == "table" then
+		-- Match the order and side effects of the actual Ragebot controls.
+		for _, key in ipairs({ "hideDuringAttack", "knifeBackstab", "enabled", "statusEnabled", "hideIntervalMs", "attackIntervalMs", "shootAutomatically", "voidhide", "distanceFromPlayer", "maxDistanceEnabled", "maxDistance" }) do
+			if data[key] ~= nil and type(setters[key]) == "function" then
+				local ok, err = pcall(setters[key], restoreValue(state.ragebot[key], data[key]))
+				if not ok and type(warn) == "function" then warn("[SUITE] Ragebot setting apply failed (" .. key .. "): " .. tostring(err)) end
+			end
+		end
+	end
+	if data.bind ~= nil then
+		mergeSection(state.ragebot.bind, { key = data.bind.key, mode = data.bind.mode })
+	end
 	state.ragebot._roundStartCFrame = roundStart
 	state.ragebot._ragebotOriginalCFrame = roundStart or state.ragebot._ragebotOriginalCFrame
 	state.ragebot._ragebotRoundActive = true
@@ -7275,7 +7302,7 @@ state.ragebot.step = function()
 		if timerInStartWindow and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			state.ragebot._ragebotRoundActive = true
-			applyPendingRagebotConfig()
+			state.ragebot._applyPendingConfig()
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
