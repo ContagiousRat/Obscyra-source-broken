@@ -4141,13 +4141,25 @@ local function weaponChangerRescan()
 	if type(weaponChanger.inventory) ~= "table" then
 		weaponChanger.inventory = weaponFindInventory(gcObjects) or weaponChanger.inventory
 	end
-	-- A failed discovery pass is transient in some match states. Never replace a
-	-- known-good catalog with nil, and never clear a previously loaded wrap list.
-	if type(weaponChanger.cosmetics) ~= "table" then
-		local discoveredCosmetics = weaponFindCosmeticsTable(gcObjects)
-		if type(discoveredCosmetics) == "table" then
-			weaponChanger.cosmetics = discoveredCosmetics
+	-- Re-query the live WrapController/ItemLibrary on every rescan. The game
+	-- can publish its cosmetic modules after PlayerScripts first appears, and a
+	-- previously found table may be an incomplete startup snapshot.
+	local discoveredCosmetics = weaponFindCosmeticsTable(gcObjects)
+	local function countLiveWraps(catalog)
+		local count = 0
+		if type(catalog) == "table" then
+			for name, data in pairs(catalog) do
+				local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
+				if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+					and type(groups) == "table" and next(groups) ~= nil then count += 1 end
+			end
 		end
+		return count
+	end
+	if type(discoveredCosmetics) == "table"
+		and (type(weaponChanger.cosmetics) ~= "table"
+			or countLiveWraps(discoveredCosmetics) > countLiveWraps(weaponChanger.cosmetics)) then
+		weaponChanger.cosmetics = discoveredCosmetics
 	end
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
@@ -4168,6 +4180,35 @@ local function weaponChangerRescan()
 	elseif #weaponChanger.wraps == 0 then
 		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 	end
+	-- Retry late module replication without repeatedly walking the whole GC.
+	-- Keep the best catalog seen so far; a transient empty/incomplete result
+	-- never wipes a working dropdown.
+	weaponChanger.wrapRetryToken = (weaponChanger.wrapRetryToken or 0) + 1
+	local retryToken = weaponChanger.wrapRetryToken
+	local function retryWrapCatalog(attempt)
+		if attempt > 5 or weaponChanger.wrapRetryToken ~= retryToken then return end
+		task.delay(attempt * 1.25, function()
+			if weaponChanger.wrapRetryToken ~= retryToken then return end
+			local candidate = weaponFindCosmeticsTable()
+			if type(candidate) == "table" and countLiveWraps(candidate) > countLiveWraps(weaponChanger.cosmetics) then
+				weaponChanger.cosmetics = candidate
+				local refreshed = {}
+				for name, data in pairs(candidate) do
+					local groups = type(data) == "table" and rawget(data, "WrapGroups") or nil
+					if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+						and type(groups) == "table" and next(groups) ~= nil then refreshed[#refreshed + 1] = name end
+				end
+				table.sort(refreshed)
+				weaponChanger.wraps = refreshed
+				if weaponChanger.selectedWrapFrom == "" or not table.find(refreshed, weaponChanger.selectedWrapFrom) then weaponChanger.selectedWrapFrom = refreshed[1] or "" end
+				if weaponChanger.selectedWrapTo == "" or not table.find(refreshed, weaponChanger.selectedWrapTo) then weaponChanger.selectedWrapTo = refreshed[math.min(2, #refreshed)] or refreshed[1] or "" end
+				weaponChanger.wrapStatus = "Loaded " .. #refreshed .. " wraps"
+				if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
+			end
+			retryWrapCatalog(attempt + 1)
+		end)
+	end
+	if #wraps == 0 or #wraps < 2 then retryWrapCatalog(1) end
 	weaponInstallNativeSkinHooks()
 	if weaponChanger.weaponTryApplySavedConfig then weaponChanger.weaponTryApplySavedConfig() end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
