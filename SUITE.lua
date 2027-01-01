@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.3"
+buildCommitLabel.Text = "1.6.4"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5184,7 +5184,7 @@ do
 			state.ragebot.ragebotSetClickSpam(false)
 		end,
 		hideIntervalMs = function(v) state.ragebot.hideIntervalMs = math.clamp(tonumber(v) or 0, 0, 5000) end,
-		attackIntervalMs = function(v) state.ragebot.attackIntervalMs = math.max(80, math.clamp(tonumber(v) or 80, 80, 5000)) end,
+		attackIntervalMs = function(v) state.ragebot.attackIntervalMs = math.clamp(tonumber(v) or 80, 0, 5000) end,
 		shootAutomatically = function(v) state.ragebot.shootAutomatically = v == true end,
 		hideDuringAttack = function(v)
 			state.ragebot.hideDuringAttack = v == true
@@ -5204,7 +5204,7 @@ do
 	addToggle(section, "Attack when near (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
-	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
+	addSlider(section, "Attack interval (ms)", 0, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, state.ragebot._configSetters.shootAutomatically)
 	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, state.ragebot._configSetters.hideDuringAttack)
 	local knifeBackstabRow = addToggle(section, "Knife", function() return state.ragebot.knifeBackstab end, state.ragebot._configSetters.knifeBackstab)
@@ -7233,7 +7233,7 @@ state.ragebot._applyConfig = function(data)
 		state.ragebot.bind.holding = false
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
 	return true
@@ -7387,7 +7387,7 @@ state.ragebot.step = function()
 	silentHookState.ragebotTarget = nil
 
 	local active = state.ragebot._roundGate and state.ragebot.enabled and state.windowFocused
-		and bindActive(state.ragebot.bind) and not (window and window.Visible)
+		and bindActive(state.ragebot.bind)
 	active = active and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
 	state.ragebot._statusActive = active
 
@@ -7416,6 +7416,26 @@ state.ragebot.step = function()
 	end
 
 	local now = os.clock()
+	local menuIsOpen = window and window.Visible == true
+	local currentPingSeconds = 0
+	pcall(function()
+		currentPingSeconds = math.max(0, tonumber(LocalPlayer:GetNetworkPing()) or 0)
+	end)
+	state.ragebot._currentPingSeconds = currentPingSeconds
+	if menuIsOpen then
+		-- Keep Ragebot's hide behavior running while the menu is open, but
+		-- freeze the attack cycle until the menu closes.
+		state.ragebot._menuHidePaused = true
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotPhaseEndsAt = math.huge
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot.ragebotSetClickSpam(false)
+	elseif state.ragebot._menuHidePaused then
+		state.ragebot._menuHidePaused = false
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+	end
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
 			state.ragebot._ragebotOriginalCFrame = state.ragebot._roundStartCFrame or root.CFrame
@@ -7478,7 +7498,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
 		state.ragebot._ragebotAttackIntroPending = state.ragebot._ragebotPhase == "attack" and state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
 		state.ragebot._katanaDeflectResumePhase = nil
@@ -7488,7 +7508,7 @@ state.ragebot.step = function()
 
 	local adaptMode = state.ragebot.adapt == true
 	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
-	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
+	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	-- Both modes use the same hide-first timed cycle. "Attack when near"
 	-- adds a 100-stud condition to the hide-to-attack transition rather than
@@ -7499,7 +7519,7 @@ state.ragebot.step = function()
 				state.ragebot._ragebotPhase = "attack"
 				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 				state.ragebot._ragebotAttackIntroUntil = now + 0.001
-				state.ragebot._ragebotAttackFireAfter = now
+				state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 				state.ragebot._ragebotAttackPart = nil
 				state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 			else
