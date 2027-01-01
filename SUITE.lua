@@ -7243,7 +7243,7 @@ state.ragebot._applyConfig = function(data)
 	if type(setters) == "table" then
 		-- Apply in the same order as the visible Ragebot controls, preserving
 		-- their validation and cross-setting side effects.
-		for _, key in ipairs({ "hideDuringAttack", "knifeBackstab", "enabled", "statusEnabled", "hideIntervalMs", "attackIntervalMs", "shootAutomatically", "voidhide", "distanceFromPlayer", "maxDistanceEnabled", "maxDistance" }) do
+		for _, key in ipairs({ "hideDuringAttack", "knifeBackstab", "enabled", "statusEnabled", "adapt", "hideIntervalMs", "attackIntervalMs", "shootAutomatically", "voidhide", "distanceFromPlayer", "maxDistanceEnabled", "maxDistance" }) do
 			if data[key] ~= nil and type(setters[key]) == "function" then
 				local ok, err = pcall(setters[key], restoreValue(state.ragebot[key], data[key]))
 				if not ok and type(warn) == "function" then warn("[SUITE] Ragebot setting apply failed (" .. key .. "): " .. tostring(err)) end
@@ -7519,6 +7519,17 @@ state.ragebot.step = function()
 
 	local adaptMode = state.ragebot.adapt == true
 	if adaptMode then
+		local targetPlayer = Players:GetPlayerFromCharacter(targetRoot.Parent)
+		if state.ragebot._adaptTargetPlayer ~= targetPlayer then
+			state.ragebot._adaptTargetPlayer = targetPlayer
+			state.ragebot._adaptLastAttackState = nil
+			state.ragebot._adaptCurrentAttackStartedAt = nil
+			state.ragebot._adaptAttackStarts = {}
+			state.ragebot._adaptAttackDurations = {}
+			state.ragebot._adaptAttackReady = false
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotPhaseEndsAt = math.huge
+		end
 		local attacking = state.ragebot.isEnemyMeleeAttacking(targetRoot)
 		local previous = state.ragebot._adaptLastAttackState
 		if attacking == true and previous ~= true then
@@ -7556,6 +7567,13 @@ state.ragebot.step = function()
 			end
 		end
 		state.ragebot._adaptLastAttackState = attacking
+		if attacking == true and state.ragebot._ragebotPhase == "attack" then
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotPhaseEndsAt = math.huge
+			state.ragebot._ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot.ragebotSetClickSpam(false)
+		end
 		if state.ragebot._ragebotPhase == "attack"
 			and now >= (tonumber(state.ragebot._adaptVulnerableUntil) or 0) then
 			state.ragebot._ragebotPhase = "hide"
