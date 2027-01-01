@@ -5170,48 +5170,14 @@ do
 end
 
 
--- Discover cosmetics after startup, after the game has had time to settle.
--- The scan yields periodically so a large asset tree does not monopolize a frame.
-weaponChanger._initialScanComplete = false
+-- Keep weapon discovery completely out of the startup path. The ViewModels
+-- tree and executor GC can be very large; scanning them during intro/loading
+-- causes avoidable client stalls. Discovery now happens only after an explicit
+-- RESCAN NOW or RELOAD SAVED PICKS action.
+weaponChanger._initialScanComplete = true
 task.spawn(function()
-	task.wait(2)
 	if type(readfile) == "function" then weaponEnsureConfigFolder() end
-	local initialOk, initialErr = pcall(weaponChangerRescan)
-	weaponChanger._initialScanComplete = true
-	if not initialOk then  end
 	if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
-
-	local queued = false
-	local function queueWeaponRefresh()
-		if queued or unloadStarted or not hookAlive then return end
-		queued = true
-		task.delay(1.25, function()
-			queued = false
-			if unloadStarted or not hookAlive then return end
-			local scanOk, scanErr = pcall(weaponChangerRescan)
-			if not scanOk then  end
-		end)
-	end
-	-- Do not subscribe to broad DescendantAdded streams: active game systems
-	-- replicate constantly, and rescanning the full tree/getgc on each burst can
-	-- stall the client. Scan at startup or through the explicit RESCAN NOW button.
-
-	-- Saved skin assets can replicate after the first scan. A retry must refresh
-	-- the ViewModels index as well as re-run the apply pass; retrying against the
-	-- old index would leave every missing skin pending forever.
-	while not unloadStarted and hookAlive do
-		task.wait(60)
-		if weaponChanger.weaponAutoApplyPending then
-			local scanOk, scanErr = pcall(weaponChangerRescan)
-			if not scanOk then
-				
-			else
-				local applyOk, applyErr = pcall(weaponChanger.weaponTryApplySavedConfig)
-				if not applyOk then  end
-				if weaponChanger.weaponRefreshUi then pcall(weaponChanger.weaponRefreshUi) end
-			end
-		end
-	end
 end)
 
 -- Settings
