@@ -916,6 +916,58 @@ do
 	-- The dispatcher is looked up dynamically so re-executing SUITE updates
 	-- the active callback without leaving stale feature-state closures behind.
 	env.__SuiteApplyMeleeRange = applyMeleeRange
+
+	-- On left click or F, briefly blink behind the nearest valid enemy in range.
+	-- Reuse Ragebot's knife backstab transform, then restore the saved position.
+	local blinkToken = 0
+	env.__SuiteMeleeBackstabBlink = function()
+		if not state.extendMeleeRange.enabled then return end
+		local character = LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not character or not humanoid or humanoid.Health <= 0 or not root then return end
+
+		local fighterController = getFighterController()
+		local fighter
+		if fighterController then
+			pcall(function() fighter = fighterController:GetFighter(LocalPlayer) end)
+		end
+		local behaviors = fighter and (fighter.Inner and fighter.Inner.ItemBehaviors or fighter.ItemBehaviors)
+		if not behaviors then return end
+		local knife
+		pcall(function() knife = behaviors:FindMeleeByName("Knife") end)
+		if not knife then return end
+
+		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+		local closestRoot, closestDistance
+		for _, player in ipairs(Players:GetPlayers()) do
+			if isValidTarget(player, true) then
+				local targetCharacter = player.Character
+				local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
+				if targetRoot and targetRoot:IsA("BasePart") then
+					local distance = (targetRoot.Position - root.Position).Magnitude
+					if distance <= maxRange and (not closestDistance or distance < closestDistance) then
+						closestRoot, closestDistance = targetRoot, distance
+					end
+				end
+			end
+		end
+		if not closestRoot then return end
+
+		local originalCFrame = root.CFrame
+		blinkToken = blinkToken + 1
+		local thisToken = blinkToken
+		local moved = state.ragebot.teleportBehindEnemy(root, closestRoot)
+		if not moved then return end
+		task.delay(0.1, function()
+			if thisToken ~= blinkToken then return end
+			if LocalPlayer.Character ~= character or not root.Parent or humanoid.Health <= 0 then return end
+			pcall(function()
+				root.CFrame = originalCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+			end)
+		end)
+	end
 	local function wrapHandler(handler)
 		if type(handler) ~= "function" then return handler end
 		return wrap(function(input, ...)
@@ -4662,7 +4714,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.7"
+buildCommitLabel.Text = "1.6.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7879,6 +7931,15 @@ end
 connect(UserInputService.InputBegan, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		rapidFireHeld = true
+	end
+	if state.extendMeleeRange.enabled
+		and (input.UserInputType == Enum.UserInputType.MouseButton1
+			or (input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.F)) then
+		local blocked = (window and window.Visible) or UserInputService:GetFocusedTextBox() ~= nil
+		if not blocked then
+			local blink = env.__SuiteMeleeBackstabBlink
+			if type(blink) == "function" then task.spawn(blink) end
+		end
 	end
 
 	if capturingMenuKey then
