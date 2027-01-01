@@ -1789,6 +1789,8 @@ local function loadConfig(name)
 		resultTimerMovedOffStart = state.ragebot._resultTimerMovedOffStart,
 		deathLatched = state.ragebot._ragebotDeathLatched,
 		roundSawTimerOffStart = state.ragebot._roundSawTimerOffStart,
+		engaged = state.ragebot._ragebotEngaged,
+		returnedToOriginal = state.ragebot._ragebotReturnedToOriginal,
 	}
 	-- Stop transient input/target/phase state before applying new settings.
 	if state.ragebot and type(state.ragebot.resetCycle) == "function" then
@@ -1839,6 +1841,8 @@ local function loadConfig(name)
 	state.ragebot._resultTimerMovedOffStart = ragebotRoundSnapshot.resultTimerMovedOffStart == true
 	state.ragebot._ragebotDeathLatched = ragebotRoundSnapshot.deathLatched == true
 	state.ragebot._roundSawTimerOffStart = ragebotRoundSnapshot.roundSawTimerOffStart ~= false
+	state.ragebot._ragebotEngaged = ragebotRoundSnapshot.engaged == true
+	state.ragebot._ragebotReturnedToOriginal = ragebotRoundSnapshot.returnedToOriginal == true
 	-- A config restores bind keys and modes, but never restores a live Toggle state.
 	-- Every Toggle bind starts inactive after each load (including queued respawn loads).
 	for _, bind in ipairs({
@@ -1867,6 +1871,18 @@ local function loadConfig(name)
 		state.ragebot.enabled = false
 		state.ragebot._roundGate = false
 		state.ragebot._ragebotWasActive = false
+		-- If the old cycle was away from its anchor, disabling Ragebot must not
+		-- strand the character at a hide/attack position.
+		local returnCFrame = ragebotRoundSnapshot.originalCFrame or ragebotRoundSnapshot.roundStartCFrame
+		if ragebotRoundSnapshot.engaged and not ragebotRoundSnapshot.returnedToOriginal
+			and returnCFrame and currentRoot and currentHumanoid and currentHumanoid.Health > 0 then
+			pcall(function()
+				currentRoot.CFrame = returnCFrame
+				currentRoot.AssemblyLinearVelocity = Vector3.zero
+			end)
+			state.ragebot._ragebotReturnedToOriginal = true
+			state.ragebot._ragebotEngaged = false
+		end
 		state.ragebot._statusActive = false
 		state.ragebot._statusTarget = nil
 		state.ragebot._attackTargetRoot = nil
@@ -6966,11 +6982,26 @@ local function ragebotIdleReset()
 	-- send mouse-up events, rewrite noclip state, or touch the hook every frame.
 	local needsReset = state.ragebot._roundGate
 		or state.ragebot._ragebotWasActive
+		or state.ragebot._ragebotEngaged
 		or state.ragebot._ragebotClickSpamActive
 		or state.ragebot._ragebotMouseHeld
 		or silentHookState.ragebotTarget ~= nil
 		or next(state.ragebot._ragebotNoclipOriginal or {}) ~= nil
 	if needsReset then
+		-- Return from Voidhide/attack positioning before resetCycle discards the
+		-- anchor. This also covers bind-off and target-loss transitions.
+		local character = LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local returnCFrame = state.ragebot._ragebotOriginalCFrame or state.ragebot._roundStartCFrame
+		if state.ragebot._ragebotEngaged and not state.ragebot._ragebotReturnedToOriginal
+			and returnCFrame and humanoid and humanoid.Health > 0 and root then
+			pcall(function()
+				root.CFrame = returnCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+			end)
+			state.ragebot._ragebotReturnedToOriginal = true
+		end
 		state.ragebot.resetCycle()
 	end
 	state.ragebot._statusActive = false
@@ -7179,8 +7210,9 @@ state.ragebot.step = function()
 	local now = os.clock()
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
-			state.ragebot._ragebotOriginalCFrame = root.CFrame
+			state.ragebot._ragebotOriginalCFrame = state.ragebot._roundStartCFrame or root.CFrame
 		end
+		state.ragebot._ragebotReturnedToOriginal = false
 		state.ragebot._ragebotLastHealth = humanoid.Health
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
