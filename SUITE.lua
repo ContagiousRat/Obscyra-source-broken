@@ -1795,6 +1795,22 @@ local function loadConfig(name)
 		engaged = state.ragebot._ragebotEngaged,
 		returnedToOriginal = state.ragebot._ragebotReturnedToOriginal,
 	}
+	-- A config switch is also a hard exit from any active Ragebot position.
+	-- In particular, restore from Voidhide's high-altitude anchor BEFORE
+	-- resetCycle clears the saved CFrame and engagement flags.
+	local configReturnCFrame = ragebotRoundSnapshot.originalCFrame or ragebotRoundSnapshot.roundStartCFrame
+	if ragebotRoundSnapshot.engaged and not ragebotRoundSnapshot.returnedToOriginal
+		and configReturnCFrame and currentRoot and currentHumanoid and currentHumanoid.Health > 0 then
+		local restoredPosition = pcall(function()
+			currentRoot.CFrame = configReturnCFrame
+			currentRoot.AssemblyLinearVelocity = Vector3.zero
+			currentRoot.AssemblyAngularVelocity = Vector3.zero
+		end)
+		if restoredPosition then
+			ragebotRoundSnapshot.returnedToOriginal = true
+			ragebotRoundSnapshot.engaged = false
+		end
+	end
 	-- Stop transient input/target/phase state before applying new settings.
 	if state.ragebot and type(state.ragebot.resetCycle) == "function" then
 		pcall(state.ragebot.resetCycle)
