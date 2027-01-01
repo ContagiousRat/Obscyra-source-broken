@@ -3464,11 +3464,13 @@ end
 
 local function weaponFindDefinitionSwaps(fromName, toName, wrapOnly)
 	local objects = weaponGetGC()
-	local records, seen = {}, {}
+	local records = {}
 	if not objects then return records end
+	-- getgc returns a dense object list. Do not build a second hash-set
+	-- containing every table in the client: that duplicate index can itself
+	-- consume substantial memory on large game clients.
 	for _, object in ipairs(objects) do
-		if type(object) == "table" and not seen[object] then
-			seen[object] = true
+		if type(object) == "table" then
 			local fromValue, toValue = rawget(object, fromName), rawget(object, toName)
 			local isPair = type(fromValue) == "table" and type(toValue) == "table"
 			if isPair then
