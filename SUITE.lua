@@ -917,7 +917,7 @@ do
 	-- the active callback without leaving stale feature-state closures behind.
 	env.__SuiteApplyMeleeRange = applyMeleeRange
 
-	-- On left click or F, briefly blink behind the nearest valid enemy in range.
+	-- On right click or F, briefly blink behind the nearest valid enemy in range.
 	-- Reuse Ragebot's knife backstab transform, then restore the saved position.
 	local blinkToken = 0
 	env.__SuiteMeleeBackstabBlink = function()
@@ -7922,7 +7922,7 @@ connect(UserInputService.InputBegan, function(input)
 		rapidFireHeld = true
 	end
 	if state.extendMeleeRange.enabled
-		and (input.UserInputType == Enum.UserInputType.MouseButton1
+		and (input.UserInputType == Enum.UserInputType.MouseButton2
 			or (input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.F)) then
 		local blocked = (window and window.Visible) or UserInputService:GetFocusedTextBox() ~= nil
 		if not blocked then
