@@ -6652,16 +6652,23 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 end
 
 state.ragebot.findNearestEnemy = function(root)
+	if not root or not root.Parent then return nil end
 	local configuredDistance = state.ragebot.maxDistanceEnabled
 		and math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000) or 0
-	local roundStartCFrame = state.ragebot._roundStartCFrame
-	local loggedPosition = roundStartCFrame and roundStartCFrame.Position or root.Position
-	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
+	local bestRoot, bestDistance = nil, configuredDistance == 0 and math.huge or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
-		if isValidTarget(player, state.visuals.teamCheck) then
-			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if targetRoot and targetRoot:IsA("BasePart") then
-				local distance = (targetRoot.Position - loggedPosition).Magnitude
+		-- Exclude confirmed teammates, but do not discard a player merely
+		-- because this game build has not replicated a comparable team field.
+		local relation = player ~= LocalPlayer and getTeamRelation(LocalPlayer, player) or "teammate"
+		local teamAllowed = not state.visuals.teamCheck or relation ~= "teammate"
+		if player ~= LocalPlayer and teamAllowed then
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+			if humanoid and humanoid.Health > 0 and targetRoot and targetRoot:IsA("BasePart") then
+				-- Range is measured from the live character, not the saved
+				-- round-start anchor, which may be far from the current fight.
+				local distance = (targetRoot.Position - root.Position).Magnitude
 				if distance <= bestDistance then
 					bestRoot, bestDistance = targetRoot, distance
 				end
