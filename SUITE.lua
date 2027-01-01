@@ -6980,8 +6980,7 @@ local function ragebotIdleReset()
 	-- Before a round starts, leave the feature completely idle. Only perform
 	-- cleanup once when transitioning out of an active cycle; do not repeatedly
 	-- send mouse-up events, rewrite noclip state, or touch the hook every frame.
-	local needsReset = state.ragebot._roundGate
-		or state.ragebot._ragebotWasActive
+	local needsReset = state.ragebot._ragebotWasActive
 		or state.ragebot._ragebotEngaged
 		or state.ragebot._ragebotClickSpamActive
 		or state.ragebot._ragebotMouseHeld
@@ -7162,6 +7161,14 @@ state.ragebot.step = function()
 		state.ragebot._ragebotResultLatched = true
 		state.ragebot._ragebotRoundActive = false
 		state.ragebot._resultTimerMovedOffStart = false
+	end
+
+	-- Keep round detection alive while disabled, but do not scan targets or
+	-- repeatedly run cycle cleanup when the loaded config has Ragebot off.
+	if not state.ragebot.enabled then
+		state.ragebot._roundGate = false
+		ragebotIdleReset()
+		return
 	end
 
 	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
