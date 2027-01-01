@@ -3502,18 +3502,13 @@ local function weaponSwapModelContents(first, second)
 	pcall(function() firstScale = first:GetScale() end)
 	pcall(function() secondScale = second:GetScale() end)
 	local ok = pcall(function()
-		-- Reparent in small frame-sized batches. A full weapon model can contain
-		-- many descendants; moving every child in one frame causes a visible hitch.
-		local moved = 0
+		-- Complete each model swap without spreading it across multiple frames.
+		-- This may produce a brief hitch, but minimizes how long the swap lasts.
 		for _, child in ipairs(firstChildren) do
 			child.Parent = second
-			moved += 1
-			if moved % 8 == 0 then task.wait() end
 		end
 		for _, child in ipairs(secondChildren) do
 			child.Parent = first
-			moved += 1
-			if moved % 8 == 0 then task.wait() end
 		end
 		if first:IsA("Model") and second:IsA("Model") then
 			if secondPrimary and secondPrimary:IsDescendantOf(first) then first.PrimaryPart = secondPrimary end
