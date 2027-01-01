@@ -7530,7 +7530,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
 		state.ragebot._ragebotAttackIntroPending = state.ragebot._ragebotPhase == "attack" and state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now + 0.06
+		state.ragebot._ragebotAttackFireAfter = now
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
 		state.ragebot._katanaDeflectResumePhase = nil
@@ -7552,7 +7552,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotPhaseEndsAt = now + 0.1
 			state.ragebot._ragebotAttackIntroPending = desiredPhase == "attack" and state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
-			state.ragebot._ragebotAttackFireAfter = now + 0.06
+			state.ragebot._ragebotAttackFireAfter = now
 			state.ragebot._ragebotAttackPart = nil
 			if desiredPhase == "hide" then
 				state.ragebot.ragebotSetClickSpam(false)
@@ -7566,7 +7566,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotPhase = "attack"
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
-			state.ragebot._ragebotAttackFireAfter = now + 0.06
+			state.ragebot._ragebotAttackFireAfter = now
 			state.ragebot._ragebotAttackPart = nil
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 		else
