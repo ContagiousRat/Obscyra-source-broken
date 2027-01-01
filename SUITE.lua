@@ -1755,9 +1755,12 @@ local function loadConfig(name)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
 	mergeSection(state.world, data.world)
-	-- Configs restore the saved spoof state as well as its platform. Reconcile
-	-- the live controller hook immediately; assigning state alone does not
-	-- install the spoof until the UI toggle is interacted with.
+	-- Device Spoof is opt-in per config. Older configs (or configs without a
+	-- world.deviceSpoofEnabled field) must actively turn off any live spoof
+	-- left by a previously loaded config, rather than inherit the old state.
+	state.world.deviceSpoofEnabled = type(data.world) == "table"
+		and data.world.deviceSpoofEnabled == true
+	-- Reconcile the live controller hook immediately after restoring the flag.
 	if type(setDeviceSpoofEnabled) == "function" then
 		local spoofOk, spoofError = pcall(setDeviceSpoofEnabled, state.world.deviceSpoofEnabled == true)
 		if not spoofOk then
