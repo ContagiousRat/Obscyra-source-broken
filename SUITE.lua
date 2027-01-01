@@ -4481,7 +4481,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.5.5"
+buildCommitLabel.Text = "1.5.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
