@@ -3891,11 +3891,11 @@ local function weaponChangerRescan()
 			end
 			return bestName
 		end
-		-- Process one top-level asset group per batch so large ViewModels
-		-- catalogs yield frequently instead of monopolizing a single frame.
+		-- Process ten top-level asset groups per batch so large ViewModels
+		-- catalogs yield regularly instead of monopolizing a single frame.
 		local assetGroups = viewmodels:GetChildren()
-		for groupStart = 1, #assetGroups, 1 do
-			local groupEnd = math.min(groupStart, #assetGroups)
+		for groupStart = 1, #assetGroups, 5 do
+			local groupEnd = math.min(groupStart + 4, #assetGroups)
 			for groupIndex = groupStart, groupEnd do
 				local top = assetGroups[groupIndex]
 				local groupNodes = { top }
@@ -4099,7 +4099,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 			processedSkins += 1
 			-- Spread model swaps across frames instead of applying the entire
 			-- saved loadout in one uninterrupted burst.
-			if processedSkins % 1 == 0 then task.wait(0.2) end
+			if processedSkins % 1 == 0 then task.wait(0.05) end
 		end
 	end
 	local selectedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
@@ -4128,8 +4128,8 @@ weaponChanger.weaponTryApplySavedConfig = function()
 				wrapOk = false
 			end
 			processedWraps += 1
-			-- Wrap application scans live definition tables; use a longer pause between wraps.
-			task.wait(0.25)
+			-- Wrap application scans live definition tables; yield between wraps.
+			task.wait(0.1)
 		end
 	end
 	weaponChanger.weaponAutoApplyPending = pending > 0 or not wrapOk
@@ -5548,15 +5548,16 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Read saved picks as soon as startup reaches the autosave loader, then
-		-- begin the throttled discovery immediately. One-group batches and the
-		-- per-item apply pauses keep the work spread across frames.
+		-- Read saved picks first, then let the game finish initial asset
+		-- replication before running the throttled weapon/wrap discovery.
+		-- The scan applies saved skins and wraps once their catalogs are ready.
 		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
 		if not weaponOk then
 			weaponChanger.skinStatus = "Loadout read failed: " .. tostring(weaponMessage)
 		end
 		refreshChams()
 		state.autoloadReady = true
+		task.wait(3)
 		if unloadStarted or not hookAlive then return end
 		local scanOk, scanResult = pcall(weaponChangerRescan)
 		if not scanOk then
