@@ -131,6 +131,7 @@ local state = {
 		teamCheck = true,
 		wallCheck = true,
 		triggerbotEnabled = false,
+		triggerbotBind = newBind(Enum.KeyCode.T, "Hold"),
 		triggerbotScopeCheck = true,
 		triggerbotTeamCheck = true,
 		triggerbotWallCheck = true,
@@ -956,7 +957,7 @@ local function startTriggerbotFiring(targetPlayer)
 	task.spawn(function()
 		while triggerbotFireTarget do
 			local activeTarget = triggerbotFireTarget
-			if not (state.autoloadReady and state.combat.triggerbotEnabled and state.windowFocused)
+			if not (state.autoloadReady and state.combat.triggerbotEnabled and state.windowFocused and bindActive(state.combat.triggerbotBind))
 				or window.Visible or not activeTarget or not activeTarget.Parent
 				or not activeTarget.Character then
 				break
@@ -984,7 +985,7 @@ local triggerbotRmbHeldSince = nil
 
 local function triggerbotStep()
 	local combat = state.combat
-	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused)
+	if not (state.autoloadReady and combat.triggerbotEnabled and state.windowFocused and bindActive(combat.triggerbotBind))
 		or window.Visible then
 		triggerbotReset()
 		return
@@ -4997,7 +4998,9 @@ do
 		triggerbotLastTarget = nil
 		triggerbotPendingTarget = nil
 		triggerbotPendingSince = nil
+		if not v then triggerbotReset() end
 	end)
+	addKeybind(section, "Triggerbot key", state.combat.triggerbotBind)
 	addToggle(section, "Team check", function() return state.combat.triggerbotTeamCheck end, function(v) state.combat.triggerbotTeamCheck = v end)
 	addToggle(section, "Wall check", function() return state.combat.triggerbotWallCheck end, function(v) state.combat.triggerbotWallCheck = v end)
 	addToggle(section, "Scope check", function() return state.combat.triggerbotScopeCheck end, function(v) state.combat.triggerbotScopeCheck = v end)
@@ -5816,7 +5819,7 @@ local function bindMatches(bind, input)
 	return input.UserInputType == bind.key
 end
 
-local allBinds = { state.combat.bind, state.silent.bind, state.ragebot.bind, state.movement.bind, state.movement.walkSpeedBind, state.movement.slideBind }
+local allBinds = { state.combat.bind, state.combat.triggerbotBind, state.silent.bind, state.ragebot.bind, state.movement.bind, state.movement.walkSpeedBind, state.movement.slideBind }
 
 local flightAttachment, flightVelocity, flightRoot, flightHumanoid
 local flightLastVelocity = Vector3.zero
