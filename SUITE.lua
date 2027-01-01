@@ -7035,12 +7035,11 @@ state.ragebot._roundTracker.find = function()
 				-- Do not depend on private storage fields: these changed across
 				-- game updates even while the public round-status methods remained.
 				local statusOk, status = pcall(getter, object)
-				if statusOk and type(status) == "string" then
-					local mapOk, mapName = pcall(function()
-						local mapGetter = rawget(index, "GetMapName")
-						return type(mapGetter) == "function" and mapGetter(object) or nil
-					end)
-					if mapOk and mapName ~= nil then return object end
+				-- GetMapName is optional across game builds. A valid round-status
+				-- getter is sufficient; requiring a map name silently disabled
+				-- Ragebot on builds that expose round state without that method.
+				if statusOk and type(status) == "string" and status ~= "" then
+					return object
 				end
 			end
 		end
