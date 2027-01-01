@@ -1926,6 +1926,18 @@ local function loadConfig(name)
 	if state.silent.enabled then
 		ensureSilentHooks()
 	end
+	-- Reattach Roblox's normal camera controller to the current living
+	-- character after a config switch. Ragebot aims with synthetic mouse input;
+	-- if the game's camera subject/controller was left stale at round end,
+	-- restarting Custom camera ownership lets the normal camera script recover.
+	local currentCamera = workspace.CurrentCamera
+	if currentCamera and currentHumanoid and currentHumanoid.Health > 0 then
+		pcall(function()
+			currentCamera.CameraSubject = nil
+			currentCamera.CameraType = Enum.CameraType.Custom
+			currentCamera.CameraSubject = currentHumanoid
+		end)
+	end
 	refreshChams()
 	refreshAll()
 	return true, "Loaded \"" .. name .. "\"."
