@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.0"
+buildCommitLabel.Text = "1.6.1"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7704,6 +7704,19 @@ state.ragebot.step = function()
 					root.AssemblyLinearVelocity = targetVelocity * pingScale
 				else
 					root.AssemblyLinearVelocity = Vector3.zero
+				end
+				-- Copy the target's angular velocity directly during the attack.
+				-- This is intentionally skipped with the entire block for Hide During Attack.
+				local targetAngularVelocity = targetRoot.AssemblyAngularVelocity
+				if targetAngularVelocity.X == targetAngularVelocity.X
+					and targetAngularVelocity.Y == targetAngularVelocity.Y
+					and targetAngularVelocity.Z == targetAngularVelocity.Z
+					and math.abs(targetAngularVelocity.X) < 100000
+					and math.abs(targetAngularVelocity.Y) < 100000
+					and math.abs(targetAngularVelocity.Z) < 100000 then
+					root.AssemblyAngularVelocity = targetAngularVelocity
+			else
+					root.AssemblyAngularVelocity = Vector3.zero
 				end
 			end)
 		end
