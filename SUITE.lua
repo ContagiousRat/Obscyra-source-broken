@@ -6982,6 +6982,7 @@ state.ragebot.resetCycle = function()
 end
 ragebotCleanup = state.ragebot.resetCycle
 
+do
 -- Read the live LocalDuelState used by the game. Kicia's round tracker
 -- observes the replicated Status property and considers only "RoundStarted"
 -- active; GetRoundStatus() is the current-state fallback for late injection.
@@ -7041,7 +7042,7 @@ local function ragebotFindLocalDuelState()
 	return nil
 end
 
-local function ragebotReadRoundStatus()
+state.ragebot._readRoundStatus = function()
 	local now = os.clock()
 	if not ragebotLocalDuelState or now >= ragebotLocalDuelStateScanAt then
 		ragebotLocalDuelStateScanAt = now + (ragebotLocalDuelState and 5 or 0.5)
@@ -7079,6 +7080,8 @@ local function ragebotReadRoundStatus()
 		return nil
 	end
 	return status
+end
+
 end
 
 local function ragebotIdleReset()
@@ -7158,7 +7161,7 @@ state.ragebot.step = function()
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local roundStatus = ragebotReadRoundStatus()
+	local roundStatus = state.ragebot._readRoundStatus()
 	local roundStatusAvailable = type(roundStatus) == "string"
 
 	if not humanoid or humanoid.Health <= 0 or not root then
