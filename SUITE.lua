@@ -7028,10 +7028,9 @@ state.ragebot._roundTracker.find = function()
 			pcall(function() mt = getmetatable(object) end)
 			local index = type(mt) == "table" and rawget(mt, "__index") or nil
 			local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
-			if type(getter) == "function"
-				and type(rawget(object, "_data")) == "table"
-				and rawget(object, "_inner") ~= nil
-				and rawget(object, "_localDueler") ~= nil then
+			if type(getter) == "function" then
+				-- Do not depend on private storage fields: these changed across
+				-- game updates even while the public round-status methods remained.
 				local statusOk, status = pcall(getter, object)
 				if statusOk and type(status) == "string" then
 					local mapOk, mapName = pcall(function()
@@ -7143,6 +7142,7 @@ local function ragebotDeathOverride()
 		or state.ragebot._ragebotMouseHeld
 		or next(state.ragebot._ragebotNoclipOriginal or {}) ~= nil
 	state.ragebot._ragebotDeathLatched = true
+	state.ragebot._ragebotDeathCharacter = LocalPlayer.Character
 	state.ragebot._ragebotRoundActive = false
 	state.ragebot._roundGate = false
 	state.ragebot._skipServerCFrameRestore = true
@@ -7184,9 +7184,18 @@ state.ragebot.step = function()
 	end
 	if state.ragebot._ragebotDeathLatched then
 		ragebotIdleReset()
-		-- Stay latched until the game's own status leaves RoundStarted.
-		if not roundStatusAvailable or roundStatus == "RoundStarted" then return end
+		-- A new, living character proves the respawn handoff completed. Do not
+		-- wait for RoundStarted to end: that status can remain active after respawn.
+		local respawned = character ~= state.ragebot._ragebotDeathCharacter
+		if not respawned and (not roundStatusAvailable or roundStatus == "RoundStarted") then return end
 		state.ragebot._ragebotDeathLatched = false
+		state.ragebot._ragebotDeathCharacter = nil
+		if respawned then
+			state.ragebot._roundStatusKnown = false
+			state.ragebot._ragebotRoundActive = false
+			state.ragebot._roundStartCFrame = nil
+			state.ragebot._ragebotOriginalCFrame = nil
+		end
 	end
 
 	if not roundStatusAvailable then
