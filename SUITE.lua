@@ -1783,57 +1783,10 @@ local function loadConfig(name)
 	local currentCharacter = LocalPlayer.Character
 	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
 	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
-	-- If the character has respawned and is alive but Ragebot is still holding
-	-- its round-transition death latch, apply only the saved Ragebot settings.
-	-- The full config remains queued until the existing cleanup handoff finishes.
-	if currentHumanoid and currentHumanoid.Health > 0 and currentRoot and state.ragebot._ragebotDeathLatched then
-		if not HAS_FS then
-			return false, "This executor has no file functions."
-		end
-		local earlyReadOk, earlyRaw = pcall(readfile, configPath(name))
-		if not earlyReadOk or type(earlyRaw) ~= "string" then
-			return false, "Config \"" .. name .. "\" was not found."
-		end
-		local earlyDecodeOk, earlyData = pcall(HttpService.JSONDecode, HttpService, earlyRaw)
-		if not earlyDecodeOk or type(earlyData) ~= "table" then
-			return false, "Config file is corrupted."
-		end
-		local savedRagebot = earlyData.ragebot
-		if type(savedRagebot) == "table" then
-			-- Whitelist persisted settings so transient round/camera/return state
-			-- is never overwritten while the death handoff is still running.
-			local earlySettings = {}
-			for _, key in ipairs({
-				"enabled", "bind", "hideIntervalMs", "attackIntervalMs",
-				"distanceFromPlayer", "hideDuringAttack", "knifeBackstab",
-				"voidhide", "shootAutomatically", "maxDistance",
-				"maxDistanceEnabled", "statusEnabled",
-			}) do
-				if savedRagebot[key] ~= nil then
-					earlySettings[key] = savedRagebot[key]
-				end
-			end
-			mergeSection(state.ragebot, earlySettings)
-			state.ragebot.enabled = savedRagebot.enabled == true
-			if type(state.ragebot.bind) == "table" then
-				state.ragebot.bind.toggled = false
-				state.ragebot.bind.holding = false
-			end
-			state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-			state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
-			state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
-			state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
-			state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
-			if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
-		end
+	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot then
+		-- Wait for a living character before applying any part of the config.
 		state._pendingConfigName = name
-		return true, "Applied Ragebot settings for \"" .. name .. "\". The rest will load after respawn cleanup."
-	end
-	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot or state.ragebot._ragebotDeathLatched then
-		-- Do not reset Ragebot here: its death path owns cleanup and the game owns
-		-- the spectator-to-respawn camera transition. Keep only the latest request.
-		state._pendingConfigName = name
-		return true, "Queued \"" .. name .. "\". It will load after Ragebot finishes its respawn cleanup."
+		return true, "Queued \"" .. name .. "\". It will load when you are alive."
 	end
 	state._pendingConfigName = nil
 	if not HAS_FS then
@@ -1875,7 +1828,7 @@ local function loadConfig(name)
 		returnedToOriginal = state.ragebot._ragebotReturnedToOriginal,
 	}
 	-- Stop transient input/target/phase state before applying new settings.
-	if state.ragebot and type(state.ragebot.resetCycle) == "function" then
+	if not ragebotRoundSnapshot.deathLatched and state.ragebot and type(state.ragebot.resetCycle) == "function" then
 		pcall(state.ragebot.resetCycle)
 	end
 	-- Clear regular aim's cached target and fractional mouse movement as well,
@@ -1913,7 +1866,8 @@ local function loadConfig(name)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
-	mergeSection(state.ragebot, data.ragebot)
+	-- Keep Ragebot settings staged until the round timer confirms a new round.
+	state._pendingRagebotConfig = type(data.ragebot) == "table" and data.ragebot or {}
 	-- Restore round identity after the transient cycle reset. Round detection
 	-- remains authoritative even when the loaded config disables Ragebot.
 	state.ragebot._ragebotOriginalCFrame = ragebotRoundSnapshot.originalCFrame or ragebotRoundSnapshot.roundStartCFrame
@@ -1933,7 +1887,6 @@ local function loadConfig(name)
 	for _, bind in ipairs({
 		state.combat.bind,
 		state.silent.bind,
-		state.ragebot.bind,
 		state.movement.bind,
 		state.movement.walkSpeedBind,
 		state.movement.slideBind,
@@ -1944,45 +1897,6 @@ local function loadConfig(name)
 			bind.holding = false
 		end
 	end
-	-- Treat the saved Enabled value as authoritative. Missing Ragebot data in
-	-- older configs means disabled, rather than retaining the previous session's state.
-	state.ragebot.enabled = type(data.ragebot) == "table" and data.ragebot.enabled == true
-	if not state.ragebot.enabled then
-		state.ragebot.bind.holding = false
-		state.ragebot.bind.toggled = false
-		-- The pre-merge reset already released transient controls and cleared
-		-- targets. Do not reset a second time: preserve round/return anchors and
-		-- keep round detection running while Ragebot itself is disabled.
-		state.ragebot.enabled = false
-		state.ragebot._roundGate = false
-		state.ragebot._ragebotWasActive = false
-		-- If the old cycle was away from its anchor, disabling Ragebot must not
-		-- strand the character at a hide/attack position.
-		local returnCFrame = ragebotRoundSnapshot.originalCFrame or ragebotRoundSnapshot.roundStartCFrame
-		if ragebotRoundSnapshot.engaged and not ragebotRoundSnapshot.returnedToOriginal
-			and returnCFrame and currentRoot and currentHumanoid and currentHumanoid.Health > 0 then
-			pcall(function()
-				currentRoot.CFrame = returnCFrame
-				currentRoot.AssemblyLinearVelocity = Vector3.zero
-			end)
-			state.ragebot._ragebotReturnedToOriginal = true
-			state.ragebot._ragebotEngaged = false
-		end
-		state.ragebot._statusActive = false
-		state.ragebot._statusTarget = nil
-		state.ragebot._attackTargetRoot = nil
-	end
-	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
-	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
-	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
-	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
-	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
-	if type(data.ragebot) == "table" and type(data.ragebot.maxDistanceEnabled) == "boolean" then
-		state.ragebot.maxDistanceEnabled = data.ragebot.maxDistanceEnabled
-	end
-	state.ragebot.voidTimeMs = nil
-	state.ragebot.attackTimeMs = nil
 	-- Explicit top-level fallback supports configs saved before/after the
 	-- movement section's serialization format changes.
 	local savedSlideMultiplier = data.slideMultiplier
@@ -2005,8 +1919,8 @@ local function loadConfig(name)
 	if state.silent.enabled then
 		ensureSilentHooks()
 	end
-	-- Reattach Roblox's normal camera controller after a config switch.
-	resetCamera()
+	-- Avoid touching the camera during a death-to-respawn handoff.
+	if not ragebotRoundSnapshot.deathLatched then resetCamera() end
 	refreshChams()
 	refreshAll()
 	return true, "Loaded \"" .. name .. "\"."
@@ -7210,6 +7124,43 @@ connect(LocalPlayer.CharacterAdded, function(character)
 	end)
 end)
 
+local function applyPendingRagebotConfig()
+	local data = state._pendingRagebotConfig
+	if type(data) ~= "table" then return false end
+	state._pendingRagebotConfig = nil
+	local roundStart = state.ragebot._roundStartCFrame
+	mergeSection(state.ragebot, data)
+	state.ragebot._roundStartCFrame = roundStart
+	state.ragebot._ragebotOriginalCFrame = roundStart or state.ragebot._ragebotOriginalCFrame
+	state.ragebot._ragebotRoundActive = true
+	state.ragebot._ragebotDeathLatched = false
+	state.ragebot._ragebotResultLatched = false
+	state.ragebot._roundGate = false
+	state.ragebot._ragebotWasActive = false
+	state.ragebot._ragebotEngaged = false
+	state.ragebot._ragebotReturnedToOriginal = false
+	state.ragebot._statusActive = false
+	state.ragebot._statusTarget = nil
+	state.ragebot._attackTargetRoot = nil
+	state.ragebot.enabled = data.enabled == true
+	if type(state.ragebot.bind) == "table" then
+		state.ragebot.bind.toggled = false
+		state.ragebot.bind.holding = false
+	end
+	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
+	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
+	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
+	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
+	state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
+	if type(data.maxDistanceEnabled) == "boolean" then
+		state.ragebot.maxDistanceEnabled = data.maxDistanceEnabled
+	end
+	state.ragebot.voidTimeMs = nil
+	state.ragebot.attackTimeMs = nil
+	return true
+end
+
 state.ragebot.step = function()
 	-- Silent Aim redirection is active only during the Ragebot attack interval.
 	silentHookState.ragebotTarget = nil
@@ -7310,6 +7261,7 @@ state.ragebot.step = function()
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			state.ragebot._ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
+			applyPendingRagebotConfig()
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
@@ -7323,6 +7275,7 @@ state.ragebot.step = function()
 		if timerInStartWindow and not resultShown then
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			state.ragebot._ragebotRoundActive = true
+			applyPendingRagebotConfig()
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
