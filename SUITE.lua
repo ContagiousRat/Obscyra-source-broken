@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.5.8"
+buildCommitLabel.Text = "1.5.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7693,7 +7693,8 @@ state.ragebot.step = function()
 					pcall(function()
 						pingSeconds = math.max(0, tonumber(LocalPlayer:GetNetworkPing()) or 0)
 					end)
-					local pingScale = pingSeconds / 0.8
+					local pingMs = pingSeconds * 1000
+					local pingScale = math.clamp(pingMs / 800, 0.25, 2.5)
 					root.AssemblyLinearVelocity = targetVelocity * pingScale
 				else
 					root.AssemblyLinearVelocity = Vector3.zero
