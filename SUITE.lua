@@ -3891,30 +3891,39 @@ local function weaponChangerRescan()
 			end
 			return bestName
 		end
-		-- Walk nested asset folders too; some skins are streamed in after the
-		-- initial ViewModels tree has replicated.
-		local viewmodelNodes = viewmodels:GetDescendants()
-		for nodeIndex, node in ipairs(viewmodelNodes) do
-			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
-			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
-				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
-				and (node:IsA("Model") or #node:GetChildren() > 0) then
-				local top = node
-				while top.Parent and top.Parent ~= viewmodels do top = top.Parent end
-				local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
-				-- Do not list the base weapon models themselves as cosmetic skins.
-				if not weaponSet[node.Name] then
-					local owner = inferWeapon(folderName, node.Name, node)
-					if owner then
-						local skinKey = owner .. "\0" .. node.Name
-						local current = byName[skinKey]
-						if not current or folderName == owner then
-							byName[skinKey] = { name=node.Name, weapon=owner, folder=top, model=node }
+		-- Process ten top-level asset groups per batch so large ViewModels
+		-- catalogs yield regularly instead of monopolizing a single frame.
+		local assetGroups = viewmodels:GetChildren()
+		for groupStart = 1, #assetGroups, 10 do
+			local groupEnd = math.min(groupStart + 9, #assetGroups)
+			for groupIndex = groupStart, groupEnd do
+				local top = assetGroups[groupIndex]
+				local groupNodes = { top }
+				local descendants = top:GetDescendants()
+				for _, descendant in ipairs(descendants) do
+					groupNodes[#groupNodes + 1] = descendant
+				end
+				for _, node in ipairs(groupNodes) do
+					local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
+					if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
+						and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
+						and (node:IsA("Model") or #node:GetChildren() > 0) then
+						local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
+						-- Do not list the base weapon models themselves as cosmetic skins.
+						if not weaponSet[node.Name] then
+							local owner = inferWeapon(folderName, node.Name, node)
+							if owner then
+								local skinKey = owner .. "\0" .. node.Name
+								local current = byName[skinKey]
+								if not current or folderName == owner then
+									byName[skinKey] = { name=node.Name, weapon=owner, folder=top, model=node }
+								end
+							end
 						end
 					end
 				end
 			end
-			if nodeIndex % 150 == 0 then task.wait() end
+			task.wait()
 		end
 		for name, info in pairs(byName) do
 			skins[#skins + 1] = info
@@ -5155,7 +5164,7 @@ end
 -- The scan yields periodically so a large asset tree does not monopolize a frame.
 weaponChanger._initialScanComplete = false
 task.spawn(function()
-	task.wait(7)
+	task.wait(2)
 	if type(readfile) == "function" then weaponEnsureConfigFolder() end
 	local initialOk, initialErr = pcall(weaponChangerRescan)
 	weaponChanger._initialScanComplete = true
