@@ -7543,11 +7543,16 @@ state.ragebot.step = function()
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
-		-- Empty ammo always takes priority: stay hidden until the magazine has ammo.
-		-- Otherwise, attack inside 100 studs and hide outside that range.
-		-- Preserve the normal one-second hidden reload grace period before Adapt can attack again.
+		-- Simple Adapt: hide while the target's equipped melee reports an attack,
+		-- then attack during the gaps. If the game state cannot be read, fall
+		-- back to the original distance behavior instead of guessing.
+		local enemyAttacking = state.ragebot.isEnemyMeleeAttacking(targetRoot)
 		local reloadGraceActive = state.ragebot._ragebotPhase == "hide" and now < state.ragebot._ragebotPhaseEndsAt
-		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and adaptDistance <= 100 and "attack" or "hide"
+		local shouldAttack = adaptDistance <= 100 and enemyAttacking ~= true
+		if enemyAttacking == nil then
+			shouldAttack = adaptDistance <= 100
+		end
+		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and shouldAttack and "attack" or "hide"
 		if state.ragebot._ragebotPhase ~= desiredPhase then
 			state.ragebot._ragebotPhase = desiredPhase
 			state.ragebot._ragebotPhaseEndsAt = now + 0.1
@@ -7560,6 +7565,7 @@ state.ragebot.step = function()
 			end
 		end
 		state.ragebot._adaptLastDistance = adaptDistance
+		state.ragebot._adaptLastAttackState = enemyAttacking
 	end
 
 	-- Non-Adapt mode: finish the full hide timer before entering attack.
