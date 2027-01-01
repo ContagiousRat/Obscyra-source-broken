@@ -4070,6 +4070,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	if type(data) ~= "table" then return false, 0, 0, "No loadout is loaded" end
 	local skins = type(data.skins) == "table" and data.skins or {}
 	local applied, pending, details = 0, 0, {}
+	local processedSkins = 0
 	for weaponName, skinName in pairs(skins) do
 		if type(weaponName) == "string" and type(skinName) == "string" and skinName ~= "" then
 			weaponChanger.selectedSkins[weaponName] = skinName
@@ -4095,6 +4096,10 @@ weaponChanger.weaponTryApplySavedConfig = function()
 				end
 				if success then applied += 1 else pending += 1 end
 			end
+			processedSkins += 1
+			-- Spread model swaps across frames instead of applying the entire
+			-- saved loadout in one uninterrupted burst.
+			if processedSkins % 1 == 0 then task.wait(0.05) end
 		end
 	end
 	local selectedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
@@ -4114,6 +4119,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 		savedWraps[legacyWrap.from] = legacyWrap.to
 	end
 	local wrapOk = true
+	local processedWraps = 0
 	for fromName, toName in pairs(savedWraps) do
 		if type(fromName) == "string" and type(toName) == "string" and fromName ~= "" and toName ~= "" then
 			weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = fromName, toName
@@ -4121,6 +4127,9 @@ weaponChanger.weaponTryApplySavedConfig = function()
 			if not (active and active.toName == toName) and weaponApplyWrap(fromName, toName) ~= true then
 				wrapOk = false
 			end
+			processedWraps += 1
+			-- Wrap application scans live definition tables; yield between wraps.
+			task.wait(0.1)
 		end
 	end
 	weaponChanger.weaponAutoApplyPending = pending > 0 or not wrapOk
