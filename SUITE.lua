@@ -5144,7 +5144,7 @@ do
 	addButton(loadoutSection, "RELOAD SAVED PICKS", false, function()
 		loadoutStatus.Text = "Reloading saved picks..."
 		task.spawn(function()
-			local ok, message = pcall(loadWeaponConfig)
+			local ok, message = pcall(loadWeaponConfig, true)
 			loadoutStatus.Text = ok and tostring(message) or ("Reload failed: " .. tostring(message))
 			refreshSkinStatus()
 			refreshWrapStatus()
