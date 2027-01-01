@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.1"
+buildCommitLabel.Text = "1.6.2"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5201,7 +5201,7 @@ do
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
-	addToggle(section, "Adapt (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
+	addToggle(section, "Attack when near (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
@@ -7553,35 +7553,27 @@ state.ragebot.step = function()
 	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-	if adaptMode then
-		-- Original simple Adapt behavior: attack within 100 studs, otherwise hide.
-		-- Empty ammo and the existing reload grace period always take priority.
-		local reloadGraceActive = state.ragebot._ragebotPhase == "hide" and now < state.ragebot._ragebotPhaseEndsAt
-		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and adaptDistance <= 100 and "attack" or "hide"
-		if state.ragebot._ragebotPhase ~= desiredPhase then
-			state.ragebot._ragebotPhase = desiredPhase
-			state.ragebot._ragebotPhaseEndsAt = now + 0.1
-			state.ragebot._ragebotAttackIntroPending = desiredPhase == "attack" and state.ragebot.hideDuringAttack
-			state.ragebot._ragebotAttackIntroUntil = now + 0.001
-			state.ragebot._ragebotAttackFireAfter = now
-			state.ragebot._ragebotAttackPart = nil
-			if desiredPhase == "hide" then
-				state.ragebot.ragebotSetClickSpam(false)
-			end
-		end
-		state.ragebot._adaptLastDistance = adaptDistance
-	end
-	-- Non-Adapt mode: finish the full hide timer before entering attack.
-	if not adaptMode and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+	-- Both modes use the same hide-first timed cycle. "Attack when near"
+	-- adds a 100-stud condition to the hide-to-attack transition rather than
+	-- bypassing the configured hide interval.
+	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
-			state.ragebot._ragebotPhase = "attack"
-			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-			state.ragebot._ragebotAttackIntroUntil = now + 0.001
-			state.ragebot._ragebotAttackFireAfter = now
-			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+			if not adaptMode or adaptDistance <= 100 then
+				state.ragebot._ragebotPhase = "attack"
+				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+				state.ragebot._ragebotAttackIntroUntil = now + 0.001
+				state.ragebot._ragebotAttackFireAfter = now
+				state.ragebot._ragebotAttackPart = nil
+				state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+			else
+				-- Stay hidden and retry after another full hide interval.
+				state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+			end
 		else
 			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot.ragebotSetClickSpam(false)
 			-- Keep the existing Voidhide coordinate when returning to the hide phase.
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
