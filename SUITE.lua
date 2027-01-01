@@ -893,7 +893,7 @@ do
 		-- Kicia searches its authoritative EnemyByPlayer registry. This build
 		-- mirrors that nearest-live-enemy selection using replicated Players.
 		local closestRoot, closestDistance
-		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 50)
 		for _, player in ipairs(Players:GetPlayers()) do
 			if isValidTarget(player, true) then
 				local character = player.Character
@@ -958,7 +958,7 @@ do
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if not character or not humanoid or humanoid.Health <= 0 or not root then return end
 
-		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 50)
 		local closestRoot, closestDistance
 		for _, player in ipairs(Players:GetPlayers()) do
 			if isValidTarget(player, true) then
@@ -2068,7 +2068,7 @@ local function loadConfig(name)
 	state.alwaysBackstab.enabled = state.alwaysBackstab.enabled == true
 	mergeSection(state.extendMeleeRange, data.extendMeleeRange)
 	state.extendMeleeRange.enabled = state.extendMeleeRange.enabled == true
-	state.extendMeleeRange.range = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+	state.extendMeleeRange.range = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 50)
 	-- Config loading changes state directly, so synchronize the dependent slider too.
 	if extendMeleeRangeSlider then
 		extendMeleeRangeSlider.Visible = state.extendMeleeRange.enabled
@@ -5368,7 +5368,7 @@ do
 		if extendMeleeRangeSlider then extendMeleeRangeSlider.Visible = v end
 	end)
 	extendMeleeRangeSlider = addSlider(section, "Range", 5, 50, function() return state.extendMeleeRange.range end, function(v)
-		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 20)
+		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 50)
 	end, " studs", 1)
 	extendMeleeRangeSlider.Visible = state.extendMeleeRange.enabled
 end
