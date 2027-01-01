@@ -5367,7 +5367,7 @@ do
 		state.extendMeleeRange.enabled = v
 		if extendMeleeRangeSlider then extendMeleeRangeSlider.Visible = v end
 	end)
-	extendMeleeRangeSlider = addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
+	extendMeleeRangeSlider = addSlider(section, "Range", 5, 50, function() return state.extendMeleeRange.range end, function(v)
 		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 20)
 	end, " studs", 1)
 	extendMeleeRangeSlider.Visible = state.extendMeleeRange.enabled
