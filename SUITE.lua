@@ -7242,7 +7242,7 @@ local function ragebotIdleReset()
 	if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 end
 
-local function ragebotDeathOverride()
+state.ragebot._deathOverride = function()
 	-- Death is an unconditional hard stop, independent of the round timer,
 	-- result UI, enabled toggle, or current keybind state. Make the cleanup
 	-- idempotent so a dead character does not trigger it again every frame.
@@ -7272,7 +7272,7 @@ local function bindRagebotDeath(character)
 		local ok, found = pcall(function() return character:WaitForChild("Humanoid", 5) end)
 		if ok then humanoid = found end
 	end
-	if humanoid then connect(humanoid.Died, ragebotDeathOverride) end
+	if humanoid then connect(humanoid.Died, state.ragebot._deathOverride) end
 end
 bindRagebotDeath(LocalPlayer.Character)
 connect(LocalPlayer.CharacterAdded, function(character)
