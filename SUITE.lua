@@ -7529,7 +7529,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroPending = false
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot.ragebotSetClickSpam(false)
-	elseif state.ragebot._forceFieldPaused then
+	elseif state.ragebot._forceFieldPaused and not targetDeflecting then
 		state.ragebot._forceFieldPaused = false
 		state.ragebot._ragebotPhase = "attack"
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
