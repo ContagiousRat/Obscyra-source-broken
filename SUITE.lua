@@ -3893,11 +3893,11 @@ local function weaponChangerRescan()
 		end
 		-- Walk nested asset folders too; some skins are streamed in after the
 		-- initial ViewModels tree has replicated.
-		for _, node in ipairs(viewmodels:GetDescendants()) do
+		local viewmodelNodes = viewmodels:GetDescendants()
+		for nodeIndex, node in ipairs(viewmodelNodes) do
 			local insideWeaponTemplates = node:IsDescendantOf(weaponModels)
 			if not insideWeaponTemplates and (node:IsA("Model") or node:IsA("Folder"))
-				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable"
-				and #node:GetDescendants() > 0 then
+				and node.Name ~= "Weapons" and node.Name ~= "WIP" and node.Name ~= "Unobtainable" then
 				local top = node
 				while top.Parent and top.Parent ~= viewmodels do top = top.Parent end
 				local folderName = top ~= node and top.Name or (node.Parent and node.Parent.Name or "")
@@ -3913,6 +3913,7 @@ local function weaponChangerRescan()
 					end
 				end
 			end
+			if nodeIndex % 150 == 0 then task.wait() end
 		end
 		for name, info in pairs(byName) do
 			skins[#skins + 1] = info
@@ -5121,18 +5122,25 @@ do
 		loadoutStatus.Text = message
 	end)
 	addButton(loadoutSection, "RELOAD SAVED PICKS", false, function()
-		local _, message = loadWeaponConfig()
-		loadoutStatus.Text = message
-		refreshSkinStatus()
-		refreshWrapStatus()
-		refreshAll()
+		loadoutStatus.Text = "Reloading saved picks..."
+		task.spawn(function()
+			local ok, message = pcall(loadWeaponConfig)
+			loadoutStatus.Text = ok and tostring(message) or ("Reload failed: " .. tostring(message))
+			refreshSkinStatus()
+			refreshWrapStatus()
+			refreshAll()
+		end)
 	end)
 	addButton(loadoutSection, "RESCAN NOW", false, function()
-		local ok, err = pcall(weaponChangerRescan)
-		if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
-		refreshSkinStatus()
-		refreshWrapStatus()
-		refreshAll()
+		loadoutStatus.Text = "Rescanning assets..."
+		task.spawn(function()
+			local ok, err = pcall(weaponChangerRescan)
+			if not ok then weaponChanger.skinStatus = "Rescan failed: " .. tostring(err) end
+			loadoutStatus.Text = ok and "Rescan complete." or ("Rescan failed: " .. tostring(err))
+			refreshSkinStatus()
+			refreshWrapStatus()
+			refreshAll()
+		end)
 	end)
 
 	weaponChanger.weaponRefreshUi = function()
@@ -5146,7 +5154,7 @@ end
 -- four seconds after the UI is first shown.
 weaponChanger._initialScanComplete = false
 task.spawn(function()
-	task.wait(2)
+	task.wait(7)
 	if type(readfile) == "function" then weaponEnsureConfigFolder() end
 	local initialOk, initialErr = pcall(weaponChangerRescan)
 	weaponChanger._initialScanComplete = true
