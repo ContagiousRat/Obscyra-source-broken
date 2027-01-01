@@ -7538,8 +7538,9 @@ state.ragebot.step = function()
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
-		-- Adapt (HvH) attacks inside 100 studs and hides outside that range.
-		local desiredPhase = adaptDistance <= 100 and "attack" or "hide"
+		-- Empty ammo always takes priority: stay hidden until the magazine has ammo.
+		-- Otherwise, attack inside 100 studs and hide outside that range.
+		local desiredPhase = state.ragebot._ammoCount >= 1 and adaptDistance <= 100 and "attack" or "hide"
 		if state.ragebot._ragebotPhase ~= desiredPhase then
 			state.ragebot._ragebotPhase = desiredPhase
 			state.ragebot._ragebotPhaseEndsAt = now + 0.1
