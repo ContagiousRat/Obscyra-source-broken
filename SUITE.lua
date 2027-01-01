@@ -1111,7 +1111,8 @@ local function aimStep(dt)
 		radius,
 		combat.targetPartIndex,
 		combat.teamCheck,
-		combat.stickyAim and combatTargetPlayer or nil
+		combat.stickyAim and combatTargetPlayer or nil,
+		combat.wallCheck
 	)
 	combatTargetPlayer = targetPlayer
 	if not part then
