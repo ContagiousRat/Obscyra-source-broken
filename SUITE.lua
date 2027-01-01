@@ -7048,14 +7048,19 @@ state.ragebot._roundTracker.read = function()
 	-- Never run executor-wide getgc scans inside the render callback. Discover
 	-- asynchronously and retry at a low frequency so a missing game object
 	-- cannot pin the client to a low frame rate.
-	if now >= state.ragebot._roundTracker.scanAt and not state.ragebot._roundTracker.scanning then
-		state.ragebot._roundTracker.scanAt = now + 10
+	if not state.ragebot._roundTracker.duelState
+		and now >= state.ragebot._roundTracker.scanAt
+		and not state.ragebot._roundTracker.scanning then
+		-- A successful lookup is permanent for this client session. Only retry
+		-- failed discovery, at 30-second intervals, rather than rescanning GC.
+		state.ragebot._roundTracker.scanAt = now + 30
 		state.ragebot._roundTracker.scanning = true
 		task.spawn(function()
 			local scanOk, found = pcall(state.ragebot._roundTracker.find)
-			if scanOk and found and found ~= state.ragebot._roundTracker.duelState then
+			if scanOk and found then
 				state.ragebot._roundTracker.duelState = found
 				state.ragebot._roundTracker.bindStatusSignal(found)
+				state.ragebot._roundTracker.scanAt = math.huge
 			end
 			state.ragebot._roundTracker.scanning = false
 		end)
@@ -7068,6 +7073,7 @@ state.ragebot._roundTracker.read = function()
 	local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
 	if type(getter) ~= "function" then
 		state.ragebot._roundTracker.duelState = nil
+		state.ragebot._roundTracker.scanAt = os.clock() + 30
 		return nil
 	end
 	local statusOk, status = pcall(getter, duelState)
