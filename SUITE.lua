@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.5.7"
+buildCommitLabel.Text = "1.5.8"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6823,35 +6823,37 @@ state.ragebot.aimAt = function(targetRoot)
 	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
-	-- Knife mode always looks at HumanoidRootPart; other modes prioritize Head.
-	local aimPart
-	if state.ragebot.knifeBackstab then
-		aimPart = character:FindFirstChild("HumanoidRootPart") or targetRoot
-	else
-		aimPart = character:FindFirstChild("Head")
-			or character:FindFirstChild("HumanoidRootPart")
-			or targetRoot
-	end
-	if not aimPart or not aimPart:IsA("BasePart") then return end
-
-	-- Convert target direction to relative mouse deltas. For targets in front
-	-- of the camera, use their viewport projection. For targets behind it, use
-	-- camera-local yaw/pitch so the direction remains valid at every angle.
-	-- This only sends mouse input; it never assigns Camera.CFrame or position.
-	local screen = Camera:WorldToViewportPoint(aimPart.Position)
+	-- Knife mode copies the opponent's facing direction; other modes aim
+	-- at the selected body part. Both paths steer only through relative mouse input.
 	local error
-	if screen.Z > 0 then
-		error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
-	else
-		local direction = (aimPart.Position - Camera.CFrame.Position).Unit
+	if state.ragebot.knifeBackstab then
+		local direction = targetRoot.CFrame.LookVector
 		local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
 		local yaw = math.atan2(localDirection.X, -localDirection.Z)
 		local pitch = math.atan2(localDirection.Y,
 			math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
 		local viewport = Camera.ViewportSize
 		local focalLength = viewport.Y / (2 * math.tan(math.rad(Camera.FieldOfView) / 2))
-		-- Positive yaw turns right; positive pitch turns up (negative mouse Y).
+		-- Match the enemy's exact forward direction without assigning Camera.CFrame.
 		error = Vector2.new(yaw * focalLength, -pitch * focalLength)
+	else
+		local aimPart = character:FindFirstChild("Head")
+			or character:FindFirstChild("HumanoidRootPart")
+			or targetRoot
+		if not aimPart or not aimPart:IsA("BasePart") then return end
+		local screen = Camera:WorldToViewportPoint(aimPart.Position)
+		if screen.Z > 0 then
+			error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
+		else
+			local direction = (aimPart.Position - Camera.CFrame.Position).Unit
+			local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
+			local yaw = math.atan2(localDirection.X, -localDirection.Z)
+			local pitch = math.atan2(localDirection.Y,
+				math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
+			local viewport = Camera.ViewportSize
+			local focalLength = viewport.Y / (2 * math.tan(math.rad(Camera.FieldOfView) / 2))
+			error = Vector2.new(yaw * focalLength, -pitch * focalLength)
+		end
 	end
 	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.40
 	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
@@ -6928,8 +6930,11 @@ end
 
 state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 	if not targetRoot or not targetRoot.Parent then return false end
-	-- The enemy's LookVector points forward, so its negative is the backstab side.
-	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * 1
+	-- The enemy's LookVector points forward, so its negative is directly behind.
+	-- Offset by both root-part half-depths so the local root sits just behind,
+	-- rather than inside the target's root part.
+	local behindDistance = (targetRoot.Size.Z + root.Size.Z) * 0.5 + 0.15
+	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * behindDistance
 	local targetTransform = CFrame.new(destination) * targetRoot.CFrame.Rotation
 	local ok = pcall(function()
 		-- Pivot the full character model to the backstab transform.
@@ -7684,7 +7689,12 @@ state.ragebot.step = function()
 				local targetVelocity = targetRoot.AssemblyLinearVelocity
 				if targetVelocity.X == targetVelocity.X and targetVelocity.Y == targetVelocity.Y and targetVelocity.Z == targetVelocity.Z
 					and math.abs(targetVelocity.X) < 100000 and math.abs(targetVelocity.Y) < 100000 and math.abs(targetVelocity.Z) < 100000 then
-					root.AssemblyLinearVelocity = targetVelocity
+					local pingSeconds = 0
+					pcall(function()
+						pingSeconds = math.max(0, tonumber(LocalPlayer:GetNetworkPing()) or 0)
+					end)
+					local pingScale = pingSeconds / 0.8
+					root.AssemblyLinearVelocity = targetVelocity * pingScale
 				else
 					root.AssemblyLinearVelocity = Vector3.zero
 				end
