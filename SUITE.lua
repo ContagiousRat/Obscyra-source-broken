@@ -3727,33 +3727,47 @@ local function weaponRestoreAllWraps()
 	return weaponRestoreWrap()
 end
 
-local function weaponApplyWrap(fromName, toName)
-	-- Discovery can fail transiently while the game rebuilds controller closures.
-	-- Keep using the last valid catalog rather than dropping working wrap data.
-	local discovered = weaponFindCosmeticsTable()
-	if type(discovered) == "table" then
-		weaponChanger.cosmetics = discovered
+local function weaponApplyWrap(fromName, toName, sharedCosmetics, sharedObjects, sharedWrapSet)
+	-- Saved-loadout application supplies one shared catalog and GC snapshot so
+	-- multiple wrap replacements do not repeat expensive executor-wide discovery.
+	local cosmetics = sharedCosmetics or weaponChanger.cosmetics
+	if type(cosmetics) ~= "table" then
+		local discovered = weaponFindCosmeticsTable()
+		if type(discovered) == "table" then
+			cosmetics = discovered
+			weaponChanger.cosmetics = discovered
+		end
 	end
-	local cosmetics = weaponChanger.cosmetics
 	if type(cosmetics) ~= "table" then
 		weaponChanger.wrapStatus = "Waiting for live WrapController definitions"
 		return false
 	end
-	local wraps = {}
-	for name, definition in pairs(cosmetics) do
-		local groups = type(definition) == "table" and rawget(definition, "WrapGroups") or nil
-		if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
-			and type(groups) == "table" and next(groups) ~= nil then
-			table.insert(wraps, name)
+	local wraps = weaponChanger.wraps or {}
+	local wrapSet = sharedWrapSet
+	if not wrapSet then
+		wrapSet = {}
+		wraps = {}
+		for name, definition in pairs(cosmetics) do
+			local groups = type(definition) == "table" and rawget(definition, "WrapGroups") or nil
+			if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+				and type(groups) == "table" and next(groups) ~= nil then
+				wraps[#wraps + 1] = name
+				wrapSet[name] = true
+			end
 		end
+		table.sort(wraps)
+		weaponChanger.wraps = wraps
 	end
-	table.sort(wraps)
-	weaponChanger.wraps = wraps
 	if not fromName or fromName == "" or not toName or toName == "" then
 		weaponChanger.wrapStatus = "Select the wrap to replace and its replacement"
 		return false
 	end
-	if not table.find(wraps, fromName) or not table.find(wraps, toName) then
+	if sharedWrapSet then
+		if not wrapSet[fromName] or not wrapSet[toName] then
+			weaponChanger.wrapStatus = "Selected wrap is not in the live WrapController definitions; refresh the list"
+			return false
+		end
+	elseif not table.find(wraps, fromName) or not table.find(wraps, toName) then
 		weaponChanger.wrapStatus = "Selected wrap is not in the live WrapController definitions; refresh the list"
 		return false
 	end
@@ -3765,10 +3779,10 @@ local function weaponApplyWrap(fromName, toName)
 	-- One-way redirect: the selected source wrap now resolves to the selected
 	-- replacement. Do not exchange both entries, which would make the target
 	-- resolve back to the source and leave the requested cosmetic unchanged.
-	local objects = weaponGetGC() or {}
+	local objects = sharedObjects or weaponGetGC() or {}
 	-- Include the exact catalog returned by WrapController even on executors
 	-- whose getgc(true) snapshot omits that exported table.
-	objects[#objects + 1] = cosmetics
+	if not sharedObjects then objects[#objects + 1] = cosmetics end
 	local records, seen = {}, {}
 	if objects then
 		for _, object in ipairs(objects) do
@@ -4120,11 +4134,34 @@ weaponChanger.weaponTryApplySavedConfig = function()
 	end
 	local wrapOk = true
 	local processedWraps = 0
+	-- Resolve expensive wrap discovery once for the whole saved loadout rather
+	-- than once per saved replacement.
+	local sharedWrapCosmetics, sharedWrapObjects, sharedWrapSet
+	if next(savedWraps) ~= nil then
+		sharedWrapCosmetics = weaponChanger.cosmetics
+		if type(sharedWrapCosmetics) ~= "table" then
+			sharedWrapCosmetics = weaponFindCosmeticsTable()
+			if type(sharedWrapCosmetics) == "table" then weaponChanger.cosmetics = sharedWrapCosmetics end
+		end
+		if type(sharedWrapCosmetics) == "table" then
+			sharedWrapSet = {}
+			for name, definition in pairs(sharedWrapCosmetics) do
+				local groups = type(definition) == "table" and rawget(definition, "WrapGroups") or nil
+				if type(name) == "string" and name ~= "" and string.lower(name) ~= "info"
+					and type(groups) == "table" and next(groups) ~= nil then
+					sharedWrapSet[name] = true
+				end
+			end
+			sharedWrapObjects = weaponGetGC() or {}
+			-- Include the exact exported catalog in case getgc omits it.
+			sharedWrapObjects[#sharedWrapObjects + 1] = sharedWrapCosmetics
+		end
+	end
 	for fromName, toName in pairs(savedWraps) do
 		if type(fromName) == "string" and type(toName) == "string" and fromName ~= "" and toName ~= "" then
 			weaponChanger.selectedWrapFrom, weaponChanger.selectedWrapTo = fromName, toName
 			local active = weaponChanger.wrapApplied[fromName]
-			if not (active and active.toName == toName) and weaponApplyWrap(fromName, toName) ~= true then
+			if not (active and active.toName == toName) and weaponApplyWrap(fromName, toName, sharedWrapCosmetics, sharedWrapObjects, sharedWrapSet) ~= true then
 				wrapOk = false
 			end
 			processedWraps += 1
