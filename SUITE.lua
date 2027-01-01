@@ -3281,11 +3281,28 @@ local weaponSkinOwners = {
 	["Cursed Daggers"] = "Daggers",
 }
 
-local function weaponGetGC()
+-- Reuse a short-lived GC snapshot across weapon swaps. Saved loadouts can
+-- apply several skins in quick succession; calling getgc(true) for every skin
+-- repeatedly allocates a very large array and can exhaust the executor's
+-- available memory. The snapshot expires automatically so late-loaded
+-- definitions are still discovered by the retry pass.
+local weaponGCCache, weaponGCCacheAt
+local function weaponGetGC(forceRefresh)
+	if not forceRefresh and type(weaponGCCache) == "table"
+		and weaponGCCacheAt and os.clock() - weaponGCCacheAt < 2 then
+		return weaponGCCache
+	end
 	if type(getgc) ~= "function" then return nil end
 	local ok, objects = pcall(getgc, true)
 	if not ok or type(objects) ~= "table" then ok, objects = pcall(getgc) end
-	return ok and type(objects) == "table" and objects or nil
+	if not ok or type(objects) ~= "table" then return nil end
+	weaponGCCache, weaponGCCacheAt = objects, os.clock()
+	task.delay(2, function()
+		if weaponGCCache == objects then
+			weaponGCCache, weaponGCCacheAt = nil, nil
+		end
+	end)
+	return objects
 end
 
 local function weaponFindInventory(objects)
