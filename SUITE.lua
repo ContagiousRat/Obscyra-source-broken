@@ -3853,36 +3853,10 @@ end
 
 -- The game's Cosmetics service owns the skin layer. Resolve it once on
 -- demand and retain the object; do not repeatedly walk getgc while playing.
-weaponChanger.findSkinCosmeticsApi = function()
-	local cached = weaponChanger.skinCosmeticsApi
-	local mt = type(cached) == "table" and getmetatable(cached) or nil
-	local index = type(mt) == "table" and rawget(mt, "__index") or nil
-	if type(index) == "table" and type(rawget(index, "SetSkinChangerChoice")) == "function"
-		and type(rawget(index, "SetSkinChangerEnabled")) == "function" then
-		return cached
-	end
-	weaponChanger.skinCosmeticsApi = nil
-	local objects = weaponGetGC(true)
-	if type(objects) ~= "table" then return nil end
-	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local objectMt = getmetatable(object)
-			local objectIndex = type(objectMt) == "table" and rawget(objectMt, "__index") or nil
-			if type(objectIndex) == "table"
-				and type(rawget(objectIndex, "SetSkinChangerChoice")) == "function"
-				and type(rawget(objectIndex, "SetSkinChangerEnabled")) == "function" then
-				weaponChanger.skinCosmeticsApi = object
-				return object
-			end
-		end
-	end
-	return nil
-end
 
 local function weaponApplySkin(weaponName, skinName)
 	local skinInfo = weaponFindSkinInfo(weaponName, skinName)
-	if type(weaponName) ~= "string" or weaponName == "" or type(skinName) ~= "string"
-		or skinName == "" or not skinInfo then
+	if not weaponName or weaponName == "" or not skinInfo then
 		weaponChanger.skinStatus = "Select a weapon and skin"
 		return false
 	end
@@ -3891,31 +3865,36 @@ local function weaponApplySkin(weaponName, skinName)
 		weaponChanger.skinStatus = skinName .. " is already selected"
 		return true
 	end
-	local cosmeticsApi = weaponChanger.findSkinCosmeticsApi()
-	if not cosmeticsApi then
-		weaponChanger.skinStatus = "Game skin service not found; open the game's Cosmetics menu, then retry"
+	weaponRestoreSkin(weaponName)
+	if not weaponInstallNativeSkinHooks() then
+		weaponChanger.skinStatus = "Waiting for the game's ClientItem viewmodel modules"
 		return false
 	end
-	-- Match the game's own skin-changer path: set the per-weapon Skin choice,
-	-- then activate its skin layer. Saved config keys/values remain unchanged.
-	local choiceOk, choiceError = pcall(function()
-		cosmeticsApi:SetSkinChangerChoice(weaponName, { Kind = "Skin", Name = skinName })
-	end)
-	if not choiceOk then
-		weaponChanger.skinStatus = "Game rejected skin choice: " .. tostring(choiceError)
+	local cosmetics = weaponChanger.nativeCosmeticLibrary
+	local catalog = type(cosmetics) == "table" and rawget(cosmetics, "Cosmetics") or nil
+	local cosmetic = type(catalog) == "table" and rawget(catalog, skinName) or nil
+	if type(cosmetic) ~= "table" or (cosmetic.Type and cosmetic.Type ~= "Skin") then
+		weaponChanger.skinStatus = "Skin metadata is missing from CosmeticLibrary: " .. skinName
 		return false
 	end
-	local enabledOk, enabledError = pcall(function()
-		cosmeticsApi:SetSkinChangerEnabled(true)
-	end)
-	if not enabledOk then
-		weaponChanger.skinStatus = "Could not enable game's skin layer: " .. tostring(enabledError)
-		return false
-	end
+
+	-- Keep the selection as cosmetic data. The game's own ClientItem and
+	-- ClientViewModel constructors consume it and build the matching model,
+	-- animation set, and other skin-specific behavior.
 	weaponChanger.selectedSkins[weaponName] = skinName
 	weaponNativeSkinCache[weaponName] = nil
-	weaponChanger.skinApplied[weaponName] = { skinName = skinName, native = true, cosmeticsApi = true }
-	weaponChanger.skinStatus = skinName .. " applied through the game's skin changer"
+	local prepared = weaponNativeSkinData(weaponName)
+	if not prepared then
+		weaponChanger.selectedSkins[weaponName] = nil
+		weaponChanger.skinStatus = "Could not prepare native skin metadata"
+		return false
+	end
+	weaponChanger.skinApplied[weaponName] = {
+		skinName = skinName,
+		native = true,
+		cosmetic = prepared,
+	}
+	weaponChanger.skinStatus = skinName .. " selected; re-equip the weapon to rebuild its viewmodel"
 	return true
 end
 local function weaponRestoreWrap(fromName)
