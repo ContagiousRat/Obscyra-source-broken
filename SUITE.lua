@@ -4111,9 +4111,6 @@ weaponChanger.weaponTryApplySavedConfig = function()
 				if success then applied += 1 else pending += 1 end
 			end
 			processedSkins += 1
-			-- Spread model swaps across frames instead of applying the entire
-			-- saved loadout in one uninterrupted burst.
-			if processedSkins % 1 == 0 then task.wait(0.05) end
 		end
 	end
 	local selectedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
