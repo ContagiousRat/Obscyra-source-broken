@@ -4411,6 +4411,20 @@ local function loadWeaponConfig(skipRescan)
 	return true, message .. tostring(details or "") .. " • " .. WEAPON_CONFIG_PATH
 end
 
+-- Re-read the saved loadout every 10 seconds and re-apply any picks that are
+-- not currently active. Skip overlapping passes and stop cleanly on unload.
+task.spawn(function()
+	while not unloadStarted do
+		task.wait(10)
+		if unloadStarted then break end
+		if not weaponChanger.savedPickReloadBusy and type(readfile) == "function" then
+			weaponChanger.savedPickReloadBusy = true
+			pcall(loadWeaponConfig, true)
+			weaponChanger.savedPickReloadBusy = false
+		end
+	end
+end)
+
 -- Window
 ---------------------------------------------------------------------------
 
