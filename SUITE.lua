@@ -1033,6 +1033,19 @@ do
 				restoreOriginalState()
 				return
 			end
+
+			-- Keep the view aligned with the target's forward direction for the
+			-- complete outbound, contact, and return portion of the blink.
+			local keepTargetView = true
+			task.spawn(function()
+				while keepTargetView and stillValid() do
+					if closestRoot.Parent then
+						steerCameraToDirection(closestRoot.CFrame.LookVector, 1)
+					end
+					task.wait()
+				end
+			end)
+
 			local outward = TweenService:Create(root,
 				TweenInfo.new(0.045, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
 				{ CFrame = targetTransform })
@@ -1050,6 +1063,7 @@ do
 				{ CFrame = originalCFrame })
 			returning:Play()
 			local returnState = returning.Completed:Wait()
+			keepTargetView = false
 			if returnState == Enum.PlaybackState.Completed and stillValid() then
 				restoreOriginalState()
 			elseif stillValid() then
