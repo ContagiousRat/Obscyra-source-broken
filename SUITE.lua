@@ -7038,6 +7038,23 @@ state.ragebot._roundTracker.find = function()
 	end
 	if not ok or type(objects) ~= "table" then return nil end
 
+	-- The current Rivals LocalDuelState wrapper is the exact shape used by
+	-- the game's own implementation: _data.Status backs GetRoundStatus(),
+	-- while _inner and _localDueler identify the local player's duel state.
+	-- Prefer this precise instance over unrelated classes with same-named APIs.
+	for _, object in ipairs(objects) do
+		if type(object) == "table" then
+			local data = rawget(object, "_data")
+			local inner = rawget(object, "_inner")
+			local localDueler = rawget(object, "_localDueler")
+			if type(data) == "table" and inner ~= nil and localDueler ~= nil then
+				local getter = roundTrackerMethod(object, "GetRoundStatus")
+				if type(getter) == "function" then return object end
+			end
+		end
+	end
+
+	-- Compatibility fallback for game builds that change the wrapper fields.
 	for _, object in ipairs(objects) do
 		local objectType = type(object)
 		if objectType == "table" or objectType == "userdata" then
@@ -7081,13 +7098,15 @@ state.ragebot._roundTracker.read = function()
 		state.ragebot._roundTracker.scanAt = os.clock() + 15
 		return nil
 	end
+	-- Match the reference implementation directly: GetRoundStatus() returns
+	-- _data.Status. Keep the wrapper cached while Status is temporarily nil
+	-- during loading/round transitions instead of discarding the valid object.
 	local statusOk, status = pcall(getter, duelState)
 	if not statusOk or type(status) ~= "string" or status == "" then
-		state.ragebot._roundTracker.duelState = nil
-		state.ragebot._roundTracker.scanAt = os.clock() + 1
-		if state.ragebot._roundTracker.connection then
-			pcall(function() state.ragebot._roundTracker.connection:Disconnect() end)
-			state.ragebot._roundTracker.connection = nil
+		local data = type(duelState) == "table" and rawget(duelState, "_data") or nil
+		local directStatus = type(data) == "table" and rawget(data, "Status") or nil
+		if type(directStatus) == "string" and directStatus ~= "" then
+			return directStatus
 		end
 		return nil
 	end
