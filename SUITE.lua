@@ -6655,6 +6655,8 @@ state.ragebot.findNearestEnemy = function(root)
 	if not root or not root.Parent then return nil end
 	local configuredDistance = state.ragebot.maxDistanceEnabled
 		and math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000) or 0
+	local roundStartCFrame = state.ragebot._roundStartCFrame
+	local searchPosition = roundStartCFrame and roundStartCFrame.Position or root.Position
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and math.huge or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
 		-- Exclude confirmed teammates, but do not discard a player merely
@@ -6666,9 +6668,9 @@ state.ragebot.findNearestEnemy = function(root)
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
 			if humanoid and humanoid.Health > 0 and targetRoot and targetRoot:IsA("BasePart") then
-				-- Range is measured from the live character, not the saved
-				-- round-start anchor, which may be far from the current fight.
-				local distance = (targetRoot.Position - root.Position).Magnitude
+				-- Preserve the round-start search origin. When the optional
+				-- distance cap is disabled, no range limit is applied.
+				local distance = (targetRoot.Position - searchPosition).Magnitude
 				if distance <= bestDistance then
 					bestRoot, bestDistance = targetRoot, distance
 				end
