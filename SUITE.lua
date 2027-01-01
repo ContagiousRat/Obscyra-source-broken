@@ -7677,17 +7677,19 @@ state.ragebot.step = function()
 		else
 			state.ragebot.ragebotSetClickSpam(false)
 		end
-		-- Match the target's current velocity during the attack phase rather
-		-- than cancelling our own momentum. This is refreshed every frame.
-		pcall(function()
-			local targetVelocity = targetRoot.AssemblyLinearVelocity
-			if targetVelocity.X == targetVelocity.X and targetVelocity.Y == targetVelocity.Y and targetVelocity.Z == targetVelocity.Z
-				and math.abs(targetVelocity.X) < 100000 and math.abs(targetVelocity.Y) < 100000 and math.abs(targetVelocity.Z) < 100000 then
-				root.AssemblyLinearVelocity = targetVelocity
-			else
-				root.AssemblyLinearVelocity = Vector3.zero
-			end
-		end)
+		-- Match the target's current velocity during attack modes, except
+		-- Hide During Attack, whose positioning intentionally keeps velocity zero.
+		if not state.ragebot.hideDuringAttack then
+			pcall(function()
+				local targetVelocity = targetRoot.AssemblyLinearVelocity
+				if targetVelocity.X == targetVelocity.X and targetVelocity.Y == targetVelocity.Y and targetVelocity.Z == targetVelocity.Z
+					and math.abs(targetVelocity.X) < 100000 and math.abs(targetVelocity.Y) < 100000 and math.abs(targetVelocity.Z) < 100000 then
+					root.AssemblyLinearVelocity = targetVelocity
+				else
+					root.AssemblyLinearVelocity = Vector3.zero
+				end
+			end)
+		end
 	end
 
 	-- Randomize the full avatar orientation on every render frame while
