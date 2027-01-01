@@ -920,6 +920,27 @@ do
 	-- On right click or F, briefly blink behind the nearest valid enemy in range.
 	-- Reuse Ragebot's knife backstab transform, then restore the saved position.
 	local blinkToken = 0
+	local function steerCameraToDirection(direction, maxIterations)
+		if not Camera or not direction or direction.Magnitude < 0.001 then return end
+		state.ragebot._mouseResidual = Vector2.zero
+		for _ = 1, maxIterations or 24 do
+			local currentCamera = workspace.CurrentCamera
+			if not currentCamera then return end
+			local localDirection = currentCamera.CFrame:VectorToObjectSpace(direction.Unit)
+			local yaw = math.atan2(localDirection.X, -localDirection.Z)
+			local pitch = math.atan2(localDirection.Y,
+				math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
+			local focalLength = currentCamera.ViewportSize.Y / (2 * math.tan(math.rad(currentCamera.FieldOfView) / 2))
+			local error = Vector2.new(yaw * focalLength, -pitch * focalLength)
+			if error.Magnitude < 1.5 then break end
+			local stepX, stepY = truncate(error.X * 0.4), truncate(error.Y * 0.4)
+			if stepX == 0 and math.abs(error.X) > 1 then stepX = error.X > 0 and 1 or -1 end
+			if stepY == 0 and math.abs(error.Y) > 1 then stepY = error.Y > 0 and 1 or -1 end
+			if stepX ~= 0 or stepY ~= 0 then moveMouseRelative(stepX, stepY) end
+			task.wait()
+		end
+		state.ragebot._mouseResidual = Vector2.zero
+	end
 	local function matchTargetVelocity(root, targetRoot)
 		if not root or not root.Parent or not targetRoot or not targetRoot.Parent then return end
 		pcall(function()
@@ -997,17 +1018,21 @@ do
 					root.AssemblyLinearVelocity = originalLinearVelocity
 					root.AssemblyAngularVelocity = originalAngularVelocity
 				end)
-				pcall(function()
-					local currentCamera = workspace.CurrentCamera
-					if currentCamera and originalCameraCFrame then
-						currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position) * originalCameraCFrame.Rotation
-					end
-				end)
+				if originalCameraCFrame then
+					pcall(function()
+						steerCameraToDirection(originalCameraCFrame.LookVector, 30)
+					end)
+				end
 			end
-			-- Turn toward the target's forward direction first, matching Knife
-			-- mode, then begin the rapid movement behind them.
-			pcall(function() state.ragebot.aimAt(closestRoot, true) end)
-			if not stillValid() then return end
+			-- Converge on the target's actual forward direction before moving;
+			-- one Ragebot aim tick only applies 40% of the remaining correction.
+			pcall(function()
+				steerCameraToDirection(closestRoot.CFrame.LookVector, 30)
+			end)
+			if not stillValid() then
+				restoreOriginalState()
+				return
+			end
 			local outward = TweenService:Create(root,
 				TweenInfo.new(0.045, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
 				{ CFrame = targetTransform })
@@ -1026,6 +1051,8 @@ do
 			returning:Play()
 			local returnState = returning.Completed:Wait()
 			if returnState == Enum.PlaybackState.Completed and stillValid() then
+				restoreOriginalState()
+			elseif stillValid() then
 				restoreOriginalState()
 			end
 		end)
