@@ -7840,7 +7840,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		if showHiding then
 			state.ragebot._statusLabel.Text = "Ragebot hiding"
 		elseif showAttacking then
-			state.ragebot._statusLabel.Text = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
+			state.ragebot._statusLabel.Text = "Ragebot attacking " .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name)
 		end
 		end
 	end
