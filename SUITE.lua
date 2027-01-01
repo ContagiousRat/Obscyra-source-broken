@@ -7259,7 +7259,7 @@ state.ragebot.step = function()
 	if root then state.ragebot.updateLagMarker(root) end
 	local targetRoot = root and state.ragebot.findNearestEnemy(root) or nil
 	state.ragebot._roundGate = state.ragebot._ragebotRoundActive == true
-		and roundStatusAvailable and targetRoot ~= nil
+		and targetRoot ~= nil
 	if not state.ragebot._roundGate then
 		ragebotIdleReset()
 		return
