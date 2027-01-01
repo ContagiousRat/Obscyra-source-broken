@@ -906,8 +906,14 @@ local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer, wall
 	-- The lock only breaks when the player/character is no longer a valid target.
 	if lockedPlayer then
 		local lockedPart = targetPartInFov(lockedPlayer, nil, partIndex, teamCheck, crosshair)
-		if lockedPart and (not wallCheck or hasLineOfSight(lockedPart, lockedPlayer.Character)) then
-			return lockedPart, lockedPlayer
+		if lockedPart then
+			if not wallCheck or hasLineOfSight(lockedPart, lockedPlayer.Character) then
+				return lockedPart, lockedPlayer
+			end
+			-- Keep the sticky lock through temporary occlusion, but do not aim
+			-- through the obstruction or jump to a different player. This avoids
+			-- breaking the smoothing track when visibility flickers frame-to-frame.
+			return nil, lockedPlayer
 		end
 	end
 
@@ -1116,7 +1122,8 @@ local function aimStep(dt)
 	)
 	combatTargetPlayer = targetPlayer
 	if not part then
-		combatTargetPlayer = nil
+		-- Preserve a valid sticky target while wall check temporarily blocks it.
+		combatTargetPlayer = combat.stickyAim and targetPlayer or nil
 		mouseResidual = Vector2.zero
 		return
 	end
