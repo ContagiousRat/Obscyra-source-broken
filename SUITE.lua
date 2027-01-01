@@ -7842,7 +7842,6 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 		elseif showAttacking then
 			state.ragebot._statusLabel.Text = "Ragebot attacking " .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name)
 		end
-		end
 	end
 	noclipStep()
 	walkSpeedStep(dt)
