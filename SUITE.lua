@@ -927,17 +927,6 @@ do
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if not character or not humanoid or humanoid.Health <= 0 or not root then return end
 
-		local fighterController = getFighterController()
-		local fighter
-		if fighterController then
-			pcall(function() fighter = fighterController:GetFighter(LocalPlayer) end)
-		end
-		local behaviors = fighter and (fighter.Inner and fighter.Inner.ItemBehaviors or fighter.ItemBehaviors)
-		if not behaviors then return end
-		local knife
-		pcall(function() knife = behaviors:FindMeleeByName("Knife") end)
-		if not knife then return end
-
 		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
 		local closestRoot, closestDistance
 		for _, player in ipairs(Players:GetPlayers()) do
@@ -4714,7 +4703,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.8"
+buildCommitLabel.Text = "1.6.9"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
