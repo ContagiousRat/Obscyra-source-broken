@@ -347,7 +347,19 @@ local function autoEquipObserveHealth(health)
 		autoEquipPendingRecovery = true
 	elseif autoEquipPendingRecovery and health > 99 then
 		autoEquipPendingRecovery = false
-		task.defer(autoEquipNativeSlot)
+		-- FighterController context and ItemBehaviors can initialize slightly
+		-- after CharacterAdded/HealthChanged; retry briefly instead of dropping
+		-- the one-shot equip request during that replication window.
+		task.spawn(function()
+			for attempt = 1, 30 do
+				if not state.autoEquip.enabled then return end
+				if autoEquipNativeSlot() then return end
+				task.wait(0.2)
+			end
+			if type(warn) == "function" then
+				warn("[SUITE] Auto-equip: fighter item data was not ready after respawn")
+			end
+		end)
 	end
 end
 
