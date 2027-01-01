@@ -3853,24 +3853,27 @@ end
 
 -- The game's Cosmetics service owns the skin layer. Resolve it once on
 -- demand and retain the object; do not repeatedly walk getgc while playing.
-local weaponSkinCosmeticsApi
-local function weaponFindSkinCosmeticsApi()
-	local function hasMethods(candidate)
-		if type(candidate) ~= "table" then return false end
-		local mt = getmetatable(candidate)
-		local index = type(mt) == "table" and rawget(mt, "__index") or nil
-		if type(index) ~= "table" then return false end
-		return type(rawget(index, "SetSkinChangerChoice")) == "function"
-			and type(rawget(index, "SetSkinChangerEnabled")) == "function"
+weaponChanger.findSkinCosmeticsApi = function()
+	local cached = weaponChanger.skinCosmeticsApi
+	local mt = type(cached) == "table" and getmetatable(cached) or nil
+	local index = type(mt) == "table" and rawget(mt, "__index") or nil
+	if type(index) == "table" and type(rawget(index, "SetSkinChangerChoice")) == "function"
+		and type(rawget(index, "SetSkinChangerEnabled")) == "function" then
+		return cached
 	end
-	if hasMethods(weaponSkinCosmeticsApi) then return weaponSkinCosmeticsApi end
-	weaponSkinCosmeticsApi = nil
+	weaponChanger.skinCosmeticsApi = nil
 	local objects = weaponGetGC(true)
 	if type(objects) ~= "table" then return nil end
 	for _, object in ipairs(objects) do
-		if hasMethods(object) then
-			weaponSkinCosmeticsApi = object
-			return object
+		if type(object) == "table" then
+			local objectMt = getmetatable(object)
+			local objectIndex = type(objectMt) == "table" and rawget(objectMt, "__index") or nil
+			if type(objectIndex) == "table"
+				and type(rawget(objectIndex, "SetSkinChangerChoice")) == "function"
+				and type(rawget(objectIndex, "SetSkinChangerEnabled")) == "function" then
+				weaponChanger.skinCosmeticsApi = object
+				return object
+			end
 		end
 	end
 	return nil
@@ -3888,7 +3891,7 @@ local function weaponApplySkin(weaponName, skinName)
 		weaponChanger.skinStatus = skinName .. " is already selected"
 		return true
 	end
-	local cosmeticsApi = weaponFindSkinCosmeticsApi()
+	local cosmeticsApi = weaponChanger.findSkinCosmeticsApi()
 	if not cosmeticsApi then
 		weaponChanger.skinStatus = "Game skin service not found; open the game's Cosmetics menu, then retry"
 		return false
