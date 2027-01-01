@@ -7002,7 +7002,7 @@ local function ragebotBindLocalDuelStateStatusSignal(duelState)
 	local signalOk, signal = pcall(signalGetter, duelState)
 	if signalOk and signal then
 		pcall(function()
-			ragebotLocalDuelStateConnection = signal:Connect(function()
+			ragebotLocalDuelStateConnection = connect(signal, function()
 				state.ragebot._roundStatusSignalChangedAt = os.clock()
 			end)
 		end)
