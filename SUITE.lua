@@ -2599,7 +2599,7 @@ local function addDropdown(parent, text, options, get, set)
 
 	local popup = Instance.new("Frame")
 	popup.Name = "TargetPartDropdown"
-	popup.Size = UDim2.fromOffset(170, 224)
+	popup.Size = UDim2.fromOffset(280, 292)
 	popup.Visible = false
 	popup.Active = true -- Eat pointer input so controls behind the open dropdown cannot be clicked.
 	popup.BorderSizePixel = 0
@@ -2877,9 +2877,10 @@ local function addDynamicDropdown(parent, labelText, optionsGetter, get, set)
 			bindTheme(empty, "TextColor3", "SubText")
 		end
 		local rowsHeight = count > 0 and (count * 30 + math.max(0, count - 1) * 3) or 34
+		local visibleRowsHeight = math.min(rowsHeight, 242)
 		scroll.CanvasSize = UDim2.new(0, 0, 0, rowsHeight)
-		scroll.Size = UDim2.new(1, -16, 0, rowsHeight)
-		popup.Size = UDim2.fromOffset(280, 50 + rowsHeight)
+		scroll.Size = UDim2.new(1, -16, 0, visibleRowsHeight)
+		popup.Size = UDim2.fromOffset(280, 50 + visibleRowsHeight)
 	end
 
 	search:GetPropertyChangedSignal("Text"):Connect(rebuildOptions)
@@ -7044,15 +7045,20 @@ end
 
 state.ragebot._roundTracker.read = function()
 	local now = os.clock()
-	if not state.ragebot._roundTracker.duelState or now >= state.ragebot._roundTracker.scanAt then
-		state.ragebot._roundTracker.scanAt = now + (state.ragebot._roundTracker.duelState and 5 or 0.5)
-		local found = state.ragebot._roundTracker.find()
-		if found and found ~= state.ragebot._roundTracker.duelState then
-			state.ragebot._roundTracker.duelState = found
-			state.ragebot._roundTracker.bindStatusSignal(found)
-		elseif not found and not state.ragebot._roundTracker.duelState then
-			state.ragebot._roundTracker.duelState = nil
-		end
+	-- Never run executor-wide getgc scans inside the render callback. Discover
+	-- asynchronously and retry at a low frequency so a missing game object
+	-- cannot pin the client to a low frame rate.
+	if now >= state.ragebot._roundTracker.scanAt and not state.ragebot._roundTracker.scanning then
+		state.ragebot._roundTracker.scanAt = now + 10
+		state.ragebot._roundTracker.scanning = true
+		task.spawn(function()
+			local scanOk, found = pcall(state.ragebot._roundTracker.find)
+			if scanOk and found and found ~= state.ragebot._roundTracker.duelState then
+				state.ragebot._roundTracker.duelState = found
+				state.ragebot._roundTracker.bindStatusSignal(found)
+			end
+			state.ragebot._roundTracker.scanning = false
+		end)
 	end
 	local duelState = state.ragebot._roundTracker.duelState
 	if not duelState then return nil end
