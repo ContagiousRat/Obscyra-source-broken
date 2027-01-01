@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.5"
+buildCommitLabel.Text = "1.6.6"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6812,6 +6812,12 @@ state.ragebot.findNearestEnemy = function(root)
 end
 
 state.ragebot.aimAt = function(targetRoot)
+	-- The menu's hide pause must not steer the mouse toward the target.
+	-- Resume the normal aim path as soon as the menu closes.
+	if window and window.Visible then
+		state.ragebot._mouseResidual = Vector2.zero
+		return
+	end
 	-- Ragebot must never assign Camera.CFrame (or any camera position property).
 	-- Steer through relative mouse input so the game's camera controller owns
 	-- the camera transform and its position remains entirely game-controlled.
