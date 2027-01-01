@@ -6,7 +6,119 @@ local function suiteLog(message)
     if type(warn) == "function" then warn(line) end
 end
 suiteLog("Launcher started")
-local SUITE_SOURCE = [====[-- Combat / Visuals / Settings suite v2 (single file, Luau, for a Roblox executor).
+local SUITE_SOURCE = [====[
+-- Kicia-style Extend Melee Range: mutate the game's melee input payload before
+-- its registered handler processes it. The payload stores CFrames as six
+-- numeric components; preserve that wire format exactly.
+do
+	local hookedSetHandlers = env.__SuiteMeleeRangeHooked or {}
+	env.__SuiteMeleeRangeHooked = hookedSetHandlers
+	local function decodeCFrame(value)
+		if type(value) ~= "table" then return nil end
+		local x, y, z = value["\0"], value["\1"], value["\2"]
+		local pitch, yaw, roll = value["\3"], value["\4"], value["\5"]
+		if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
+			or type(pitch) ~= "number" or type(yaw) ~= "number" or type(roll) ~= "number" then
+			return nil
+		end
+		return CFrame.new(x, y, z) * CFrame.fromOrientation(pitch, yaw, roll)
+	end
+	local function encodeCFrame(cf)
+		local pitch, yaw, roll = cf:ToOrientation()
+		return { ["\0"] = cf.X, ["\1"] = cf.Y, ["\2"] = cf.Z,
+			["\3"] = pitch, ["\4"] = yaw, ["\5"] = roll }
+	end
+	local function getCurrentFighter()
+		local controller
+		pcall(function()
+			local global = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
+			if global and type(global.GetFighter) == "function" then controller = global end
+		end)
+		if not controller then
+			pcall(function()
+				local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+				local controllers = scripts and scripts:FindFirstChild("Controllers")
+				local module = controllers and controllers:FindFirstChild("FighterController")
+				if module then controller = module:IsA("ModuleScript") and require(module) or module end
+			end)
+		end
+		if not controller then return nil end
+		local ok, fighter = pcall(function() return controller:GetFighter(LocalPlayer) end)
+		return ok and fighter or nil
+	end
+	local function applyMeleeRange(input)
+		if not state.autoloadReady or not state.extendMeleeRange.enabled or type(input) ~= "table"
+			or (input.Type ~= "StartShooting" and input.Type ~= "StartAiming") then return end
+		local fighter = getCurrentFighter()
+		local inner = fighter and fighter.Inner
+		local behaviors = inner and inner.ItemBehaviors or (fighter and fighter.ItemBehaviors)
+		if not behaviors or type(behaviors.FindByObjectId) ~= "function" then return end
+		local ok, item = pcall(function() return behaviors:FindByObjectId(input.ObjectId) end)
+		if not ok or not item or item.__type ~= "Melee" then return end
+		local args = input.Args
+		local hitData = type(args) == "table" and args["\1"] or nil
+		if type(hitData) ~= "table" then return end
+		local hitFrame = decodeCFrame(hitData["\0"])
+		if not hitFrame then return end
+		local closestRoot, closestDistance
+		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
+		for _, player in ipairs(Players:GetPlayers()) do
+			if isValidTarget(player, true) and isEnemy(LocalPlayer, player) then
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					local distance = (root.Position - hitFrame.Position).Magnitude
+					if distance < maxRange and (not closestDistance or distance < closestDistance) then
+						closestRoot, closestDistance = root, distance
+					end
+				end
+			end
+		end
+		if closestRoot then
+			local redirected = encodeCFrame(CFrame.new(closestRoot.Position) * CFrame.fromOrientation(-math.pi / 2, 0, 0))
+			hitData["\0"], hitData["\1"] = redirected, redirected
+		end
+	end
+	local function installSetHandlerHooks()
+		if type(getgc) ~= "function" or type(hookfunction) ~= "function" then return end
+		local ok, objects = pcall(getgc, true)
+		if not ok or type(objects) ~= "table" then return end
+		for _, object in ipairs(objects) do
+			if type(object) == "table" then
+				local setter = rawget(object, "SetHandler")
+				if type(setter) ~= "function" then
+					local mt = getmetatable(object)
+					local index = mt and rawget(mt, "__index")
+					if type(index) == "table" then setter = rawget(index, "SetHandler") end
+				end
+				if type(setter) == "function" and not hookedSetHandlers[setter] then
+					hookedSetHandlers[setter] = true
+						pcall(function()
+							local original
+						original = hookfunction(setter, wrap(function(self, callback, ...)
+							if type(callback) == "function" then
+								local prior = callback
+								callback = function(input, ...)
+									pcall(applyMeleeRange, input)
+									return prior(input, ...)
+								end
+							end
+							return original(self, callback, ...)
+						end))
+					end)
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		while hookAlive do
+			installSetHandlerHooks()
+			task.wait(2)
+		end
+	end)
+end
+
+-- Combat / Visuals / Settings suite v2 (single file, Luau, for a Roblox executor).
 -- Not run in Roblox by the author of this file.
 -- Executor globals used when present: Drawing, mousemoverel, hookmetamethod, getnamecallmethod,
 -- checkcaller, newcclosure, writefile, readfile, listfiles, isfolder, makefolder, delfile, gethui.
@@ -152,6 +264,10 @@ local state = {
 	},
 	alwaysBackstab = {
 		enabled = false,
+	},
+	extendMeleeRange = {
+		enabled = false,
+		range = 10,
 	},
 	rapidFire = {
 		enabled = false,
@@ -1712,6 +1828,7 @@ local function saveConfig(name)
 		combat = serializeSection(state.combat),
 		silent = serializeSection(state.silent),
 		alwaysBackstab = serializeSection(state.alwaysBackstab),
+		extendMeleeRange = serializeSection(state.extendMeleeRange),
 		visuals = serializeSection(state.visuals),
 		world = serializeSection(state.world),
 		movement = serializeSection(state.movement),
@@ -1808,6 +1925,9 @@ local function loadConfig(name)
 	mergeSection(state.silent, data.silent)
 	mergeSection(state.alwaysBackstab, data.alwaysBackstab)
 	state.alwaysBackstab.enabled = state.alwaysBackstab.enabled == true
+	mergeSection(state.extendMeleeRange, data.extendMeleeRange)
+	state.extendMeleeRange.enabled = state.extendMeleeRange.enabled == true
+	state.extendMeleeRange.range = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
 	state.combat.targetPartIndex = math.clamp(tonumber(state.combat.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	state.silent.targetPartIndex = math.clamp(tonumber(state.silent.targetPartIndex) or 1, 1, #TARGET_PARTS)
 	mergeSection(state.visuals, data.visuals)
@@ -5091,6 +5211,19 @@ local combatSubtabs = makeSubtabGroup(combatPage, {"Targeting", "Rage"}, "Target
 local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Overlays")
 local worldEnvironmentContent = worldPage
 local deviceSpoofContent = deviceSpoofPage
+
+-- Misc: melee modifiers
+do
+	local section = makeSection(deviceSpoofContent, "MELEE")
+	addToggle(section, "Always Backstab", function() return state.alwaysBackstab.enabled end, function(v)
+		state.alwaysBackstab.enabled = v
+	end)
+	addToggle(section, "Extend Melee Range", function() return state.extendMeleeRange.enabled end, function(v)
+		state.extendMeleeRange.enabled = v
+	end)
+	addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
+		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 20)
+	end, " studs", 1)
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
 local visualsOverlayContent = visualsSubtabs.Overlays
@@ -5155,12 +5288,6 @@ do
 	addToggle(section, "Wall check", function() return state.silent.wallCheck end, function(v) state.silent.wallCheck = v end)
 	addToggle(section, "Show FOV circle", function() return state.silent.fovEnabled end, function(v) state.silent.fovEnabled = v end, "fovSilent")
 	addSlider(section, "FOV radius (px)", 20, 800, function() return state.silent.fovRadius end, function(v) state.silent.fovRadius = v end)
-end
-
--- Combat: Always backstab
-do
-	local section = makeSection(combatTargetingContent, "ALWAYS BACKSTAB")
-	addToggle(section, "Enabled", function() return state.alwaysBackstab.enabled end, function(v) state.alwaysBackstab.enabled = v end)
 end
 
 -- Rage: Ragebot
