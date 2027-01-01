@@ -978,27 +978,53 @@ do
 		local originalLinearVelocity = root.AssemblyLinearVelocity
 		local originalAngularVelocity = root.AssemblyAngularVelocity
 		local originalCameraCFrame = Camera and Camera.CFrame
+		local behindDistance = (closestRoot.Size.Z + root.Size.Z) * 0.5 + 0.15
+		local destination = closestRoot.Position - closestRoot.CFrame.LookVector * behindDistance
+		local targetTransform = CFrame.new(destination) * closestRoot.CFrame.Rotation
 		blinkToken = blinkToken + 1
 		local thisToken = blinkToken
-		local moved = state.ragebot.teleportBehindEnemy(root, closestRoot)
-		if not moved then return end
-		matchTargetVelocity(root, closestRoot)
-		task.delay(0.1, function()
-			if thisToken ~= blinkToken then return end
-			if LocalPlayer.Character ~= character or not root.Parent or humanoid.Health <= 0 then return end
-			pcall(function()
-				root.CFrame = originalCFrame
-				root.AssemblyLinearVelocity = originalLinearVelocity
-				root.AssemblyAngularVelocity = originalAngularVelocity
-			end)
-			-- Restore the player's original view rotation without snapping the
-			-- camera position, which may have shifted during the short blink.
-			pcall(function()
-				local currentCamera = workspace.CurrentCamera
-				if currentCamera and originalCameraCFrame then
-					currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position) * originalCameraCFrame.Rotation
-				end
-			end)
+
+		-- Glide rapidly to the backstab position and glide back; avoid setting
+		-- the root CFrame directly, which would produce an instantaneous snap.
+		task.spawn(function()
+			local function stillValid()
+				return thisToken == blinkToken and LocalPlayer.Character == character
+					and root.Parent ~= nil and humanoid.Health > 0
+			end
+			local function restoreOriginalState()
+				if not root.Parent then return end
+				pcall(function()
+					root.AssemblyLinearVelocity = originalLinearVelocity
+					root.AssemblyAngularVelocity = originalAngularVelocity
+				end)
+				pcall(function()
+					local currentCamera = workspace.CurrentCamera
+					if currentCamera and originalCameraCFrame then
+						currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position) * originalCameraCFrame.Rotation
+					end
+				end)
+			end
+			local outward = TweenService:Create(root,
+				TweenInfo.new(0.045, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+				{ CFrame = targetTransform })
+			outward:Play()
+			local outwardState = outward.Completed:Wait()
+			if not stillValid() or outwardState ~= Enum.PlaybackState.Completed then
+				outward:Cancel()
+				return
+			end
+			matchTargetVelocity(root, closestRoot)
+			pcall(function() state.ragebot.aimAt(closestRoot, true) end)
+			task.wait(0.045)
+			if not stillValid() then return end
+			local returning = TweenService:Create(root,
+				TweenInfo.new(0.045, Enum.EasingStyle.Linear, Enum.EasingDirection.In),
+				{ CFrame = originalCFrame })
+			returning:Play()
+			local returnState = returning.Completed:Wait()
+			if returnState == Enum.PlaybackState.Completed and stillValid() then
+				restoreOriginalState()
+			end
 		end)
 	end
 	local function wrapHandler(handler)
