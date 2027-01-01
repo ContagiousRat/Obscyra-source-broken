@@ -157,10 +157,6 @@ local state = {
 		enabled = false,
 		intervalMs = 50,
 	},
-	autoEquip = {
-		enabled = false,
-		slot = "Primary",
-	},
 	ragebot = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
@@ -258,190 +254,6 @@ local function connect(signal, callback)
 	return connection
 end
 
----------------------------------------------------------------------------
--- Auto-equip through Rivals' native ItemBehaviors API as soon as the
--- respawned fighter and its inventory are ready.
-do
-local autoEquipPendingRecovery = false
-local autoEquipBoundHumanoid = nil
-local autoEquipFighterController = nil
-local autoEquipRecoverySerial = 0
-
-local function autoEquipGetFighter()
-	if not autoEquipFighterController then
-		pcall(function()
-			local env = type(getgenv) == "function" and getgenv() or nil
-			local controller = env and rawget(env, "FighterController")
-			if controller and type(controller.GetFighter) == "function" then
-				autoEquipFighterController = controller
-			end
-		end)
-		if not autoEquipFighterController then
-			pcall(function()
-				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-				local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
-				local module = controllers and controllers:FindFirstChild("FighterController")
-				if module then
-					autoEquipFighterController = module:IsA("ModuleScript") and require(module) or module
-				end
-			end)
-		end
-	end
-	local controller = autoEquipFighterController
-	if not controller or type(controller.GetFighter) ~= "function" then return nil end
-	local ok, fighter = pcall(controller.GetFighter, controller, LocalPlayer)
-	return ok and fighter or nil
-end
-
-local function autoEquipItemType(item)
-	local itemType
-	pcall(function()
-		itemType = item.__type
-			or (item._info and item._info.Type)
-			or (item.Info and item.Info.Type)
-			or (item.Inner and item.Inner.Info and item.Inner.Info.Type)
-			or item.Type
-			or (item.Inner and item.Inner.Type)
-	end)
-	return itemType
-end
-
-local function autoEquipNativeSlot()
-	if not state.autoEquip.enabled then return false end
-	local fighter = autoEquipGetFighter()
-	local behaviors = fighter and fighter.ItemBehaviors
-	if not behaviors then return false end
-
-	local ok, items = pcall(function()
-		if type(behaviors.GetItems) == "function" then
-			return behaviors:GetItems()
-		end
-		return behaviors._items
-	end)
-	if not ok or type(items) ~= "table" then return false end
-
-	local selectedItem
-	if state.autoEquip.slot == "Melee" then
-		-- In the reference implementation Melee wrappers expose __type on
-		-- their metatable and keep the original item at .Inner. Check both
-		-- forms because some executor-side table proxies hide __index fields.
-		for _, item in pairs(items) do
-			if item and (autoEquipItemType(item) == "Melee"
-				or (item.Inner and item.Inner.Info and item.Inner.Info.Type == "Melee")) then
-				selectedItem = item
-				break
-			end
-		end
-	else
-		local guns = {}
-		for _, item in pairs(items) do
-			if item and autoEquipItemType(item) == "Gun" then
-				table.insert(guns, item)
-			end
-		end
-		table.sort(guns, function(a, b)
-			local ai, bi = tonumber(a.Index) or math.huge, tonumber(b.Index) or math.huge
-			return ai < bi
-		end)
-		selectedItem = guns[state.autoEquip.slot == "Secondary" and 2 or 1]
-	end
-
-	if not selectedItem then
-		return false
-	end
-
-	local equipped = false
-	if type(selectedItem.IsEquipped) == "function" then
-		local checkOk, result = pcall(selectedItem.IsEquipped, selectedItem)
-		equipped = checkOk and result == true
-	end
-	if equipped then return true end
-
-	-- Match Kicia's native route: item.Equip() ultimately invokes
-	-- clientFighter.EquipItem(clientFighter, item.Index). Call that exact
-	-- native method when the wrapper exposes its fighter and index.
-	local clientFighter = selectedItem._clientFighter
-	local itemIndex = tonumber(selectedItem.Index)
-	if not clientFighter and selectedItem.Inner then
-		pcall(function() clientFighter = selectedItem.Inner.ClientFighter end)
-	end
-	local equipOk, equipErr = false, nil
-	if clientFighter and type(clientFighter.EquipItem) == "function" and itemIndex then
-		equipOk, equipErr = pcall(function()
-			task.spawn(clientFighter.EquipItem, clientFighter, itemIndex)
-		end)
-	elseif type(selectedItem.Equip) == "function" then
-		equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
-	end
-	if not equipOk then
-		if type(warn) == "function" then
-			warn("[SUITE] Native auto-equip failed (" .. tostring(state.autoEquip.slot) .. "): " .. tostring(equipErr))
-		end
-		return false
-	end
-
-	if type(selectedItem.IsEquipped) == "function" then
-		local checkOk, result = pcall(selectedItem.IsEquipped, selectedItem)
-		return checkOk and result == true
-	end
-	return false
-end
-local function autoEquipStartRecovery()
-	if not state.autoEquip.enabled or not autoEquipPendingRecovery then return end
-	autoEquipRecoverySerial = autoEquipRecoverySerial + 1
-	local serial = autoEquipRecoverySerial
-	task.spawn(function()
-		-- Retry quickly while the new character's fighter context and item
-		-- behavior objects are being replicated/constructed.
-		for attempt = 1, 100 do
-			if serial ~= autoEquipRecoverySerial or not state.autoEquip.enabled then return end
-			local character = LocalPlayer.Character
-			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-			if humanoid and humanoid.Health > 0 and autoEquipNativeSlot() then
-				autoEquipPendingRecovery = false
-				return
-			end
-			task.wait(0.1)
-		end
-		if serial == autoEquipRecoverySerial and type(warn) == "function" then
-			warn("[SUITE] Auto-equip: selected item was not ready/equipped after 10 seconds")
-		end
-	end)
-end
-
-local function autoEquipBindCharacter(character)
-	task.spawn(function()
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-			or character:WaitForChild("Humanoid", 10)
-		if not humanoid or not humanoid:IsA("Humanoid") then return end
-		if autoEquipBoundHumanoid == humanoid then return end
-		autoEquipBoundHumanoid = humanoid
-		connect(humanoid.Died, function()
-			autoEquipPendingRecovery = true
-		end)
-		connect(humanoid.HealthChanged, function(health)
-			if health <= 0 then
-				autoEquipPendingRecovery = true
-			elseif health > 0 then
-				autoEquipStartRecovery()
-			end
-		end)
-		if autoEquipPendingRecovery and humanoid.Health > 0 then
-			autoEquipStartRecovery()
-		end
-	end)
-end
-
-connect(LocalPlayer.CharacterAdded, function(character)
-	-- The old character's Died/HealthChanged event sets the recovery latch.
-	-- Start as soon as the replacement character exists; do not wait for 100 HP.
-	autoEquipBindCharacter(character)
-	if autoEquipPendingRecovery then
-		task.defer(autoEquipStartRecovery)
-	end
-end)
-if LocalPlayer.Character then autoEquipBindCharacter(LocalPlayer.Character) end
-end
 ---------------------------------------------------------------------------
 -- Rapid fire
 ---------------------------------------------------------------------------
@@ -1904,7 +1716,6 @@ local function saveConfig(name)
 		world = serializeSection(state.world),
 		movement = serializeSection(state.movement),
 		rapidFire = serializeSection(state.rapidFire),
-		autoEquip = serializeSection(state.autoEquip),
 		ragebot = serializeSection(state.ragebot),
 		-- Every feature setting must be included in the config payload.
 		slideMultiplier = tonumber(state.movement.slideMultiplier) or 1.0,
@@ -2023,10 +1834,6 @@ local function loadConfig(name)
 	state.world.fogIntensity = math.clamp(tonumber(state.world.fogIntensity) or 50, 0, 100)
 	mergeSection(state.movement, data.movement)
 	mergeSection(state.rapidFire, data.rapidFire)
-	mergeSection(state.autoEquip, data.autoEquip)
-	if state.autoEquip.slot ~= "Primary" and state.autoEquip.slot ~= "Secondary" and state.autoEquip.slot ~= "Melee" then
-		state.autoEquip.slot = "Primary"
-	end
 	state.rapidFire.intervalMs = math.clamp(tonumber(state.rapidFire.intervalMs) or 50, 10, 100)
 	-- Apply Ragebot settings immediately through the same setters used by its UI.
 	if type(state.ragebot._applyConfig) == "function" then
@@ -5466,23 +5273,6 @@ do
 	addSlider(fog, "Fog intensity (%)", 0, 100, function() return state.world.fogIntensity end, function(v) state.world.fogIntensity = v end, "%")
 end
 
-
--- Auto-equip: selected slot is pressed once on respawn and again after 5s and 10s.
-do
-	local section = makeSection(deviceSpoofContent, "Auto-equip")
-	addToggle(section, "Enabled", function() return state.autoEquip.enabled end, function(v)
-		state.autoEquip.enabled = v
-	end)
-	addDynamicDropdown(section, "Slot", function()
-		return {"Primary", "Secondary", "Melee"}
-	end, function()
-		return state.autoEquip.slot
-	end, function(value)
-		if value == "Primary" or value == "Secondary" or value == "Melee" then
-			state.autoEquip.slot = value
-		end
-	end)
-end
 
 -- Device Spoof: dedicated top-level page.
 do
