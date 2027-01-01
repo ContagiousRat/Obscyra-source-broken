@@ -7139,12 +7139,20 @@ state.ragebot.step = function()
 	if state.ragebot._ragebotPhase == "hide" then
 		state.ragebot.ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
-			if not state.ragebot._ragebotVoidHidePosition and state.ragebot._ragebotOriginalCFrame then
+			-- Pick a fresh random point on every Ragebot step instead of staying
+			-- at one hide coordinate for the whole hide phase. Keep the same
+			-- horizontal disk (10,000-stud radius) and vertical band (5,000,000
+			-- studs above origin, plus/minus 10,000) as the original Voidhide.
+			if state.ragebot._ragebotOriginalCFrame then
 				local angle = math.random() * math.pi * 2
 				local radius = math.sqrt(math.random()) * 10000
 				local verticalOffset = (math.random() * 2 - 1) * 10000
 				local origin = state.ragebot._ragebotOriginalCFrame.Position
-				state.ragebot._ragebotVoidHidePosition = origin + Vector3.new(math.cos(angle) * radius, 5000000 + verticalOffset, math.sin(angle) * radius)
+				state.ragebot._ragebotVoidHidePosition = origin + Vector3.new(
+					math.cos(angle) * radius,
+					5000000 + verticalOffset,
+					math.sin(angle) * radius
+				)
 			end
 			if state.ragebot._ragebotVoidHidePosition then
 				state.ragebot.ragebotSetNoclip(false, character)
@@ -7152,7 +7160,7 @@ state.ragebot.step = function()
 					local hideCFrame = CFrame.lookAt(state.ragebot._ragebotVoidHidePosition, state.ragebot._ragebotVoidHidePosition + root.CFrame.LookVector)
 					root.CFrame = hideCFrame
 					root.AssemblyLinearVelocity = Vector3.zero
-							end)
+				end)
 			end
 		else
 		if state.ragebot._ragebotLastHealth and humanoid.Health < state.ragebot._ragebotLastHealth then
