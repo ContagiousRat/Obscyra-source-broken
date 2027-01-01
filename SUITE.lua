@@ -259,20 +259,21 @@ local function connect(signal, callback)
 end
 
 ---------------------------------------------------------------------------
--- Auto-equip: press the selected weapon slot on respawn, then at +5s and +10s.
+-- Auto-equip: press the selected slot after health drops below 1 and
+-- subsequently rises above 99 (including across a respawn).
 ---------------------------------------------------------------------------
 
 do
-local autoEquipRespawnToken = 0
+local autoEquipPendingRecovery = false
+local autoEquipBoundHumanoid = nil
 local AUTO_EQUIP_KEYS = {
 	Primary = Enum.KeyCode.One,
 	Secondary = Enum.KeyCode.Two,
 	Melee = Enum.KeyCode.Three,
 }
 
-local function autoEquipPressSlot(character, token)
-	if token ~= autoEquipRespawnToken or not state.autoEquip.enabled
-		or LocalPlayer.Character ~= character then return end
+local function autoEquipPressSlot()
+	if not state.autoEquip.enabled then return end
 	local keyCode = AUTO_EQUIP_KEYS[state.autoEquip.slot] or AUTO_EQUIP_KEYS.Primary
 	local ok, err = pcall(function()
 		VIM:SendKeyEvent(true, keyCode, false, game)
@@ -283,14 +284,32 @@ local function autoEquipPressSlot(character, token)
 	end
 end
 
-connect(LocalPlayer.CharacterAdded, function(character)
-	autoEquipRespawnToken += 1
-	local token = autoEquipRespawnToken
+local function autoEquipObserveHealth(health)
 	if not state.autoEquip.enabled then return end
-	autoEquipPressSlot(character, token)
-	task.delay(5, function() autoEquipPressSlot(character, token) end)
-	task.delay(10, function() autoEquipPressSlot(character, token) end)
-end)
+	if health < 1 then
+		autoEquipPendingRecovery = true
+	elseif autoEquipPendingRecovery and health > 99 then
+		autoEquipPendingRecovery = false
+		autoEquipPressSlot()
+	end
+end
+
+local function autoEquipBindCharacter(character)
+	task.spawn(function()
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+			or character:WaitForChild("Humanoid", 10)
+		if not humanoid or not humanoid:IsA("Humanoid") then return end
+		if autoEquipBoundHumanoid == humanoid then return end
+		autoEquipBoundHumanoid = humanoid
+		connect(humanoid.HealthChanged, autoEquipObserveHealth)
+		-- The new Humanoid may already have spawned at full health before
+		-- this listener was attached; complete a pending death/recovery then.
+		autoEquipObserveHealth(humanoid.Health)
+	end)
+end
+
+connect(LocalPlayer.CharacterAdded, autoEquipBindCharacter)
+if LocalPlayer.Character then autoEquipBindCharacter(LocalPlayer.Character) end
 end
 
 ---------------------------------------------------------------------------
