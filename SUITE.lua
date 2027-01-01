@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.2"
+buildCommitLabel.Text = "1.6.3"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7589,12 +7589,14 @@ state.ragebot.step = function()
 			if origin then
 				local anchor = state.ragebot._ragebotVoidHidePosition
 				local enemyNearby = false
+				-- Knife + Voidhide uses a much wider target-presence radius.
+				local voidHideTargetRange = state.ragebot.knifeBackstab and 50000000000000 or 5000
 				if anchor then
 					for _, player in ipairs(Players:GetPlayers()) do
 						if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
 							local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 							if enemyRoot and enemyRoot:IsA("BasePart")
-								and (enemyRoot.Position - root.Position).Magnitude <= 5000 then
+								and (enemyRoot.Position - root.Position).Magnitude <= voidHideTargetRange then
 								enemyNearby = true
 								break
 							end
