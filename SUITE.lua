@@ -2403,10 +2403,16 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	valueLabel.ClearTextOnFocus = false
 	valueLabel.Parent = row
 	bindTheme(valueLabel, "TextColor3", "SubText")
+	local function canEdit()
+		if type(editableValue) == "function" then return editableValue() end
+		return editableValue ~= false
+	end
 	valueLabel.Focused:Connect(function()
+		if not canEdit() then valueLabel:ReleaseFocus() return end
 		valueLabel.Text = ""
 	end)
 	valueLabel.FocusLost:Connect(function()
+		if not canEdit() then refresh() return end
 		local entered = tonumber(valueLabel.Text)
 		if entered then
 			local snapped = entered
@@ -2443,11 +2449,20 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 
 	refresh = function()
 		local value = get()
+		local editable = canEdit()
 		fill.Size = UDim2.new((value - minValue) / (maxValue - minValue), 0, 1, 0)
 		valueLabel.Text = step and step < 1 and string.format("%.1f", value) or tostring(math.floor(value + 0.5))
+		valueLabel.TextEditable = editable
+		valueLabel.TextTransparency = editable and 0 or 0.45
+		label.TextTransparency = editable and 0 or 0.45
+		track.Active = editable
+		track.Selectable = editable
+		track.BackgroundTransparency = editable and 0 or 0.45
+		fill.BackgroundTransparency = editable and 0 or 0.45
 	end
 
 	local function setFromX(x)
+		if not canEdit() then return end
 		local fraction = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 		local rawValue = minValue + (maxValue - minValue) * fraction
 		local snappedValue
@@ -5180,10 +5195,10 @@ do
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
-	addToggle(section, "Adapt", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
+	addToggle(section, "Adapt (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
-	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms")
-	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms")
+	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
+	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, state.ragebot._configSetters.shootAutomatically)
 	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, state.ragebot._configSetters.hideDuringAttack)
 	local knifeBackstabRow = addToggle(section, "Knife", function() return state.ragebot.knifeBackstab end, state.ragebot._configSetters.knifeBackstab)
@@ -7522,17 +7537,23 @@ state.ragebot.step = function()
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
-		-- Simple distance-based adaptation: close targets get a quicker cycle;
-		-- distant targets get a little more time between attack windows.
-		local distanceScale = math.clamp(adaptDistance / 30, 0.65, 2.5)
-		adaptiveAttackInterval = math.clamp(adaptiveAttackInterval * distanceScale, 80, 5000)
-		adaptiveHideInterval = math.clamp(adaptiveHideInterval * distanceScale, 0, 5000)
+		-- Adapt (HvH) attacks inside 100 studs and hides outside that range.
+		local desiredPhase = adaptDistance <= 100 and "attack" or "hide"
+		if state.ragebot._ragebotPhase ~= desiredPhase then
+			state.ragebot._ragebotPhase = desiredPhase
+			state.ragebot._ragebotPhaseEndsAt = now + 0.1
+			state.ragebot._ragebotAttackIntroPending = desiredPhase == "attack" and state.ragebot.hideDuringAttack
+			state.ragebot._ragebotAttackIntroUntil = now + 0.001
+			state.ragebot._ragebotAttackFireAfter = now + 0.06
+			state.ragebot._ragebotAttackPart = nil
+			if desiredPhase == "hide" then
+				state.ragebot.ragebotSetClickSpam(false)
+			end
+		end
 		state.ragebot._adaptLastDistance = adaptDistance
-		state.ragebot._adaptAttackIntervalMs = adaptiveAttackInterval
-		state.ragebot._adaptHideIntervalMs = adaptiveHideInterval
 	end
 
-	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+	if not adaptMode and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
 			state.ragebot._ragebotPhase = "attack"
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
