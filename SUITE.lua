@@ -975,6 +975,9 @@ do
 		if not closestRoot then return end
 
 		local originalCFrame = root.CFrame
+		local originalLinearVelocity = root.AssemblyLinearVelocity
+		local originalAngularVelocity = root.AssemblyAngularVelocity
+		local originalCameraCFrame = Camera and Camera.CFrame
 		blinkToken = blinkToken + 1
 		local thisToken = blinkToken
 		local moved = state.ragebot.teleportBehindEnemy(root, closestRoot)
@@ -985,8 +988,17 @@ do
 			if LocalPlayer.Character ~= character or not root.Parent or humanoid.Health <= 0 then return end
 			pcall(function()
 				root.CFrame = originalCFrame
+				root.AssemblyLinearVelocity = originalLinearVelocity
+				root.AssemblyAngularVelocity = originalAngularVelocity
 			end)
-			matchTargetVelocity(root, closestRoot)
+			-- Restore the player's original view rotation without snapping the
+			-- camera position, which may have shifted during the short blink.
+			pcall(function()
+				local currentCamera = workspace.CurrentCamera
+				if currentCamera and originalCameraCFrame then
+					currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position) * originalCameraCFrame.Rotation
+				end
+			end)
 		end)
 	end
 	local function wrapHandler(handler)
