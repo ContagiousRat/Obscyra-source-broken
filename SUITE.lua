@@ -7543,18 +7543,10 @@ state.ragebot.step = function()
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
-		-- Simple movement-based Adapt: react to spacing and whether the target
-		-- is rapidly closing distance. This works without reading their weapon
-		-- or trying to detect individual attacks.
-		local toUs = root.Position - targetRoot.Position
-		local closingSpeed = 0
-		if toUs.Magnitude > 0.001 then
-			closingSpeed = (targetRoot.AssemblyLinearVelocity - root.AssemblyLinearVelocity):Dot(toUs.Unit)
-		end
-		local closeAndClosing = adaptDistance <= 24 and closingSpeed >= 3
+		-- Original simple Adapt behavior: attack within 100 studs, otherwise hide.
+		-- Empty ammo and the existing reload grace period always take priority.
 		local reloadGraceActive = state.ragebot._ragebotPhase == "hide" and now < state.ragebot._ragebotPhaseEndsAt
-		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive
-			and adaptDistance <= 100 and not closeAndClosing and "attack" or "hide"
+		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and adaptDistance <= 100 and "attack" or "hide"
 		if state.ragebot._ragebotPhase ~= desiredPhase then
 			state.ragebot._ragebotPhase = desiredPhase
 			state.ragebot._ragebotPhaseEndsAt = now + 0.1
@@ -7567,9 +7559,7 @@ state.ragebot.step = function()
 			end
 		end
 		state.ragebot._adaptLastDistance = adaptDistance
-		state.ragebot._adaptLastClosingSpeed = closingSpeed
 	end
-
 	-- Non-Adapt mode: finish the full hide timer before entering attack.
 	if not adaptMode and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
