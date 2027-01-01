@@ -7131,7 +7131,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		else
 			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotVoidHidePosition = nil
+			-- Keep the existing Voidhide coordinate when returning to the hide phase.
 			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 		end
 	end
@@ -7139,20 +7139,32 @@ state.ragebot.step = function()
 	if state.ragebot._ragebotPhase == "hide" then
 		state.ragebot.ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
-			-- Pick a fresh random point on every Ragebot step instead of staying
-			-- at one hide coordinate for the whole hide phase. Keep the same
-			-- horizontal disk (10,000-stud radius) and vertical band (5,000,000
-			-- studs above origin, plus/minus 10,000) as the original Voidhide.
-			if state.ragebot._ragebotOriginalCFrame then
-				local angle = math.random() * math.pi * 2
-				local radius = math.sqrt(math.random()) * 10000
-				local verticalOffset = (math.random() * 2 - 1) * 10000
-				local origin = state.ragebot._ragebotOriginalCFrame.Position
-				state.ragebot._ragebotVoidHidePosition = origin + Vector3.new(
-					math.cos(angle) * radius,
-					5000000 + verticalOffset,
-					math.sin(angle) * radius
-				)
+			-- Enter Voidhide once, then only move again while an enemy is within
+			-- 1,000 studs of the player's original/ground position. Once clear,
+			-- hold the last void coordinate instead of continuously teleporting.
+			local origin = state.ragebot._ragebotOriginalCFrame
+			if origin then
+				local enemyNearby = false
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
+						local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+						if enemyRoot and enemyRoot:IsA("BasePart")
+							and (enemyRoot.Position - origin.Position).Magnitude <= 1000 then
+							enemyNearby = true
+							break
+						end
+					end
+				end
+				if not state.ragebot._ragebotVoidHidePosition or enemyNearby then
+					local angle = math.random() * math.pi * 2
+					local radius = math.sqrt(math.random()) * 10000
+					local verticalOffset = (math.random() * 2 - 1) * 10000
+					state.ragebot._ragebotVoidHidePosition = origin.Position + Vector3.new(
+						math.cos(angle) * radius,
+						5000000 + verticalOffset,
+						math.sin(angle) * radius
+					)
+				end
 			end
 			if state.ragebot._ragebotVoidHidePosition then
 				state.ragebot.ragebotSetNoclip(false, character)
