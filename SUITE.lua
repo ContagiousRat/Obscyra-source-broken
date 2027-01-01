@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.5.9"
+buildCommitLabel.Text = "1.6.0"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -6451,7 +6451,8 @@ state.ragebot.ragebotSetClickSpam = function(enabled)
 				and state.ragebot._ragebotPhase == "attack" do
 				state.ragebot.ragebotSetMouseHeld(true)
 				state.ragebot.ragebotSetMouseHeld(false)
-				task.wait(0.005)
+				-- Heavy knife backstabs have a slower attack cycle than a normal click.
+				task.wait(state.ragebot.knifeBackstab and 0.12 or 0.005)
 			end
 			-- An old worker must never clear the active flag belonging to a
 			-- newer config/cycle or continue sending input after a config switch.
@@ -6921,7 +6922,12 @@ state.ragebot.updateLagMarker = function(root)
 end
 
 state.ragebot.isWithinAttackPosition = function(root, targetRoot, now)
-	if not root or not root.Parent then return false end
+	if not root or not root.Parent or not targetRoot or not targetRoot.Parent then return false end
+	if state.ragebot.knifeBackstab then
+		-- Knife heavy-stab reach is reported at roughly 8 studs; keep a small
+		-- margin so the right-click pulse is sent only when actually in range.
+		return (targetRoot.Position - root.Position).Magnitude <= 7.5
+	end
 	local marker = state.ragebot._lagMarker
 	return marker ~= nil and marker.Parent ~= nil
 		and (marker.Position - root.Position).Magnitude <= 6
