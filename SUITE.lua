@@ -4411,11 +4411,11 @@ local function loadWeaponConfig(skipRescan)
 	return true, message .. tostring(details or "") .. " • " .. WEAPON_CONFIG_PATH
 end
 
--- Re-read the saved loadout every 10 seconds and re-apply any picks that are
+-- Re-read the saved loadout every second and re-apply any picks that are
 -- not currently active. Skip overlapping passes and stop cleanly on unload.
 task.spawn(function()
 	while not unloadStarted do
-		task.wait(10)
+		task.wait(1)
 		if unloadStarted then break end
 		if not weaponChanger.savedPickReloadBusy and type(readfile) == "function" then
 			weaponChanger.savedPickReloadBusy = true
@@ -5849,10 +5849,20 @@ state.loadStartupAutosaves = function()
 	if autoloadConfigName then
 		local configOk, configMessage = loadConfig(autoloadConfigName)
 		if configOk then
-			applyTheme()
-			
+			-- Re-apply after the first UI layout/render passes as well. On some
+			-- clients the autoload finishes while themed controls are still being
+			-- created, so a single immediate pass can leave mixed default colors.
+			task.spawn(function()
+				for _, delaySeconds in ipairs({0, 0.15, 0.4, 0.8}) do
+					if unloadStarted or not hookAlive then break end
+					if delaySeconds > 0 then task.wait(delaySeconds) end
+					pcall(applyTheme)
+				end
+			end)
 		else
-			
+			if type(warn) == "function" then
+				warn("[SUITE] Config autoload failed: " .. tostring(configMessage))
+			end
 		end
 	end
 	task.spawn(function()
