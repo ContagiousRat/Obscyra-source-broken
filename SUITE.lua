@@ -7543,7 +7543,7 @@ state.ragebot.step = function()
 		else
 			state.ragebot._ragebotPhase = "hide"
 			-- Keep the existing Voidhide coordinate when returning to the hide phase.
-			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
 	end
 
