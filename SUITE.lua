@@ -7124,7 +7124,7 @@ connect(LocalPlayer.CharacterAdded, function(character)
 	end)
 end)
 
-local function applyPendingRagebotConfig()
+state.ragebot._applyPendingConfig = function()
 	local data = state._pendingRagebotConfig
 	if type(data) ~= "table" then return false end
 	state._pendingRagebotConfig = nil
@@ -7261,7 +7261,7 @@ state.ragebot.step = function()
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			state.ragebot._ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
-			applyPendingRagebotConfig()
+			state.ragebot._applyPendingConfig()
 		else
 			state.ragebot.resetCycle()
 			state.ragebot._statusActive = false
