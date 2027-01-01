@@ -7539,20 +7539,24 @@ state.ragebot.step = function()
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
 		-- Empty ammo always takes priority: stay hidden until the magazine has ammo.
-		-- Otherwise, attack inside 100 studs and hide outside that range.
-		-- Preserve the normal one-second hidden reload grace period before Adapt can attack again.
-		local reloadGraceActive = state.ragebot._ragebotPhase == "hide" and now < state.ragebot._ragebotPhaseEndsAt
-		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and adaptDistance <= 100 and "attack" or "hide"
-		if state.ragebot._ragebotPhase ~= desiredPhase then
-			state.ragebot._ragebotPhase = desiredPhase
-			state.ragebot._ragebotPhaseEndsAt = now + 0.1
-			state.ragebot._ragebotAttackIntroPending = desiredPhase == "attack" and state.ragebot.hideDuringAttack
+		-- Adapt must complete its hide interval before starting each attack interval.
+		local desiredPhase = state.ragebot._ammoCount >= 1 and adaptDistance <= 100 and "attack" or "hide"
+		if desiredPhase == "hide" then
+			if state.ragebot._ragebotPhase ~= "hide" then
+				state.ragebot._ragebotPhase = "hide"
+				state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+				state.ragebot._ragebotAttackIntroPending = false
+				state.ragebot._ragebotAttackPart = nil
+				state.ragebot.ragebotSetClickSpam(false)
+			end
+		elseif state.ragebot._ragebotPhase ~= "attack"
+			and now >= state.ragebot._ragebotPhaseEndsAt then
+			state.ragebot._ragebotPhase = "attack"
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
 			state.ragebot._ragebotAttackFireAfter = now + 0.06
 			state.ragebot._ragebotAttackPart = nil
-			if desiredPhase == "hide" then
-				state.ragebot.ragebotSetClickSpam(false)
-			end
 		end
 		state.ragebot._adaptLastDistance = adaptDistance
 	end
