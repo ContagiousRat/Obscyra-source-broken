@@ -889,16 +889,44 @@ end
 -- Visibility check shared by normal targeting and the triggerbot. The ray
 -- must reach the selected character before any wall/obstruction can block it.
 local function hasLineOfSight(targetPart, targetCharacter)
-	if not targetPart or not targetCharacter then return false end
+	if not targetPart or not targetCharacter or not targetPart:IsDescendantOf(targetCharacter) then return false end
 	local origin = Camera.CFrame.Position
 	local direction = targetPart.Position - origin
 	if direction.Magnitude <= 0.001 then return true end
+
+	-- Some maps place invisible/non-collidable helper parts in front of players.
+	-- Skip those hits and continue the same ray so they do not randomly make a
+	-- visible target fail wall check. Solid world geometry still blocks the ray.
+	local ignored = {}
+	if LocalPlayer.Character then
+		table.insert(ignored, LocalPlayer.Character)
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { LocalPlayer.Character }
 	params.IgnoreWater = true
-	local result = workspace:Raycast(origin, direction, params)
-	return result ~= nil and result.Instance ~= nil and result.Instance:IsDescendantOf(targetCharacter)
+
+	for _ = 1, 16 do
+		params.FilterDescendantsInstances = ignored
+		local result = workspace:Raycast(origin, direction, params)
+		if not result or not result.Instance then
+			return false
+		end
+		local hit = result.Instance
+		if hit:IsDescendantOf(targetCharacter) then
+			return true
+		end
+		local canCollide = false
+		local transparency = 0
+		pcall(function()
+			canCollide = hit.CanCollide
+			transparency = hit.Transparency
+		end)
+		if canCollide and transparency < 0.95 then
+			return false
+		end
+		table.insert(ignored, hit)
+	end
+	return false
 end
 
 local function findTarget(radiusPixels, partIndex, teamCheck, lockedPlayer, wallCheck)
