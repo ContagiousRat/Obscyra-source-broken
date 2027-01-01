@@ -920,6 +920,37 @@ do
 	-- On right click or F, briefly blink behind the nearest valid enemy in range.
 	-- Reuse Ragebot's knife backstab transform, then restore the saved position.
 	local blinkToken = 0
+	local function matchTargetVelocity(root, targetRoot)
+		if not root or not root.Parent or not targetRoot or not targetRoot.Parent then return end
+		pcall(function()
+			local targetVelocity = targetRoot.AssemblyLinearVelocity
+			if targetVelocity.X == targetVelocity.X and targetVelocity.Y == targetVelocity.Y and targetVelocity.Z == targetVelocity.Z
+				and math.abs(targetVelocity.X) < 100000 and math.abs(targetVelocity.Y) < 100000 and math.abs(targetVelocity.Z) < 100000 then
+				local pingSeconds = 0
+				pcall(function()
+					pingSeconds = math.max(0, tonumber(LocalPlayer:GetNetworkPing()) or 0)
+				end)
+				local pingMs = pingSeconds * 1000
+				local pingScale = math.clamp(pingMs / 800, 0.25, 2.5)
+				root.AssemblyLinearVelocity = targetVelocity * pingScale
+			else
+				root.AssemblyLinearVelocity = Vector3.zero
+			end
+
+			local targetAngularVelocity = targetRoot.AssemblyAngularVelocity
+			if targetAngularVelocity.X == targetAngularVelocity.X
+				and targetAngularVelocity.Y == targetAngularVelocity.Y
+				and targetAngularVelocity.Z == targetAngularVelocity.Z
+				and math.abs(targetAngularVelocity.X) < 100000
+				and math.abs(targetAngularVelocity.Y) < 100000
+				and math.abs(targetAngularVelocity.Z) < 100000 then
+				root.AssemblyAngularVelocity = targetAngularVelocity
+			else
+				root.AssemblyAngularVelocity = Vector3.zero
+			end
+		end)
+	end
+
 	env.__SuiteMeleeBackstabBlink = function()
 		if not state.extendMeleeRange.enabled then return end
 		local character = LocalPlayer.Character
@@ -948,13 +979,14 @@ do
 		local thisToken = blinkToken
 		local moved = state.ragebot.teleportBehindEnemy(root, closestRoot)
 		if not moved then return end
+		matchTargetVelocity(root, closestRoot)
 		task.delay(0.1, function()
 			if thisToken ~= blinkToken then return end
 			if LocalPlayer.Character ~= character or not root.Parent or humanoid.Health <= 0 then return end
 			pcall(function()
 				root.CFrame = originalCFrame
-				root.AssemblyLinearVelocity = Vector3.zero
 			end)
+			matchTargetVelocity(root, closestRoot)
 		end)
 	end
 	local function wrapHandler(handler)
