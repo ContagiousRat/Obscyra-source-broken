@@ -6996,6 +6996,8 @@ state.ragebot._roundTracker = state.ragebot._roundTracker or {}
 state.ragebot._roundTracker.duelState = state.ragebot._roundTracker.duelState
 state.ragebot._roundTracker.scanAt = state.ragebot._roundTracker.scanAt or 0
 state.ragebot._roundTracker.connection = state.ragebot._roundTracker.connection
+state.ragebot._roundTracker.lastScanResult = state.ragebot._roundTracker.lastScanResult or "not scanned"
+state.ragebot._roundTracker.lastReadResult = state.ragebot._roundTracker.lastReadResult or "not read"
 
 -- Resolve methods through normal indexing as well as raw metatable lookup.
 -- Some game builds use a function-valued __index, which the old table-only
@@ -7031,42 +7033,51 @@ state.ragebot._roundTracker.bindStatusSignal = function(duelState)
 end
 
 state.ragebot._roundTracker.find = function()
-	if type(getgc) ~= "function" then return nil end
+	if type(getgc) ~= "function" then
+		state.ragebot._roundTracker.lastScanResult = "executor has no getgc"
+		return nil
+	end
 	local ok, objects = pcall(getgc, true)
 	if not ok or type(objects) ~= "table" then
 		ok, objects = pcall(getgc)
 	end
-	if not ok or type(objects) ~= "table" then return nil end
+	if not ok or type(objects) ~= "table" then
+		state.ragebot._roundTracker.lastScanResult = "getgc failed"
+		return nil
+	end
 
-	-- The current Rivals LocalDuelState wrapper is the exact shape used by
-	-- the game's own implementation: _data.Status backs GetRoundStatus(),
-	-- while _inner and _localDueler identify the local player's duel state.
-	-- Prefer this precise instance over unrelated classes with same-named APIs.
-	for _, object in ipairs(objects) do
+	-- _data.Status is the source returned by LocalDuelState:GetRoundStatus().
+	-- Do not require the auxiliary _inner/_localDueler fields: they can be
+	-- absent while the wrapper is being initialized or differ across builds.
+	for _, object in pairs(objects) do
 		if type(object) == "table" then
 			local data = rawget(object, "_data")
-			local inner = rawget(object, "_inner")
-			local localDueler = rawget(object, "_localDueler")
-			if type(data) == "table" and inner ~= nil and localDueler ~= nil then
+			if type(data) == "table" then
 				local getter = roundTrackerMethod(object, "GetRoundStatus")
-				if type(getter) == "function" then return object end
+				local status = rawget(data, "Status")
+				if type(getter) == "function" or (type(status) == "string" and status ~= "") then
+					state.ragebot._roundTracker.lastScanResult = "found _data wrapper"
+					return object
+				end
 			end
 		end
 	end
 
-	-- Compatibility fallback for game builds that change the wrapper fields.
-	for _, object in ipairs(objects) do
+	-- Compatibility fallback for builds that expose the method without _data.
+	for _, object in pairs(objects) do
 		local objectType = type(object)
 		if objectType == "table" or objectType == "userdata" then
 			local getter = roundTrackerMethod(object, "GetRoundStatus")
 			if type(getter) == "function" then
 				local statusOk, status = pcall(getter, object)
 				if statusOk and type(status) == "string" and status ~= "" then
+					state.ragebot._roundTracker.lastScanResult = "found method-only wrapper"
 					return object
 				end
 			end
 		end
 	end
+	state.ragebot._roundTracker.lastScanResult = "no LocalDuelState wrapper in getgc"
 	return nil
 end
 
@@ -7082,7 +7093,9 @@ state.ragebot._roundTracker.read = function()
 		state.ragebot._roundTracker.scanning = true
 		task.spawn(function()
 			local scanOk, found = pcall(state.ragebot._roundTracker.find)
-			if scanOk and found then
+			if not scanOk then
+				state.ragebot._roundTracker.lastScanResult = "scan error"
+			elseif found then
 				state.ragebot._roundTracker.duelState = found
 				state.ragebot._roundTracker.bindStatusSignal(found)
 				state.ragebot._roundTracker.scanAt = math.huge
@@ -7091,7 +7104,11 @@ state.ragebot._roundTracker.read = function()
 		end)
 	end
 	local duelState = state.ragebot._roundTracker.duelState
-	if not duelState then return nil end
+	if not duelState then
+		state.ragebot._roundTracker.lastReadResult = state.ragebot._roundTracker.scanning
+			and "scan running" or state.ragebot._roundTracker.lastScanResult
+		return nil
+	end
 	local getter = roundTrackerMethod(duelState, "GetRoundStatus")
 	if type(getter) ~= "function" then
 		state.ragebot._roundTracker.duelState = nil
@@ -7106,10 +7123,13 @@ state.ragebot._roundTracker.read = function()
 		local data = type(duelState) == "table" and rawget(duelState, "_data") or nil
 		local directStatus = type(data) == "table" and rawget(data, "Status") or nil
 		if type(directStatus) == "string" and directStatus ~= "" then
+			state.ragebot._roundTracker.lastReadResult = "read _data.Status"
 			return directStatus
 		end
+		state.ragebot._roundTracker.lastReadResult = statusOk and "wrapper found; Status empty" or "GetRoundStatus errored"
 		return nil
 	end
+	state.ragebot._roundTracker.lastReadResult = "GetRoundStatus ok"
 	return status
 end
 
@@ -7847,7 +7867,9 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 			if not state.ragebot.enabled then
 				statusText = "Ragebot disabled"
 			elseif not state.ragebot._roundStatusKnown then
-				statusText = "Ragebot waiting for round state"
+				local tracker = state.ragebot._roundTracker
+				local detail = tracker and (tracker.lastReadResult or tracker.lastScanResult) or "tracker unavailable"
+				statusText = "Ragebot waiting: " .. tostring(detail)
 			elseif not state.ragebot._ragebotRoundActive then
 				statusText = "Ragebot waiting for round"
 			elseif not state.ragebot._roundGate then
