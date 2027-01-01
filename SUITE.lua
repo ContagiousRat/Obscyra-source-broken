@@ -3288,8 +3288,8 @@ local function weaponGetGC()
 	return ok and type(objects) == "table" and objects or nil
 end
 
-local function weaponFindInventory()
-	local objects = weaponGetGC()
+local function weaponFindInventory(objects)
+	objects = objects or weaponGetGC()
 	if not objects then return nil end
 	for _, object in ipairs(objects) do
 		if type(object) == "table" then
@@ -3300,7 +3300,7 @@ local function weaponFindInventory()
 	return nil
 end
 
-local function weaponFindCosmeticsTable()
+local function weaponFindCosmeticsTable(objects)
 	local function isWrapDefinition(name, definition)
 		if type(name) ~= "string" or name == "" or string.lower(name) == "info" then return false end
 		if type(definition) ~= "table" then return false end
@@ -3402,7 +3402,7 @@ local function weaponFindCosmeticsTable()
 		end
 	end
 
-	local objects = weaponGetGC()
+	objects = objects or weaponGetGC()
 	if objects then
 		for _, object in ipairs(objects) do
 			local catalog = visit(object, 0)
@@ -3945,13 +3945,23 @@ local function weaponChangerRescan()
 		weaponChanger.selectedSkin = selectedOptions[1]
 	end
 
-	weaponChanger.inventory = weaponFindInventory() or weaponChanger.inventory
+	-- Inventory and wrap catalogs are stable for the life of this client. Keep
+	-- successful discoveries instead of repeating expensive executor-wide GC scans
+	-- every time the user presses Rescan or reloads saved picks.
+	local gcObjects
+	if type(weaponChanger.inventory) ~= "table" or type(weaponChanger.cosmetics) ~= "table" then
+		gcObjects = weaponGetGC()
+	end
+	if type(weaponChanger.inventory) ~= "table" then
+		weaponChanger.inventory = weaponFindInventory(gcObjects) or weaponChanger.inventory
+	end
 	-- A failed discovery pass is transient in some match states. Never replace a
-	-- known-good catalog with nil, and never clear a previously loaded wrap list
-	-- just because WrapController's closures were momentarily unavailable.
-	local discoveredCosmetics = weaponFindCosmeticsTable()
-	if type(discoveredCosmetics) == "table" then
-		weaponChanger.cosmetics = discoveredCosmetics
+	-- known-good catalog with nil, and never clear a previously loaded wrap list.
+	if type(weaponChanger.cosmetics) ~= "table" then
+		local discoveredCosmetics = weaponFindCosmeticsTable(gcObjects)
+		if type(discoveredCosmetics) == "table" then
+			weaponChanger.cosmetics = discoveredCosmetics
+		end
 	end
 	local wraps = {}
 	if type(weaponChanger.cosmetics) == "table" then
