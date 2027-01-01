@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.4"
+buildCommitLabel.Text = "1.6.5"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7436,11 +7436,10 @@ state.ragebot.step = function()
 		state.ragebot._ragebotLastHealth = humanoid.Health
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
-		state.ragebot._ragebotPhase = "attack"
-		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-		state.ragebot._ragebotAttackIntroUntil = now
-		state.ragebot._ragebotAttackFireAfter = now
-		state.ragebot._ragebotPhaseEndsAt = now
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -7507,19 +7506,32 @@ state.ragebot.step = function()
 	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-	-- Attack continuously as soon as a valid target and ammunition are available.
-	-- The hide interval and HvH proximity wait no longer gate the first shot.
+	-- Alternate a full hide interval followed by a full attack interval.
 	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
-		state.ragebot._ragebotPhase = "attack"
-		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-		state.ragebot._ragebotAttackIntroUntil = now
-		state.ragebot._ragebotAttackFireAfter = now
-		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+		if state.ragebot._ragebotPhase == "hide" then
+			state.ragebot._ragebotPhase = "attack"
+			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+			state.ragebot._ragebotAttackIntroUntil = now
+			state.ragebot._ragebotAttackFireAfter = now
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+		else
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+			state.ragebot.ragebotSetClickSpam(false)
+		end
 	end
 
-	-- Hide/Voidhide positioning is removed; run the attack path immediately.
-	-- Silent Aim redirection remains active for the current Ragebot target.
+	if state.ragebot._ragebotPhase == "hide" then
+		state.ragebot.ragebotSetClickSpam(false)
+		state.ragebot.ragebotSetNoclip(true, character)
+		state.ragebot.ragebotTeleportToHidePart(root, character)
+		return
+	end
+
+	-- Attack phase: Silent Aim redirection remains active for the current target.
 		-- Ragebot is in its attack phase, using Silent Aim's configured target part.
 		ensureSilentHooks()
 		silentHookState.ragebotTarget = getAimPart(
