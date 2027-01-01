@@ -1783,6 +1783,52 @@ local function loadConfig(name)
 	local currentCharacter = LocalPlayer.Character
 	local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
 	local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+	-- If the character has respawned and is alive but Ragebot is still holding
+	-- its round-transition death latch, apply only the saved Ragebot settings.
+	-- The full config remains queued until the existing cleanup handoff finishes.
+	if currentHumanoid and currentHumanoid.Health > 0 and currentRoot and state.ragebot._ragebotDeathLatched then
+		if not HAS_FS then
+			return false, "This executor has no file functions."
+		end
+		local earlyReadOk, earlyRaw = pcall(readfile, configPath(name))
+		if not earlyReadOk or type(earlyRaw) ~= "string" then
+			return false, "Config \"" .. name .. "\" was not found."
+		end
+		local earlyDecodeOk, earlyData = pcall(HttpService.JSONDecode, HttpService, earlyRaw)
+		if not earlyDecodeOk or type(earlyData) ~= "table" then
+			return false, "Config file is corrupted."
+		end
+		local savedRagebot = earlyData.ragebot
+		if type(savedRagebot) == "table" then
+			-- Whitelist persisted settings so transient round/camera/return state
+			-- is never overwritten while the death handoff is still running.
+			local earlySettings = {}
+			for _, key in ipairs({
+				"enabled", "bind", "hideIntervalMs", "attackIntervalMs",
+				"distanceFromPlayer", "hideDuringAttack", "knifeBackstab",
+				"voidhide", "shootAutomatically", "maxDistance",
+				"maxDistanceEnabled", "statusEnabled",
+			}) do
+				if savedRagebot[key] ~= nil then
+					earlySettings[key] = savedRagebot[key]
+				end
+			end
+			mergeSection(state.ragebot, earlySettings)
+			state.ragebot.enabled = savedRagebot.enabled == true
+			if type(state.ragebot.bind) == "table" then
+				state.ragebot.bind.toggled = false
+				state.ragebot.bind.holding = false
+			end
+			state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
+			state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
+			state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
+			state.ragebot.maxDistance = math.clamp(tonumber(state.ragebot.maxDistance) or 1000, 0, 10000)
+			state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
+			if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
+		end
+		state._pendingConfigName = name
+		return true, "Applied Ragebot settings for \"" .. name .. "\". The rest will load after respawn cleanup."
+	end
 	if not currentHumanoid or currentHumanoid.Health <= 0 or not currentRoot or state.ragebot._ragebotDeathLatched then
 		-- Do not reset Ragebot here: its death path owns cleanup and the game owns
 		-- the spectator-to-respawn camera transition. Keep only the latest request.
