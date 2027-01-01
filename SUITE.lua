@@ -7540,7 +7540,9 @@ state.ragebot.step = function()
 	if adaptMode then
 		-- Empty ammo always takes priority: stay hidden until the magazine has ammo.
 		-- Otherwise, attack inside 100 studs and hide outside that range.
-		local desiredPhase = state.ragebot._ammoCount >= 1 and adaptDistance <= 100 and "attack" or "hide"
+		-- Preserve the normal one-second hidden reload grace period before Adapt can attack again.
+		local reloadGraceActive = state.ragebot._ragebotPhase == "hide" and now < state.ragebot._ragebotPhaseEndsAt
+		local desiredPhase = state.ragebot._ammoCount >= 1 and not reloadGraceActive and adaptDistance <= 100 and "attack" or "hide"
 		if state.ragebot._ragebotPhase ~= desiredPhase then
 			state.ragebot._ragebotPhase = desiredPhase
 			state.ragebot._ragebotPhaseEndsAt = now + 0.1
