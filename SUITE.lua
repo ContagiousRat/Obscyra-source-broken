@@ -7824,15 +7824,33 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	state.ragebot.step()
 	state.world.step()
 	if state.ragebot._statusLabel then
-		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true and state.ragebot._statusActive == true
+		-- Keep diagnostics visible whenever Status is enabled, including while
+		-- Ragebot is blocked before its active cycle (round, target, bind, focus).
+		state.ragebot._statusLabel.Visible = state.ragebot.statusEnabled == true
 		if state.ragebot._statusLabel.Visible then
 			local statusText
-			if state.ragebot._ragebotWasActive and state.ragebot._ragebotPhase == "hide" then
+			if not state.ragebot.enabled then
+				statusText = "Ragebot disabled"
+			elseif not state.ragebot._roundStatusKnown then
+				statusText = "Ragebot waiting for round state"
+			elseif not state.ragebot._ragebotRoundActive then
+				statusText = "Ragebot waiting for round"
+			elseif not state.ragebot._roundGate then
+				statusText = "Ragebot: no valid target in range"
+			elseif not state.windowFocused then
+				statusText = "Ragebot paused: game window unfocused"
+			elseif window and window.Visible then
+				statusText = "Ragebot paused: close suite menu"
+			elseif not bindActive(state.ragebot.bind) then
+				statusText = "Ragebot ready: press " .. tostring(state.ragebot.bind.key and state.ragebot.bind.key.Name or "bind")
+			elseif state.ragebot._ragebotWasActive and state.ragebot._ragebotPhase == "hide" then
 				statusText = "Ragebot hiding"
 			elseif state.ragebot._ragebotWasActive and state.ragebot._ragebotPhase == "attack" and state.ragebot._statusTarget then
 				statusText = "Ragebot attacking (" .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name) .. ")"
-			else
+			elseif state.ragebot._statusActive then
 				statusText = "Ragebot searching for target"
+			else
+				statusText = "Ragebot waiting for activation"
 			end
 			state.ragebot._statusLabel.Text = statusText
 		end
