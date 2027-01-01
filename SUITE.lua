@@ -6658,7 +6658,7 @@ state.ragebot.findNearestEnemy = function(root)
 	local loggedPosition = roundStartCFrame and roundStartCFrame.Position or root.Position
 	local bestRoot, bestDistance = nil, configuredDistance == 0 and 5000000000 or configuredDistance
 	for _, player in ipairs(Players:GetPlayers()) do
-		if isValidTarget(player, state.combat.teamCheck) then
+		if isValidTarget(player, state.visuals.teamCheck) then
 			local targetRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if targetRoot and targetRoot:IsA("BasePart") then
 				local distance = (targetRoot.Position - loggedPosition).Magnitude
