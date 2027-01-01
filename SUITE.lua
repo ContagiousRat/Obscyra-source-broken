@@ -2430,7 +2430,8 @@ local function addSlider(parent, text, minValue, maxValue, get, set, suffix, ste
 	valueLabel.Size = UDim2.new(0, 60, 0, 18)
 	valueLabel.Position = UDim2.new(1, -60, 0, 0)
 
-	local track = Instance.new("TextButton")
+	local track
+	track = Instance.new("TextButton")
 	track.Size = UDim2.new(1, 0, 0, 8)
 	track.Position = UDim2.new(0, 0, 0, 24)
 	track.Text = ""
