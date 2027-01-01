@@ -3894,8 +3894,8 @@ local function weaponChangerRescan()
 		-- Process ten top-level asset groups per batch so large ViewModels
 		-- catalogs yield regularly instead of monopolizing a single frame.
 		local assetGroups = viewmodels:GetChildren()
-		for groupStart = 1, #assetGroups, 5 do
-			local groupEnd = math.min(groupStart + 4, #assetGroups)
+		for groupStart = 1, #assetGroups, 7 do
+			local groupEnd = math.min(groupStart + 6, #assetGroups)
 			for groupIndex = groupStart, groupEnd do
 				local top = assetGroups[groupIndex]
 				local groupNodes = { top }
