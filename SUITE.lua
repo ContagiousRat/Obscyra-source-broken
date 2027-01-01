@@ -7456,7 +7456,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
 		state.ragebot._ragebotPhase = "hide"
-		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -7518,89 +7518,28 @@ state.ragebot.step = function()
 	end
 
 	local adaptMode = state.ragebot.adapt == true
+	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
+	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000)
+	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	if adaptMode then
-		local targetPlayer = Players:GetPlayerFromCharacter(targetRoot.Parent)
-		if state.ragebot._adaptTargetPlayer ~= targetPlayer then
-			state.ragebot._adaptTargetPlayer = targetPlayer
-			state.ragebot._adaptLastAttackState = nil
-			state.ragebot._adaptCurrentAttackStartedAt = nil
-			state.ragebot._adaptAttackStarts = {}
-			state.ragebot._adaptAttackDurations = {}
-			state.ragebot._adaptAttackReady = false
-			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotPhaseEndsAt = math.huge
-		end
-		local attacking = state.ragebot.isEnemyMeleeAttacking(targetRoot)
-		local previous = state.ragebot._adaptLastAttackState
-		if attacking == true and previous ~= true then
-			state.ragebot._adaptCurrentAttackStartedAt = now
-			local starts = state.ragebot._adaptAttackStarts or {}
-			starts[#starts + 1] = now
-			while #starts > 5 do table.remove(starts, 1) end
-			state.ragebot._adaptAttackStarts = starts
-		elseif attacking == false and previous == true then
-			local startedAt = state.ragebot._adaptCurrentAttackStartedAt
-			local durations = state.ragebot._adaptAttackDurations or {}
-			if startedAt then
-				durations[#durations + 1] = math.clamp(now - startedAt, 0.08, 2.5)
-				while #durations > 5 do table.remove(durations, 1) end
-			end
-			state.ragebot._adaptAttackDurations = durations
-			local starts = state.ragebot._adaptAttackStarts or {}
-			if #starts >= 3 and #durations >= 2 then
-				state.ragebot._adaptAttackReady = true
-				local durationTotal = 0
-				for _, duration in ipairs(durations) do durationTotal += duration end
-				state.ragebot._adaptMeanDuration = durationTotal / #durations
-			end
-			if state.ragebot._adaptAttackReady then
-				-- Attack immediately after a learned enemy attack ends, during
-				-- the measured recovery opening; otherwise remain hidden.
-				local window = math.clamp((state.ragebot._adaptMeanDuration or 0.25) * 0.7, 0.12, 0.65)
-				state.ragebot._adaptVulnerableUntil = now + window
-				state.ragebot._ragebotPhase = "attack"
-				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-				state.ragebot._ragebotAttackIntroUntil = now + 0.001
-				state.ragebot._ragebotAttackFireAfter = now + 0.06
-				state.ragebot._ragebotAttackPart = nil
-				state.ragebot._ragebotPhaseEndsAt = now + window
-			end
-		end
-		state.ragebot._adaptLastAttackState = attacking
-		if attacking == true and state.ragebot._ragebotPhase == "attack" then
-			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotPhaseEndsAt = math.huge
-			state.ragebot._ragebotAttackIntroPending = false
-			state.ragebot._ragebotAttackPart = nil
-			state.ragebot.ragebotSetClickSpam(false)
-		end
-		if state.ragebot._ragebotPhase == "attack"
-			and now >= (tonumber(state.ragebot._adaptVulnerableUntil) or 0) then
-			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotPhaseEndsAt = math.huge
-			state.ragebot._ragebotAttackIntroPending = false
-			state.ragebot._ragebotAttackPart = nil
-		end
-		if state.ragebot._ragebotPhase ~= "attack" then
-			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotPhaseEndsAt = math.huge
-		end
-	else
-		state.ragebot._adaptLastAttackState = nil
-		state.ragebot._adaptCurrentAttackStartedAt = nil
-		state.ragebot._adaptAttackStarts = {}
-		state.ragebot._adaptAttackDurations = {}
-		state.ragebot._adaptAttackReady = false
+		-- Simple distance-based adaptation: close targets get a quicker cycle;
+		-- distant targets get a little more time between attack windows.
+		local distanceScale = math.clamp(adaptDistance / 30, 0.65, 2.5)
+		adaptiveAttackInterval = math.clamp(adaptiveAttackInterval * distanceScale, 80, 5000)
+		adaptiveHideInterval = math.clamp(adaptiveHideInterval * distanceScale, 0, 5000)
+		state.ragebot._adaptLastDistance = adaptDistance
+		state.ragebot._adaptAttackIntervalMs = adaptiveAttackInterval
+		state.ragebot._adaptHideIntervalMs = adaptiveHideInterval
 	end
 
-	if not adaptMode and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
 			state.ragebot._ragebotPhase = "attack"
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
 			state.ragebot._ragebotAttackFireAfter = now + 0.06
 			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 		else
 			state.ragebot._ragebotPhase = "hide"
 			-- Keep the existing Voidhide coordinate when returning to the hide phase.
