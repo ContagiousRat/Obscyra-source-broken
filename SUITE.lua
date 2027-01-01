@@ -4703,7 +4703,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.9"
+buildCommitLabel.Text = "1.6.10"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -5279,18 +5279,21 @@ local visualsSubtabs = makeSubtabGroup(visualsPage, {"Overlays", "Weapons"}, "Ov
 local worldEnvironmentContent = worldPage
 local deviceSpoofContent = deviceSpoofPage
 
--- Misc: melee modifiers
+-- Misc: knife modifiers
 do
-	local section = makeSection(deviceSpoofContent, "MELEE")
+	local section = makeSection(deviceSpoofContent, "KNIFE")
 	addToggle(section, "Always Backstab", function() return state.alwaysBackstab.enabled end, function(v)
 		state.alwaysBackstab.enabled = v
 	end)
-	addToggle(section, "Extend Melee Range", function() return state.extendMeleeRange.enabled end, function(v)
+	local rangeSlider
+	addToggle(section, "Hitbox expander", function() return state.extendMeleeRange.enabled end, function(v)
 		state.extendMeleeRange.enabled = v
+		if rangeSlider then rangeSlider.Visible = v end
 	end)
-	addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
+	rangeSlider = addSlider(section, "Range", 5, 20, function() return state.extendMeleeRange.range end, function(v)
 		state.extendMeleeRange.range = math.clamp(tonumber(v) or 10, 5, 20)
 	end, " studs", 1)
+	rangeSlider.Visible = state.extendMeleeRange.enabled
 end
 local combatTargetingContent = combatSubtabs.Targeting
 local ragePage = combatSubtabs.Rage
