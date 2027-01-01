@@ -7140,7 +7140,7 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
 			-- Enter Voidhide once, then only move again while an enemy is within
-			-- 1,000 studs of the player's original/ground position. Once clear,
+			-- 1,000 studs of the player's current HumanoidRootPart. Once clear,
 			-- hold the last void coordinate instead of continuously teleporting.
 			local origin = state.ragebot._ragebotOriginalCFrame
 			if origin then
@@ -7149,7 +7149,7 @@ state.ragebot.step = function()
 					if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
 						local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 						if enemyRoot and enemyRoot:IsA("BasePart")
-							and (enemyRoot.Position - origin.Position).Magnitude <= 1000 then
+							and (enemyRoot.Position - root.Position).Magnitude <= 1000 then
 							enemyNearby = true
 							break
 						end
