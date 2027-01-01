@@ -5827,23 +5827,26 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Load the saved skin/wrap choices alongside the normal config, then
-		-- immediately build the live catalogs and apply them. The rescan itself
-		-- yields in small batches while discovering weapon assets.
-		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
-		if not weaponOk then
-			weaponChanger.skinStatus = "Loadout read failed: " .. tostring(weaponMessage)
-		end
-		refreshChams()
-		state.autoloadReady = true
-		if unloadStarted or not hookAlive then return end
+
+		-- Intro completion is the startup gate: rebuild the live weapon/skin
+		-- catalog first, then read and apply the saved picks against that catalog.
 		local scanOk, scanResult = pcall(weaponChangerRescan)
 		if not scanOk then
 			weaponChanger.skinStatus = "Auto-apply scan failed: " .. tostring(scanResult)
-		elseif weaponChanger.weaponRefreshUi then
+		end
+		if unloadStarted or not hookAlive then return end
+
+		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
+		if not weaponOk then
+			weaponChanger.skinStatus = "Loadout read failed: " .. tostring(weaponMessage)
+		elseif weaponMessage then
+			weaponChanger.skinStatus = tostring(weaponMessage)
+		end
+		refreshChams()
+		state.autoloadReady = true
+		if weaponChanger.weaponRefreshUi then
 			pcall(weaponChanger.weaponRefreshUi)
 		end
-		
 	end)
 end
 
