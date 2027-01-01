@@ -1842,6 +1842,20 @@ local function loadConfig(name)
 	if not state.ragebot.enabled then
 		state.ragebot.bind.holding = false
 		state.ragebot.bind.toggled = false
+		-- Run teardown again after applying the loaded values. This guarantees
+		-- that a config with no Ragebot section (or Ragebot explicitly disabled)
+		-- cannot inherit an in-flight phase, teleport anchor, hook target, or
+		-- held input from the config that was active before this load.
+		if type(state.ragebot.resetCycle) == "function" then
+			pcall(state.ragebot.resetCycle)
+		end
+		state.ragebot.enabled = false
+		state.ragebot._roundGate = false
+		state.ragebot._ragebotRoundActive = false
+		state.ragebot._ragebotWasActive = false
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
 	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
