@@ -7833,7 +7833,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	-- Apply the latest queued config only after the living character is ready
 	-- AND Ragebot has cleared its death latch. This lets the existing death path
 	-- finish releasing input, noclip and camera steering before config merging.
-	if state._pendingConfigName and not state.ragebot._ragebotDeathLatched then
+	if state._pendingConfigName then
 		local pendingCharacter = LocalPlayer.Character
 		local pendingHumanoid = pendingCharacter and pendingCharacter:FindFirstChildOfClass("Humanoid")
 		local pendingRoot = pendingCharacter and pendingCharacter:FindFirstChild("HumanoidRootPart")
