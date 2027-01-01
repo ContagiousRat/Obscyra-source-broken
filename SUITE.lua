@@ -160,7 +160,7 @@ local state = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
 		hideIntervalMs = 0,
-		attackIntervalMs = 80,
+		attackIntervalMs = 60,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
 		knifeBackstab = false,
@@ -1750,12 +1750,16 @@ local function loadConfig(name)
 			end
 		end
 	end
-	-- A config load can replace Ragebot settings while its previous cycle is still steering the camera.
-	-- Release that cycle before merging, so an enabled-to-enabled config switch starts cleanly.
-	if state.ragebot and (state.ragebot.enabled == true or state.ragebot._cameraOverrideActive == true)
-		and type(state.ragebot.resetCycle) == "function" then
+	-- Always tear down the previous Ragebot cycle before merging another config.
+	-- Do not rely on Enabled or the legacy camera flag: an interrupted cycle can
+	-- leave input, target, or phase state behind even when either flag is stale.
+	if state.ragebot and type(state.ragebot.resetCycle) == "function" then
 		pcall(state.ragebot.resetCycle)
 	end
+	-- Clear regular aim's cached target and fractional mouse movement as well,
+	-- so the newly loaded config cannot inherit an old camera-steering frame.
+	combatTargetPlayer = nil
+	mouseResidual = Vector2.zero
 	mergeSection(state.combat, data.combat)
 	mergeSection(state.silent, data.silent)
 	mergeSection(state.alwaysBackstab, data.alwaysBackstab)
@@ -1812,7 +1816,7 @@ local function loadConfig(name)
 		state.ragebot.bind.toggled = false
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 60, 60, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
 	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
@@ -5044,7 +5048,7 @@ do
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
-	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
+	addSlider(section, "Attack interval (ms)", 60, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(60, v) end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v)
 		state.ragebot.hideDuringAttack = v
@@ -7128,7 +7132,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
 			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
+			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 60, 60, 5000) / 1000
 		else
 			state.ragebot._ragebotPhase = "hide"
 			-- Keep the existing Voidhide coordinate when returning to the hide phase.
