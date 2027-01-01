@@ -6997,15 +6997,28 @@ state.ragebot._roundTracker.duelState = state.ragebot._roundTracker.duelState
 state.ragebot._roundTracker.scanAt = state.ragebot._roundTracker.scanAt or 0
 state.ragebot._roundTracker.connection = state.ragebot._roundTracker.connection
 
+-- Resolve methods through normal indexing as well as raw metatable lookup.
+-- Some game builds use a function-valued __index, which the old table-only
+-- lookup could never see even though object.GetRoundStatus was callable.
+local function roundTrackerMethod(object, methodName)
+	local ok, method = pcall(function() return object[methodName] end)
+	if ok and type(method) == "function" then return method end
+	local mt
+	pcall(function() mt = getmetatable(object) end)
+	local index = type(mt) == "table" and rawget(mt, "__index") or nil
+	if type(index) == "table" then
+		method = rawget(index, methodName)
+		if type(method) == "function" then return method end
+	end
+	return nil
+end
+
 state.ragebot._roundTracker.bindStatusSignal = function(duelState)
 	if state.ragebot._roundTracker.connection then
 		pcall(function() state.ragebot._roundTracker.connection:Disconnect() end)
 		state.ragebot._roundTracker.connection = nil
 	end
-	local mt
-	pcall(function() mt = getmetatable(duelState) end)
-	local index = type(mt) == "table" and rawget(mt, "__index") or nil
-	local signalGetter = type(index) == "table" and rawget(index, "RoundStatusChangedSignal") or nil
+	local signalGetter = roundTrackerMethod(duelState, "RoundStatusChangedSignal")
 	if type(signalGetter) ~= "function" then return end
 	local signalOk, signal = pcall(signalGetter, duelState)
 	if signalOk and signal then
@@ -7026,18 +7039,11 @@ state.ragebot._roundTracker.find = function()
 	if not ok or type(objects) ~= "table" then return nil end
 
 	for _, object in ipairs(objects) do
-		if type(object) == "table" then
-			local mt
-			pcall(function() mt = getmetatable(object) end)
-			local index = type(mt) == "table" and rawget(mt, "__index") or nil
-			local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
+		local objectType = type(object)
+		if objectType == "table" or objectType == "userdata" then
+			local getter = roundTrackerMethod(object, "GetRoundStatus")
 			if type(getter) == "function" then
-				-- Do not depend on private storage fields: these changed across
-				-- game updates even while the public round-status methods remained.
 				local statusOk, status = pcall(getter, object)
-				-- GetMapName is optional across game builds. A valid round-status
-				-- getter is sufficient; requiring a map name silently disabled
-				-- Ragebot on builds that expose round state without that method.
 				if statusOk and type(status) == "string" and status ~= "" then
 					return object
 				end
@@ -7055,9 +7061,7 @@ state.ragebot._roundTracker.read = function()
 	if not state.ragebot._roundTracker.duelState
 		and now >= state.ragebot._roundTracker.scanAt
 		and not state.ragebot._roundTracker.scanning then
-		-- A successful lookup is permanent for this client session. Only retry
-		-- failed discovery, at 30-second intervals, rather than rescanning GC.
-		state.ragebot._roundTracker.scanAt = now + 30
+		state.ragebot._roundTracker.scanAt = now + 15
 		state.ragebot._roundTracker.scanning = true
 		task.spawn(function()
 			local scanOk, found = pcall(state.ragebot._roundTracker.find)
@@ -7071,24 +7075,16 @@ state.ragebot._roundTracker.read = function()
 	end
 	local duelState = state.ragebot._roundTracker.duelState
 	if not duelState then return nil end
-	local mt
-	local ok = pcall(function() mt = getmetatable(duelState) end)
-	local index = ok and type(mt) == "table" and rawget(mt, "__index") or nil
-	local getter = type(index) == "table" and rawget(index, "GetRoundStatus") or nil
+	local getter = roundTrackerMethod(duelState, "GetRoundStatus")
 	if type(getter) ~= "function" then
 		state.ragebot._roundTracker.duelState = nil
-		state.ragebot._roundTracker.scanAt = os.clock() + 30
+		state.ragebot._roundTracker.scanAt = os.clock() + 15
 		return nil
 	end
 	local statusOk, status = pcall(getter, duelState)
-	local mapGetter = type(index) == "table" and rawget(index, "GetMapName") or nil
-	local mapOk, mapName = true, true
-	if type(mapGetter) == "function" then
-		mapOk, mapName = pcall(mapGetter, duelState)
-	end
-	if not statusOk or type(status) ~= "string" or not mapOk or mapName == nil then
+	if not statusOk or type(status) ~= "string" or status == "" then
 		state.ragebot._roundTracker.duelState = nil
-		state.ragebot._roundTracker.scanAt = 0
+		state.ragebot._roundTracker.scanAt = os.clock() + 1
 		if state.ragebot._roundTracker.connection then
 			pcall(function() state.ragebot._roundTracker.connection:Disconnect() end)
 			state.ragebot._roundTracker.connection = nil
