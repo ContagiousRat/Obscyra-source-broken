@@ -4516,7 +4516,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.4"
+buildCommitLabel.Text = "1.6.5"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
@@ -7433,8 +7433,12 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetClickSpam(false)
 	elseif state.ragebot._menuHidePaused then
 		state.ragebot._menuHidePaused = false
-		state.ragebot._ragebotPhase = "hide"
-		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+		state.ragebot._ragebotAttackIntroUntil = now + 0.001
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 	end
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
@@ -7444,8 +7448,12 @@ state.ragebot.step = function()
 		state.ragebot._ragebotLastHealth = humanoid.Health
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
-		state.ragebot._ragebotPhase = "hide"
-		state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+		state.ragebot._ragebotAttackIntroUntil = now + 0.001
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -7510,10 +7518,29 @@ state.ragebot.step = function()
 	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
 	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
 	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
-	-- Both modes use the same hide-first timed cycle. "Attack when near"
-	-- adds a 100-stud condition to the hide-to-attack transition rather than
-	-- bypassing the configured hide interval.
-	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+	-- A target ForceField takes priority over the timed cycle: remain hidden
+	-- for as long as it exists, then begin an attack interval immediately.
+	local targetCharacter = targetRoot and targetRoot.Parent
+	local targetForceField = targetCharacter and targetCharacter:FindFirstChildWhichIsA("ForceField", true)
+	if targetForceField then
+		state.ragebot._forceFieldPaused = true
+		state.ragebot._ragebotPhase = "hide"
+		state.ragebot._ragebotPhaseEndsAt = math.huge
+		state.ragebot._ragebotAttackIntroPending = false
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot.ragebotSetClickSpam(false)
+	elseif state.ragebot._forceFieldPaused then
+		state.ragebot._forceFieldPaused = false
+		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+		state.ragebot._ragebotAttackIntroUntil = now + 0.001
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackPart = nil
+		state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+	end
+	-- Without a ForceField, use an attack-first cycle followed by the hide interval.
+	if not targetForceField and not state.ragebot._forceFieldPaused
+		and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
 			if not adaptMode or adaptDistance <= 100 then
 				state.ragebot._ragebotPhase = "attack"
