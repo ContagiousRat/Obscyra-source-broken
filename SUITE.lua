@@ -828,29 +828,33 @@ do
 	end)
 end
 
--- Kicia-style Extend Melee Range: mutate the game's melee input payload before
--- its registered handler processes it. The payload stores CFrames as six
--- numeric components; preserve that wire format exactly.
+-- Kicia-style Extend Melee Range. Kicia registers a dedicated input handler;
+-- this standalone build wraps the game's existing InputBinding.Handler slots
+-- and future SetHandler assignments so it also works after the game has loaded.
 do
 	local wrap = (typeof(newcclosure) == "function") and newcclosure or function(fn) return fn end
-	local hookedSetHandlers = env.__SuiteMeleeRangeHooked or {}
-	env.__SuiteMeleeRangeHooked = hookedSetHandlers
+	local hookedSetters = env.__SuiteMeleeRangeHookedSettersV2 or {}
+	env.__SuiteMeleeRangeHookedSettersV2 = hookedSetters
+	local hookedBindings = setmetatable({}, { __mode = "k" })
+
 	local function decodeCFrame(value)
 		if type(value) ~= "table" then return nil end
-		local x, y, z = value["\0"], value["\1"], value["\2"]
-		local pitch, yaw, roll = value["\3"], value["\4"], value["\5"]
+		local x, y, z = value["\\0"], value["\\1"], value["\\2"]
+		local pitch, yaw, roll = value["\\3"], value["\\4"], value["\\5"]
 		if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
 			or type(pitch) ~= "number" or type(yaw) ~= "number" or type(roll) ~= "number" then
 			return nil
 		end
 		return CFrame.new(x, y, z) * CFrame.fromOrientation(pitch, yaw, roll)
 	end
+
 	local function encodeCFrame(cf)
 		local pitch, yaw, roll = cf:ToOrientation()
-		return { ["\0"] = cf.X, ["\1"] = cf.Y, ["\2"] = cf.Z,
-			["\3"] = pitch, ["\4"] = yaw, ["\5"] = roll }
+		return { ["\\0"] = cf.X, ["\\1"] = cf.Y, ["\\2"] = cf.Z,
+			["\\3"] = pitch, ["\\4"] = yaw, ["\\5"] = roll }
 	end
-	local function getCurrentFighter()
+
+	local function getFighterController()
 		local controller
 		pcall(function()
 			local global = type(getgenv) == "function" and rawget(getgenv(), "FighterController") or nil
@@ -864,28 +868,34 @@ do
 				if module then controller = module:IsA("ModuleScript") and require(module) or module end
 			end)
 		end
-		if not controller then return nil end
-		local ok, fighter = pcall(function() return controller:GetFighter(LocalPlayer) end)
-		return ok and fighter or nil
+		return controller
 	end
+
 	local function applyMeleeRange(input)
-		if not state.autoloadReady or not state.extendMeleeRange.enabled or type(input) ~= "table"
+		if not state.extendMeleeRange.enabled or type(input) ~= "table"
 			or (input.Type ~= "StartShooting" and input.Type ~= "StartAiming") then return end
-		local fighter = getCurrentFighter()
-		local inner = fighter and fighter.Inner
-		local behaviors = inner and inner.ItemBehaviors or (fighter and fighter.ItemBehaviors)
-		if not behaviors or type(behaviors.FindByObjectId) ~= "function" then return end
-		local ok, item = pcall(function() return behaviors:FindByObjectId(input.ObjectId) end)
-		if not ok or not item or item.__type ~= "Melee" then return end
+		local controller = getFighterController()
+		if not controller then return end
+		local fighter
+		local ok = pcall(function() fighter = controller:GetFighter(LocalPlayer) end)
+		if not ok or not fighter then return end
+		local inner = fighter.Inner
+		if not inner or not inner.ItemBehaviors then return end
+		local behaviors = inner.ItemBehaviors
+		local found, item = pcall(function() return behaviors:FindByObjectId(input.ObjectId) end)
+		if not found or not item or item.__type ~= "Melee" then return end
 		local args = input.Args
-		local hitData = type(args) == "table" and args["\1"] or nil
+		local hitData = type(args) == "table" and args["\\1"] or nil
 		if type(hitData) ~= "table" then return end
-		local hitFrame = decodeCFrame(hitData["\0"])
+		local hitFrame = decodeCFrame(hitData["\\0"])
 		if not hitFrame then return end
+
+		-- Kicia searches its authoritative EnemyByPlayer registry. This build
+		-- mirrors that nearest-live-enemy selection using replicated Players.
 		local closestRoot, closestDistance
 		local maxRange = math.clamp(tonumber(state.extendMeleeRange.range) or 10, 5, 20)
 		for _, player in ipairs(Players:GetPlayers()) do
-			if isValidTarget(player, true) and isEnemy(LocalPlayer, player) then
+			if isValidTarget(player, true) then
 				local character = player.Character
 				local root = character and character:FindFirstChild("HumanoidRootPart")
 				if root and root:IsA("BasePart") then
@@ -897,49 +907,62 @@ do
 			end
 		end
 		if closestRoot then
-			local redirected = encodeCFrame(CFrame.new(closestRoot.Position) * CFrame.fromOrientation(-math.pi / 2, 0, 0))
-			hitData["\0"], hitData["\1"] = redirected, redirected
+			local redirected = encodeCFrame(CFrame.new(closestRoot.Position)
+				* CFrame.fromOrientation(-math.pi / 2, 0, 0))
+			hitData["\\0"], hitData["\\1"] = redirected, redirected
 		end
 	end
-	local function installSetHandlerHooks()
-		if type(getgc) ~= "function" or type(hookfunction) ~= "function" then return end
+
+	-- The dispatcher is looked up dynamically so re-executing SUITE updates
+	-- the active callback without leaving stale feature-state closures behind.
+	env.__SuiteApplyMeleeRange = applyMeleeRange
+	local function wrapHandler(handler)
+		if type(handler) ~= "function" then return handler end
+		return wrap(function(input, ...)
+			local apply = env.__SuiteApplyMeleeRange
+			if type(apply) == "function" then pcall(apply, input) end
+			return handler(input, ...)
+		end)
+	end
+
+	local function installBindingHooks()
+		if type(getgc) ~= "function" then return end
 		local ok, objects = pcall(getgc, true)
 		if not ok or type(objects) ~= "table" then return end
 		for _, object in ipairs(objects) do
 			if type(object) == "table" then
-				local setter = rawget(object, "SetHandler")
-				if type(setter) ~= "function" then
-					local mt = getmetatable(object)
-					local index = mt and rawget(mt, "__index")
-					if type(index) == "table" then setter = rawget(index, "SetHandler") end
-				end
-				if type(setter) == "function" and not hookedSetHandlers[setter] then
-					hookedSetHandlers[setter] = true
-						pcall(function()
-							local original
-						original = hookfunction(setter, wrap(function(self, callback, ...)
-							if type(callback) == "function" then
-								local prior = callback
-								callback = function(input, ...)
-									pcall(applyMeleeRange, input)
-									return prior(input, ...)
-								end
-							end
-							return original(self, callback, ...)
-						end))
-					end)
+				local mt = getmetatable(object)
+				local index = mt and mt.__index
+				local setter = type(index) == "table" and rawget(index, "SetHandler") or rawget(object, "SetHandler")
+				if type(setter) == "function" then
+					local handler = rawget(object, "Handler")
+					if type(handler) == "function" and hookedBindings[object] ~= handler then
+						local wrappedHandler = wrapHandler(handler)
+						pcall(rawset, object, "Handler", wrappedHandler)
+						hookedBindings[object] = wrappedHandler
+					end
+					if not hookedSetters[setter] and type(hookfunction) == "function" then
+						hookedSetters[setter] = true
+						local original
+						local success, result = pcall(function()
+							original = hookfunction(setter, wrap(function(self, callback, ...)
+								return original(self, wrapHandler(callback), ...)
+							end))
+						end)
+						if not success then hookedSetters[setter] = nil end
+					end
 				end
 			end
 		end
 	end
+
 	task.spawn(function()
 		while hookAlive do
-			installSetHandlerHooks()
-			task.wait(2)
+			pcall(installBindingHooks)
+			task.wait(1)
 		end
 	end)
 end
-
 
 local function getPart(character, name)
 	local part = character:FindFirstChild(name)
@@ -4639,7 +4662,7 @@ buildCommitLabel.TextColor3 = Color3.fromRGB(125, 125, 125)
 buildCommitLabel.TextXAlignment = Enum.TextXAlignment.Left
 buildCommitLabel.TextYAlignment = Enum.TextYAlignment.Center
 -- UI version: increment once per commit; after patch .9, roll minor and reset patch (1.1.9 -> 1.2.0).
-buildCommitLabel.Text = "1.6.6"
+buildCommitLabel.Text = "1.6.7"
 buildCommitLabel.ZIndex = 20
 buildCommitLabel.Parent = window
 
