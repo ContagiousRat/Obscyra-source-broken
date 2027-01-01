@@ -1004,6 +1004,10 @@ do
 					end
 				end)
 			end
+			-- Turn toward the target's forward direction first, matching Knife
+			-- mode, then begin the rapid movement behind them.
+			pcall(function() state.ragebot.aimAt(closestRoot, true) end)
+			if not stillValid() then return end
 			local outward = TweenService:Create(root,
 				TweenInfo.new(0.045, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
 				{ CFrame = targetTransform })
@@ -1014,7 +1018,6 @@ do
 				return
 			end
 			matchTargetVelocity(root, closestRoot)
-			pcall(function() state.ragebot.aimAt(closestRoot, true) end)
 			task.wait(0.045)
 			if not stillValid() then return end
 			local returning = TweenService:Create(root,
