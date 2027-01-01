@@ -3660,8 +3660,11 @@ local function weaponApplySkin(weaponName, skinName)
 		return false
 	end
 
-	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
+	-- Redirect the animation modules before the yielding definition scan.
+	-- This keeps the ViewModels name swap in place while the heavier GC scan
+	-- yields across frames, instead of delaying animation setup until afterward.
 	local codeNames = weaponSwapCodeNames(weaponName, baseKey, skinName)
+	local definitions = weaponFindDefinitionSwaps(baseKey, skinName)
 	-- Some weapon bundles store a cosmetic model inside the base weapon model.
 	-- Detach it before swapping contents; swapping an ancestor with its own
 	-- descendant would otherwise try to reparent the model into itself.
