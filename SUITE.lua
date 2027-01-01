@@ -7188,26 +7188,13 @@ state.ragebot.step = function()
 	-- The live Top.RoundResult status is the authoritative per-round outcome.
 	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
 	if state.ragebot._ragebotRoundActive and resultShown then
-		-- Always restore a living character from Ragebot positioning before
-		-- resetCycle clears the only saved return anchor. Do not gate round-end
-		-- cleanup on the feature bind: the bind may have been released already.
-		if root and humanoid and humanoid.Health > 0 then
-			local returnCFrame = state.ragebot._ragebotEngaged
-				and not state.ragebot._ragebotReturnedToOriginal
-				and (state.ragebot._ragebotOriginalCFrame or state.ragebot._roundStartCFrame)
-				or ((state.ragebot.enabled == true and bindActive(state.ragebot.bind))
-					and state.ragebot._roundStartCFrame)
-			if returnCFrame then
-				local restored = pcall(function()
-					root.CFrame = returnCFrame
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.AssemblyAngularVelocity = Vector3.zero
-				end)
-				if restored then
-					state.ragebot._ragebotReturnedToOriginal = true
-					state.ragebot._ragebotEngaged = false
-				end
-			end
+		-- Return to the position captured at the 1:30 start, before clearing cycle state.
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+					end)
 		end
 		state.ragebot._ragebotResultLatched = true
 		state.ragebot._ragebotRoundActive = false
@@ -7264,25 +7251,13 @@ state.ragebot.step = function()
 	-- are detected. The live RoundResult WON/LOST status closes it immediately.
 
 	if resultShown and state.ragebot._ragebotRoundActive then
-		-- Result text may precede the results frame. Restore any active
-		-- Ragebot positioning even if its bind was released during the round.
-		if root and humanoid and humanoid.Health > 0 then
-			local returnCFrame = state.ragebot._ragebotEngaged
-				and not state.ragebot._ragebotReturnedToOriginal
-				and (state.ragebot._ragebotOriginalCFrame or state.ragebot._roundStartCFrame)
-				or ((state.ragebot.enabled == true and bindActive(state.ragebot.bind))
-					and state.ragebot._roundStartCFrame)
-			if returnCFrame then
-				local restored = pcall(function()
-					root.CFrame = returnCFrame
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.AssemblyAngularVelocity = Vector3.zero
-				end)
-				if restored then
-					state.ragebot._ragebotReturnedToOriginal = true
-					state.ragebot._ragebotEngaged = false
-				end
-			end
+		-- Win/Lose text can be detected before the results frame becomes visible.
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+					end)
 		end
 		state.ragebot._ragebotResultLatched = true
 		state.ragebot._ragebotRoundActive = false
