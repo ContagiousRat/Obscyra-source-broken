@@ -7117,95 +7117,142 @@ connect(LocalPlayer.CharacterAdded, function(character)
 end)
 
 state.ragebot.step = function()
-	-- The game's replicated LocalDuelState is authoritative for round state.
-	-- Do not infer round boundaries from countdown values or result GUI visibility.
+	-- Silent Aim redirection is active only during the Ragebot attack interval.
+	silentHookState.ragebotTarget = nil
+	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
+	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
+	local duelInterfaces = mainFrame and mainFrame:FindFirstChild("DuelInterfaces")
+	local duelInterface = duelInterfaces and duelInterfaces:FindFirstChild("DuelInterface")
+	local duelTop = duelInterface and duelInterface:FindFirstChild("Top")
+	local timer = duelTop and duelTop:FindFirstChild("Timer")
+	local timerNumbers = timer and timer:FindFirstChild("Numbers")
+	local timerFull = timerNumbers and timerNumbers:FindFirstChild("Full")
+	local timerValue = timerFull and timerFull:FindFirstChild("Value")
+	local timerText = timerValue and tostring(timerValue.Text or "") or ""
+	local timerMinutes, timerSecondsPart = timerText:match("^(%d+):(%d%d)$")
+	local timerTotalSeconds = timerMinutes and (tonumber(timerMinutes) * 60 + tonumber(timerSecondsPart)) or nil
+	state.ragebot._roundStatusKnown = timerText ~= ""
+	-- Arm Ragebot when the round timer is anywhere from 1:30 down through 0:20.
+	local timerInStartWindow = timerTotalSeconds ~= nil and timerTotalSeconds <= 90 and timerTotalSeconds >= 20
+	local roundResult = duelTop and duelTop:FindFirstChild("RoundResult")
+	local resultStatus = roundResult and roundResult:FindFirstChild("Container")
+	resultStatus = resultStatus and resultStatus:FindFirstChild("Background")
+	resultStatus = resultStatus and resultStatus:FindFirstChild("Status")
+	local resultText = resultStatus and string.upper(tostring(resultStatus.Text or "")) or ""
+	local resultShown = roundResult ~= nil and roundResult.Visible
+		and (resultText == "WON" or resultText == "LOST")
+
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local roundStatus = state.ragebot._roundTracker.read()
-	local roundStatusAvailable = type(roundStatus) == "string"
 
-	if not humanoid or humanoid.Health <= 0 or not root then
-		ragebotDeathOverride()
+	-- Death ends the current Ragebot round just like WON/LOST. Keep the death
+	-- latch through respawn so Ragebot cannot restart during the same round;
+	-- clear it only after the timer leaves the active round-start window.
+	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
+	if playerDead then
+		-- Death always overrides the timer, even if Ragebot had not armed yet.
+		state.ragebot._ragebotDeathLatched = true
+		state.ragebot._ragebotRoundActive = false
+		state.ragebot._roundGate = false
+		-- Do not let resetCycle restore a staged pre-death CFrame onto the
+		-- dead character. Death must stop movement, not trigger a final move.
+		state.ragebot._skipServerCFrameRestore = true
+		state.ragebot.resetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 		return
 	end
 	if state.ragebot._ragebotDeathLatched then
-		ragebotIdleReset()
-		-- A new, living character proves the respawn handoff completed. Do not
-		-- wait for RoundStarted to end: that status can remain active after respawn.
-		local respawned = character ~= state.ragebot._ragebotDeathCharacter
-		if not respawned and (not roundStatusAvailable or roundStatus == "RoundStarted") then return end
+		state.ragebot.resetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		state.ragebot._attackTargetRoot = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		if timerInStartWindow then return end
 		state.ragebot._ragebotDeathLatched = false
-		state.ragebot._ragebotDeathCharacter = nil
-		if respawned then
-			state.ragebot._roundStatusKnown = false
-			state.ragebot._ragebotRoundActive = false
-			state.ragebot._roundStartCFrame = nil
-			state.ragebot._ragebotOriginalCFrame = nil
+	end
+
+	-- The live Top.RoundResult status is the authoritative per-round outcome.
+	-- Only a visible WON/LOST result ends the armed round; hidden stale text is ignored.
+	if state.ragebot._ragebotRoundActive and resultShown then
+		-- Return to the position captured at the 1:30 start, before clearing cycle state.
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+					end)
 		end
-	end
-
-	if not roundStatusAvailable then
-		-- Fail closed if the internal duel state cannot be resolved. Never fall
-		-- back to the timer heuristic, which can misidentify a mid-round load.
-		state.ragebot._roundGate = false
-		ragebotIdleReset()
-		return
-	end
-
-	local roundActive = roundStatus == "RoundStarted"
-	local hadKnownStatus = state.ragebot._roundStatusKnown == true
-	local wasRoundActive = state.ragebot._ragebotRoundActive == true
-	if not hadKnownStatus then
-		-- If first discovered mid-round, use the current position as a safe
-		-- provisional anchor. A transition observed from inactive captures the
-		-- actual round-start position on subsequent rounds.
-		state.ragebot._roundStatusKnown = true
-		if roundActive then
-			state.ragebot._roundStartCFrame = root.CFrame
-			state.ragebot._ragebotOriginalCFrame = root.CFrame
-			state.ragebot._roundAnchorConfidence = "late-observation"
-		end
-	elseif roundActive and not wasRoundActive then
-		state.ragebot._roundStartCFrame = root.CFrame
-		state.ragebot._ragebotOriginalCFrame = root.CFrame
-		state.ragebot._roundAnchorConfidence = "round-transition"
-	end
-
-	state.ragebot._roundStatusValue = roundStatus
-	state.ragebot._ragebotRoundActive = roundActive
-	if roundActive then
-		state.ragebot._ragebotResultLatched = false
-		state.ragebot._resultTimerMovedOffStart = false
-	elseif wasRoundActive then
-		-- A non-Started status is the authoritative end transition.
 		state.ragebot._ragebotResultLatched = true
+		state.ragebot._ragebotRoundActive = false
 		state.ragebot._roundGate = false
 		state.ragebot._resultTimerMovedOffStart = false
-		ragebotIdleReset()
+		state.ragebot.resetCycle()
+		state.ragebot._statusActive = false
+		state.ragebot._statusTarget = nil
+		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
 		if state.ragebot._lagMarker then
 			pcall(function() state.ragebot._lagMarker:Destroy() end)
 			state.ragebot._lagMarker = nil
 			state.ragebot._lagRoot = nil
 			table.clear(state.ragebot._positionHistory)
 		end
-		state.ragebot._roundStartCFrame = nil
-		state.ragebot._roundAnchorConfidence = nil
 		return
 	end
 
-	if not roundActive then
-		state.ragebot._roundGate = false
-		ragebotIdleReset()
-		return
+	-- After a result, ignore timer values until the timer has moved away from
+	-- 1:30. A later value in the 1:30-to-0:20 window starts the next round.
+	if state.ragebot._ragebotResultLatched then
+		if timerText ~= "" and timerText ~= "1:30" then
+			state.ragebot._resultTimerMovedOffStart = true
+		end
+		if state.ragebot._resultTimerMovedOffStart
+			and timerInStartWindow and not resultShown then
+			state.ragebot._ragebotResultLatched = false
+			state.ragebot._roundStartCFrame = root and root.CFrame or nil
+			state.ragebot._ragebotRoundActive = true
+			state.ragebot._resultTimerMovedOffStart = false
+		else
+			state.ragebot.resetCycle()
+			state.ragebot._statusActive = false
+			state.ragebot._statusTarget = nil
+			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			return
+		end
+	elseif not state.ragebot._ragebotRoundActive then
+		-- The timer never carries a stale value between rounds in this game:
+		-- arm immediately when the live timer reads 1:30.
+		if timerInStartWindow and not resultShown then
+			state.ragebot._roundStartCFrame = root and root.CFrame or nil
+			state.ragebot._ragebotRoundActive = true
+		else
+			state.ragebot.resetCycle()
+			state.ragebot._statusActive = false
+			state.ragebot._statusTarget = nil
+			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			return
+		end
 	end
 
-	-- Keep round detection alive while disabled, but do not scan targets or
-	-- repeatedly run cycle cleanup when the loaded config has Ragebot off.
-	if not state.ragebot.enabled then
-		state.ragebot._roundGate = false
-		ragebotIdleReset()
-		return
+	-- The gate stays closed until both the 1:30 round start and an enemy
+	-- are detected. The live RoundResult WON/LOST status closes it immediately.
+
+	if resultShown and state.ragebot._ragebotRoundActive then
+		-- Win/Lose text can be detected before the results frame becomes visible.
+		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
+			and root and state.ragebot._roundStartCFrame then
+			pcall(function()
+				root.CFrame = state.ragebot._roundStartCFrame
+				root.AssemblyLinearVelocity = Vector3.zero
+					end)
+		end
+		state.ragebot._ragebotResultLatched = true
+		state.ragebot._ragebotRoundActive = false
+		state.ragebot._resultTimerMovedOffStart = false
 	end
 
 	-- Refresh the ping-adjusted logged position before applying the enemy-distance limit.
