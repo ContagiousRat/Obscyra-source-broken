@@ -7013,7 +7013,7 @@ state.ragebot.findNearestEnemy = function(root)
 	return bestRoot
 end
 
-state.ragebot.aimAt = function(targetRoot)
+state.ragebot.aimAt = function(targetRoot, forceFacingDirection)
 	-- The menu's hide pause must not steer the mouse toward the target.
 	-- Resume the normal aim path as soon as the menu closes.
 	if window and window.Visible then
@@ -7032,7 +7032,7 @@ state.ragebot.aimAt = function(targetRoot)
 	-- Knife mode copies the opponent's facing direction; other modes aim
 	-- at the selected body part. Both paths steer only through relative mouse input.
 	local error
-	if state.ragebot.knifeBackstab then
+	if state.ragebot.knifeBackstab or forceFacingDirection then
 		local direction = targetRoot.CFrame.LookVector
 		local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
 		local yaw = math.atan2(localDirection.X, -localDirection.Z)
@@ -7111,7 +7111,9 @@ state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 		end
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
-	-- Position only. Ragebot's attack loop owns camera aiming separately.
+	-- Match Knife mode's camera-facing behavior: copy the target's forward
+	-- direction, without aiming at its position or selecting a body part.
+	if ok then state.ragebot.aimAt(targetRoot, true) end
 	return ok
 end
 
