@@ -5731,16 +5731,15 @@ state.loadStartupAutosaves = function()
 			task.wait(0.05)
 		end
 		if unloadStarted or not hookAlive then return end
-		-- Read saved picks first, then let the game finish initial asset
-		-- replication before running the throttled weapon/wrap discovery.
-		-- The scan applies saved skins and wraps once their catalogs are ready.
+		-- Load the saved skin/wrap choices alongside the normal config, then
+		-- immediately build the live catalogs and apply them. The rescan itself
+		-- yields in small batches while discovering weapon assets.
 		local weaponOk, weaponMessage = pcall(loadWeaponConfig, true)
 		if not weaponOk then
 			weaponChanger.skinStatus = "Loadout read failed: " .. tostring(weaponMessage)
 		end
 		refreshChams()
 		state.autoloadReady = true
-		task.wait(3)
 		if unloadStarted or not hookAlive then return end
 		local scanOk, scanResult = pcall(weaponChangerRescan)
 		if not scanOk then
