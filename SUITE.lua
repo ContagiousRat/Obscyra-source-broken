@@ -6987,6 +6987,27 @@ ragebotCleanup = state.ragebot.resetCycle
 -- active; GetRoundStatus() is the current-state fallback for late injection.
 local ragebotLocalDuelState = nil
 local ragebotLocalDuelStateScanAt = 0
+local ragebotLocalDuelStateConnection = nil
+
+local function ragebotBindLocalDuelStateStatusSignal(duelState)
+	if ragebotLocalDuelStateConnection then
+		pcall(function() ragebotLocalDuelStateConnection:Disconnect() end)
+		ragebotLocalDuelStateConnection = nil
+	end
+	local mt
+	pcall(function() mt = getmetatable(duelState) end)
+	local index = type(mt) == "table" and rawget(mt, "__index") or nil
+	local signalGetter = type(index) == "table" and rawget(index, "RoundStatusChangedSignal") or nil
+	if type(signalGetter) ~= "function" then return end
+	local signalOk, signal = pcall(signalGetter, duelState)
+	if signalOk and signal then
+		pcall(function()
+			ragebotLocalDuelStateConnection = signal:Connect(function()
+				state.ragebot._roundStatusSignalChangedAt = os.clock()
+			end)
+		end)
+	end
+end
 
 local function ragebotFindLocalDuelState()
 	if type(getgc) ~= "function" then return nil end
@@ -7025,7 +7046,12 @@ local function ragebotReadRoundStatus()
 	if not ragebotLocalDuelState or now >= ragebotLocalDuelStateScanAt then
 		ragebotLocalDuelStateScanAt = now + 2
 		local found = ragebotFindLocalDuelState()
-		if found then ragebotLocalDuelState = found end
+		if found and found ~= ragebotLocalDuelState then
+			ragebotLocalDuelState = found
+			ragebotBindLocalDuelStateStatusSignal(found)
+		elseif not found and not ragebotLocalDuelState then
+			ragebotLocalDuelState = nil
+		end
 	end
 	local duelState = ragebotLocalDuelState
 	if not duelState then return nil end
@@ -7038,8 +7064,17 @@ local function ragebotReadRoundStatus()
 		return nil
 	end
 	local statusOk, status = pcall(getter, duelState)
-	if not statusOk or type(status) ~= "string" then
+	local mapGetter = type(index) == "table" and rawget(index, "GetMapName") or nil
+	local mapOk, mapName = true, true
+	if type(mapGetter) == "function" then
+		mapOk, mapName = pcall(mapGetter, duelState)
+	end
+	if not statusOk or type(status) ~= "string" or not mapOk or mapName == nil then
 		ragebotLocalDuelState = nil
+		if ragebotLocalDuelStateConnection then
+			pcall(function() ragebotLocalDuelStateConnection:Disconnect() end)
+			ragebotLocalDuelStateConnection = nil
+		end
 		return nil
 	end
 	return status
