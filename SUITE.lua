@@ -6932,9 +6932,54 @@ state.ragebot.resetCycle = function()
 end
 ragebotCleanup = state.ragebot.resetCycle
 
+local function ragebotIdleReset()
+	-- Before a round starts, leave the feature completely idle. Only perform
+	-- cleanup once when transitioning out of an active cycle; do not repeatedly
+	-- send mouse-up events, rewrite noclip state, or touch the hook every frame.
+	local needsReset = state.ragebot._roundGate
+		or state.ragebot._ragebotWasActive
+		or state.ragebot._ragebotClickSpamActive
+		or state.ragebot._ragebotMouseHeld
+		or silentHookState.ragebotTarget ~= nil
+		or next(state.ragebot._ragebotNoclipOriginal or {}) ~= nil
+	if needsReset then
+		state.ragebot.resetCycle()
+	end
+	state.ragebot._statusActive = false
+	state.ragebot._statusTarget = nil
+	state.ragebot._attackTargetRoot = nil
+	if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+end
+
+local function ragebotDeathOverride()
+	-- Death is an unconditional hard stop, independent of the round timer,
+	-- result UI, enabled toggle, or current keybind state.
+	state.ragebot._ragebotDeathLatched = true
+	state.ragebot._ragebotRoundActive = false
+	state.ragebot._roundGate = false
+	state.ragebot._skipServerCFrameRestore = true
+	state.ragebot.resetCycle()
+	state.ragebot._statusActive = false
+	state.ragebot._statusTarget = nil
+	state.ragebot._attackTargetRoot = nil
+	if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+end
+
+local function bindRagebotDeath(character)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	connect(humanoid.Died, ragebotDeathOverride)
+end
+bindRagebotDeath(LocalPlayer.Character)
+connect(LocalPlayer.CharacterAdded, function(character)
+	task.defer(function()
+		bindRagebotDeath(character)
+	end)
+end)
+
 state.ragebot.step = function()
-	-- Silent Aim redirection is active only during the Ragebot attack interval.
-	silentHookState.ragebotTarget = nil
+	-- The only work before a round is the timer/result/death gate below.
+	-- The keybind itself is handled by the suite's global input listener.
 	local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local mainGui = playerGui and playerGui:FindFirstChild("MainGui")
 	local mainFrame = mainGui and mainGui:FindFirstChild("MainFrame")
@@ -6967,26 +7012,11 @@ state.ragebot.step = function()
 	-- clear it only after the timer leaves the active round-start window.
 	local playerDead = humanoid == nil or humanoid.Health <= 0 or root == nil
 	if playerDead then
-		-- Death always overrides the timer, even if Ragebot had not armed yet.
-		state.ragebot._ragebotDeathLatched = true
-		state.ragebot._ragebotRoundActive = false
-		state.ragebot._roundGate = false
-		-- Do not let resetCycle restore a staged pre-death CFrame onto the
-		-- dead character. Death must stop movement, not trigger a final move.
-		state.ragebot._skipServerCFrameRestore = true
-		state.ragebot.resetCycle()
-		state.ragebot._statusActive = false
-		state.ragebot._statusTarget = nil
-		state.ragebot._attackTargetRoot = nil
-		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		ragebotDeathOverride()
 		return
 	end
 	if state.ragebot._ragebotDeathLatched then
-		state.ragebot.resetCycle()
-		state.ragebot._statusActive = false
-		state.ragebot._statusTarget = nil
-		state.ragebot._attackTargetRoot = nil
-		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		ragebotIdleReset()
 		if timerInStartWindow then return end
 		state.ragebot._ragebotDeathLatched = false
 	end
@@ -7006,10 +7036,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotRoundActive = false
 		state.ragebot._roundGate = false
 		state.ragebot._resultTimerMovedOffStart = false
-		state.ragebot.resetCycle()
-		state.ragebot._statusActive = false
-		state.ragebot._statusTarget = nil
-		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+		ragebotIdleReset()
 		if state.ragebot._lagMarker then
 			pcall(function() state.ragebot._lagMarker:Destroy() end)
 			state.ragebot._lagMarker = nil
@@ -7032,10 +7059,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotRoundActive = true
 			state.ragebot._resultTimerMovedOffStart = false
 		else
-			state.ragebot.resetCycle()
-			state.ragebot._statusActive = false
-			state.ragebot._statusTarget = nil
-			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			ragebotIdleReset()
 			return
 		end
 	elseif not state.ragebot._ragebotRoundActive then
@@ -7045,10 +7069,7 @@ state.ragebot.step = function()
 			state.ragebot._roundStartCFrame = root and root.CFrame or nil
 			state.ragebot._ragebotRoundActive = true
 		else
-			state.ragebot.resetCycle()
-			state.ragebot._statusActive = false
-			state.ragebot._statusTarget = nil
-			if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
+			ragebotIdleReset()
 			return
 		end
 	end
@@ -7076,13 +7097,13 @@ state.ragebot.step = function()
 	state.ragebot._roundGate = state.ragebot._ragebotRoundActive and timerValue ~= nil
 		and targetRoot ~= nil and not resultShown
 	if not state.ragebot._roundGate then
-		state.ragebot._statusActive = false
-		state.ragebot._statusTarget = nil
-		state.ragebot._attackTargetRoot = nil
-		if state.ragebot._statusLabel then state.ragebot._statusLabel.Visible = false end
-		state.ragebot.resetCycle()
+		ragebotIdleReset()
 		return
 	end
+
+	-- From this point onward the round has started, the result is not final,
+	-- and the local character is alive. Ragebot may now inspect targets or act.
+	silentHookState.ragebotTarget = nil
 
 	local active = state.ragebot._roundGate and state.ragebot.enabled and state.windowFocused
 		and bindActive(state.ragebot.bind) and not (window and window.Visible)
@@ -7090,7 +7111,7 @@ state.ragebot.step = function()
 	state.ragebot._statusActive = active
 
 	if not active then
-		state.ragebot.resetCycle()
+		ragebotIdleReset()
 		return
 	end
 
