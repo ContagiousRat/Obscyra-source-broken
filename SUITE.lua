@@ -160,7 +160,7 @@ local state = {
 		enabled = false,
 		bind = newBind(Enum.KeyCode.R, "Toggle"),
 		hideIntervalMs = 0,
-		attackIntervalMs = 60,
+		attackIntervalMs = 80,
 		distanceFromPlayer = 0,
 		hideDuringAttack = false,
 		knifeBackstab = false,
@@ -1816,7 +1816,7 @@ local function loadConfig(name)
 		state.ragebot.bind.toggled = false
 	end
 	state.ragebot.hideIntervalMs = math.clamp(tonumber(state.ragebot.hideIntervalMs) or tonumber(state.ragebot.voidTimeMs) or 0, 0, 5000)
-	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 60, 60, 5000)
+	state.ragebot.attackIntervalMs = math.clamp(tonumber(state.ragebot.attackIntervalMs) or tonumber(state.ragebot.attackTimeMs) or 80, 80, 5000)
 	state.ragebot.distanceFromPlayer = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 0, -10, 30)
 	state.ragebot.knifeBackstab = state.ragebot.knifeBackstab == true
 	if state.ragebot.knifeBackstab then state.ragebot.hideDuringAttack = false end
@@ -5048,7 +5048,7 @@ do
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, function(v) state.ragebot.statusEnabled = v end)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, function(v) state.ragebot.hideIntervalMs = v end, " ms")
-	addSlider(section, "Attack interval (ms)", 60, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(60, v) end, " ms")
+	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, function(v) state.ragebot.attackIntervalMs = math.max(80, v) end, " ms")
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, function(v) state.ragebot.shootAutomatically = v end)
 	local hideDuringAttackRow = addToggle(section, "Hide during attack", function() return state.ragebot.hideDuringAttack end, function(v)
 		state.ragebot.hideDuringAttack = v
@@ -6234,6 +6234,7 @@ state.ragebot._ragebotDeathLatched = false
 state.ragebot._roundSawTimerOffStart = true
 state.ragebot._ragebotAttackIntroPending = false
 state.ragebot._ragebotAttackIntroUntil = 0
+state.ragebot._ragebotAttackFireAfter = 0
 state.ragebot._ragebotAttackPart = nil
 state.ragebot._ragebotPhaseEndsAt = 0
 state.ragebot._ragebotWasActive = false
@@ -6860,6 +6861,7 @@ state.ragebot.resetCycle = function()
 	state.ragebot._ragebotPhase = "hide"
 	state.ragebot._ragebotAttackIntroPending = false
 	state.ragebot._ragebotAttackIntroUntil = 0
+	state.ragebot._ragebotAttackFireAfter = 0
 	state.ragebot._ragebotAttackPart = nil
 	state.ragebot._ragebotPhaseEndsAt = 0
 	state.ragebot._ragebotOriginalCFrame = nil
@@ -7119,6 +7121,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
 		state.ragebot._ragebotAttackIntroPending = state.ragebot._ragebotPhase == "attack" and state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
+		state.ragebot._ragebotAttackFireAfter = now + 0.06
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
 		state.ragebot._katanaDeflectResumePhase = nil
@@ -7131,8 +7134,9 @@ state.ragebot.step = function()
 			state.ragebot._ragebotPhase = "attack"
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
+			state.ragebot._ragebotAttackFireAfter = now + 0.06
 			state.ragebot._ragebotAttackPart = nil
-			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 60, 60, 5000) / 1000
+			state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000
 		else
 			state.ragebot._ragebotPhase = "hide"
 			-- Keep the existing Voidhide coordinate when returning to the hide phase.
@@ -7215,7 +7219,8 @@ state.ragebot.step = function()
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		state.ragebot.aimAt(targetRoot)
-		if state.ragebot.shootAutomatically and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
+		if state.ragebot.shootAutomatically and now >= (tonumber(state.ragebot._ragebotAttackFireAfter) or 0)
+			and state.ragebot.isWithinAttackPosition(root, targetRoot, now) then
 			state.ragebot.ragebotSetClickSpam(true)
 		else
 			state.ragebot.ragebotSetClickSpam(false)
