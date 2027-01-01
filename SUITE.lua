@@ -259,29 +259,86 @@ local function connect(signal, callback)
 end
 
 ---------------------------------------------------------------------------
--- Auto-equip: press the selected slot after health drops below 1 and
--- subsequently rises above 99 (including across a respawn).
+-- Auto-equip through Rivals' native ItemBehaviors item API after
+-- the local fighter dies and the next character is fully recovered.
 ---------------------------------------------------------------------------
 
 do
 local autoEquipPendingRecovery = false
 local autoEquipBoundHumanoid = nil
-local AUTO_EQUIP_KEYS = {
-	Primary = Enum.KeyCode.One,
-	Secondary = Enum.KeyCode.Two,
-	Melee = Enum.KeyCode.Three,
-}
+local autoEquipFighterController = nil
 
-local function autoEquipPressSlot()
-	if not state.autoEquip.enabled then return end
-	local keyCode = AUTO_EQUIP_KEYS[state.autoEquip.slot] or AUTO_EQUIP_KEYS.Primary
-	local ok, err = pcall(function()
-		VIM:SendKeyEvent(true, keyCode, false, game)
-		VIM:SendKeyEvent(false, keyCode, false, game)
-	end)
-	if not ok and type(warn) == "function" then
-		warn("[SUITE] Auto-equip key press failed: " .. tostring(err))
+local function autoEquipGetFighter()
+	if not autoEquipFighterController then
+		pcall(function()
+			local env = type(getgenv) == "function" and getgenv() or nil
+			local controller = env and rawget(env, "FighterController")
+			if controller and type(controller.GetFighter) == "function" then
+				autoEquipFighterController = controller
+			end
+		end)
+		if not autoEquipFighterController then
+			pcall(function()
+				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+				local controllers = playerScripts and playerScripts:FindFirstChild("Controllers")
+				local module = controllers and controllers:FindFirstChild("FighterController")
+				if module then
+					autoEquipFighterController = module:IsA("ModuleScript") and require(module) or module
+				end
+			end)
+		end
 	end
+	local controller = autoEquipFighterController
+	if not controller or type(controller.GetFighter) ~= "function" then return nil end
+	local ok, fighter = pcall(controller.GetFighter, controller, LocalPlayer)
+	return ok and fighter or nil
+end
+
+local function autoEquipNativeSlot()
+	if not state.autoEquip.enabled then return false end
+	local fighter = autoEquipGetFighter()
+	local behaviors = fighter and fighter.ItemBehaviors
+	if not behaviors then return false end
+
+	local ok, items = pcall(function()
+		if type(behaviors.GetItems) == "function" then
+			return behaviors:GetItems()
+		end
+		return behaviors._items
+	end)
+	if not ok or type(items) ~= "table" then return false end
+
+	local selectedItem = nil
+	if state.autoEquip.slot == "Melee" then
+		for _, item in pairs(items) do
+			local itemType = item and (item.__type or (item.Info and item.Info.Type))
+			if itemType == "Melee" then
+				selectedItem = item
+				break
+			end
+		end
+	else
+		local guns = {}
+		for _, item in pairs(items) do
+			local itemType = item and (item.__type or (item.Info and item.Info.Type)
+				or (item.Inner and item.Inner.Info and item.Inner.Info.Type))
+			if itemType == "Gun" then
+				table.insert(guns, item)
+			end
+		end
+		table.sort(guns, function(a, b)
+			return (tonumber(a.Index) or math.huge) < (tonumber(b.Index) or math.huge)
+		end)
+		local gunIndex = state.autoEquip.slot == "Secondary" and 2 or 1
+		selectedItem = guns[gunIndex]
+	end
+
+	if not selectedItem or type(selectedItem.Equip) ~= "function" then return false end
+	local equipOk, equipErr = pcall(selectedItem.Equip, selectedItem)
+	if not equipOk and type(warn) == "function" then
+		warn("[SUITE] Native auto-equip failed: " .. tostring(equipErr))
+	end
+	return equipOk
 end
 
 local function autoEquipObserveHealth(health)
@@ -290,7 +347,7 @@ local function autoEquipObserveHealth(health)
 		autoEquipPendingRecovery = true
 	elseif autoEquipPendingRecovery and health > 99 then
 		autoEquipPendingRecovery = false
-		autoEquipPressSlot()
+		task.defer(autoEquipNativeSlot)
 	end
 end
 
@@ -301,9 +358,11 @@ local function autoEquipBindCharacter(character)
 		if not humanoid or not humanoid:IsA("Humanoid") then return end
 		if autoEquipBoundHumanoid == humanoid then return end
 		autoEquipBoundHumanoid = humanoid
+		connect(humanoid.Died, function()
+			if state.autoEquip.enabled then autoEquipPendingRecovery = true end
+		end)
 		connect(humanoid.HealthChanged, autoEquipObserveHealth)
-		-- The new Humanoid may already have spawned at full health before
-		-- this listener was attached; complete a pending death/recovery then.
+		-- A respawn can finish before this listener is attached.
 		autoEquipObserveHealth(humanoid.Health)
 	end)
 end
