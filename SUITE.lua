@@ -6449,19 +6449,21 @@ end
 -- Match Kicia's enemy melee check: resolve the target's fighter, obtain its
 -- equipped melee through ItemObserver, then use the game's IsDeflecting state.
 state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
-	if not targetRoot then return false end
+	if not targetRoot or not targetRoot.Parent then return false end
 	local characterModel = targetRoot:FindFirstAncestorOfClass("Model")
 	if not characterModel then return false end
 	local targetPlayer = Players:GetPlayerFromCharacter(characterModel)
 	if not targetPlayer then return false end
 
+	-- Kicia's target-condition path reads the target fighter's *inner context*,
+	-- then asks ItemBehaviors:GetEquipped():IsDeflecting(). ItemObserver is a
+	-- different layer and is not consistently present on remote fighters.
 	local fighterController = state.ragebot._fighterController
 	if not fighterController then
 		pcall(function()
-			if type(getgenv) == "function" then
-				local globalController = rawget(getgenv(), "FighterController")
-				if globalController then fighterController = globalController end
-			end
+			local globalEnv = type(getgenv) == "function" and getgenv() or nil
+			local globalController = globalEnv and rawget(globalEnv, "FighterController")
+			if globalController then fighterController = globalController end
 		end)
 		if not fighterController then
 			local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
@@ -6478,62 +6480,86 @@ state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
 		return false
 	end
 
-	-- Prefer the game's public melee observer. The previous raw-field path
-	-- returned false immediately when private cooldown fields were unavailable,
-	-- which prevented this authoritative IsDeflecting() fallback from running.
-	local wrappedFighter
-	local wrappedOk = pcall(function()
-		local getFighter = fighterController.GetFighter
-		if type(getFighter) == "function" then
-			wrappedFighter = fighterController:GetFighter(targetPlayer)
+	local fighter
+	pcall(function()
+		if type(fighterController.GetFighter) == "function" then
+			fighter = fighterController:GetFighter(targetPlayer)
 		end
-		if not wrappedFighter and fighterController.StateByPlayer then
-			local stateByPlayer = fighterController.StateByPlayer
-			if type(stateByPlayer.Get) == "function" then
-				wrappedFighter = stateByPlayer:Get(targetPlayer)
-			elseif type(stateByPlayer.GetState) == "function" then
-				wrappedFighter = stateByPlayer:GetState(targetPlayer)
+		if not fighter and fighterController.StateByPlayer then
+			local byPlayer = fighterController.StateByPlayer
+			if type(byPlayer.Get) == "function" then
+				fighter = byPlayer:Get(targetPlayer)
+			elseif type(byPlayer.GetState) == "function" then
+				fighter = byPlayer:GetState(targetPlayer)
 			end
 		end
 	end)
-	if wrappedOk and wrappedFighter then
-		local melee
-		pcall(function()
-			local observer = wrappedFighter.ItemObserver
-			if observer and type(observer.EquippedItemAsMelee) == "function" then
-				melee = observer:EquippedItemAsMelee()
+
+	local function checkEquipped(item)
+		if not item then return nil end
+		local ok, result = pcall(function()
+			if type(item.IsDeflecting) == "function" then
+				return item:IsDeflecting()
 			end
+			return nil
 		end)
-		if melee then
-			local callOk, result = pcall(function() return melee:IsDeflecting() end)
-			if callOk and type(result) == "boolean" then
+		if ok and type(result) == "boolean" then return result end
+		return nil
+	end
+
+	if fighter then
+		-- Kicia's exact route: innerContext.ItemBehaviors:GetEquipped().
+		local contexts = { fighter }
+		pcall(function() if fighter.Inner then table.insert(contexts, fighter.Inner) end end)
+		pcall(function() if fighter.Context then table.insert(contexts, fighter.Context) end end)
+		for _, context in ipairs(contexts) do
+			local equipped
+			pcall(function()
+				local behaviors = context.ItemBehaviors
+				if behaviors and type(behaviors.GetEquipped) == "function" then
+					equipped = behaviors:GetEquipped()
+				end
+			end)
+			local result = checkEquipped(equipped)
+			if result ~= nil then
+				state.ragebot._katanaDeflectCheckAvailable = true
+				return result
+			end
+
+			-- Compatibility with builds exposing the older ItemObserver surface.
+			pcall(function()
+				local observer = context.ItemObserver
+				if observer and type(observer.EquippedItemAsMelee) == "function" then
+					equipped = observer:EquippedItemAsMelee()
+				end
+			end)
+			result = checkEquipped(equipped)
+			if result ~= nil then
 				state.ragebot._katanaDeflectCheckAvailable = true
 				return result
 			end
 		end
 	end
 
-	-- Fallback to the replicated fighter/item state when the public observer
-	-- is not exposed by this client build.
-	local fighter
-	local equippedItem
-	local rawOk = pcall(function()
+	-- Last-resort replicated state fallback for clients without the context API.
+	local rawOk, rawResult = pcall(function()
 		local playerToFighter = fighterController._player_to_fighter
-		if type(playerToFighter) == "table" then
-			fighter = playerToFighter[targetPlayer] or playerToFighter[targetPlayer.UserId]
-		end
-		if fighter then equippedItem = fighter.EquippedItem end
-	end)
-	if rawOk and fighter and equippedItem then
-		local info = equippedItem.Info
-		local deflectCooldownEnd = equippedItem._deflect_cooldown
+		local rawFighter = type(playerToFighter) == "table"
+			and (playerToFighter[targetPlayer] or playerToFighter[targetPlayer.UserId]) or nil
+		local equippedItem = rawFighter and rawFighter.EquippedItem
+		local info = equippedItem and equippedItem.Info
+		local deflectCooldownEnd = equippedItem and equippedItem._deflect_cooldown
 		local deflectCooldown = info and info.DeflectCooldown
 		if info and info.Type == "Melee"
 			and type(deflectCooldownEnd) == "number"
 			and type(deflectCooldown) == "number" then
-			state.ragebot._katanaDeflectCheckAvailable = true
 			return tick() < deflectCooldownEnd - deflectCooldown
 		end
+		return nil
+	end)
+	if rawOk and type(rawResult) == "boolean" then
+		state.ragebot._katanaDeflectCheckAvailable = true
+		return rawResult
 	end
 
 	state.ragebot._katanaDeflectCheckAvailable = false
