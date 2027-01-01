@@ -7491,7 +7491,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now
 		state.ragebot._ragebotAttackFireAfter = now
-		state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 80, 5000) / 1000)
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
