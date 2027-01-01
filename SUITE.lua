@@ -4111,6 +4111,7 @@ weaponChanger.weaponTryApplySavedConfig = function()
 				if success then applied += 1 else pending += 1 end
 			end
 			processedSkins += 1
+		task.wait(0.15)
 		end
 	end
 	local selectedWeapon = type(data.selectedWeapon) == "string" and data.selectedWeapon or ""
