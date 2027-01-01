@@ -23,38 +23,6 @@ local VIM = game:GetService("VirtualInputManager")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
--- Reattach the current camera to the living character and restart Roblox's
--- standard Custom camera controller. Used by Settings and after config loads.
-local function resetCamera()
-	local character = LocalPlayer and LocalPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local head = character and character:FindFirstChild("Head")
-	local currentCamera = workspace.CurrentCamera
-	if not currentCamera or not humanoid or humanoid.Health <= 0 or not root then
-		return false, "No living character is available."
-	end
-	Camera = currentCamera
-	local focusPosition = (head and head.Position or root.Position + Vector3.new(0, 2, 0))
-	local cameraPosition = root.Position - root.CFrame.LookVector * 10 + Vector3.new(0, 3, 0)
-	local ok = pcall(function()
-		-- Explicitly move the view back beside the character as well as restoring
-		-- the subject. CameraSubject/Custom alone cannot recover a stale CFrame.
-		currentCamera.CameraSubject = nil
-		currentCamera.CameraType = Enum.CameraType.Scriptable
-		currentCamera.CFrame = CFrame.lookAt(cameraPosition, focusPosition)
-		currentCamera.Focus = CFrame.new(focusPosition)
-		if currentCamera.FieldOfView < 1 or currentCamera.FieldOfView > 120 then
-			currentCamera.FieldOfView = 70
-		end
-		currentCamera.CameraType = Enum.CameraType.Custom
-		currentCamera.CameraSubject = humanoid
-	end)
-	if not ok then
-		return false, "Could not reset the camera."
-	end
-	return true, "Camera view and controller reset."
-end
 
 -- A queued copy can start before the destination client has finished spawning.
 -- Wait for the game, local character, humanoid and root part before initializing anything.
@@ -1921,8 +1889,6 @@ local function loadConfig(name)
 	if state.silent.enabled then
 		ensureSilentHooks()
 	end
-	-- Avoid touching the camera during a death-to-respawn handoff.
-	if not ragebotRoundSnapshot.deathLatched then resetCamera() end
 	refreshChams()
 	refreshAll()
 	return true, "Loaded \"" .. name .. "\"."
@@ -5774,10 +5740,6 @@ do
 	autoloadOptions.LayoutOrder = nextOrder(autoloadSection)
 
 	local danger = makeSection(settingsPage, "Danger zone")
-	addButton(danger, "Reset camera", true, function()
-		local ok, message = resetCamera()
-		if notify then notify(message) end
-	end)
 	addButton(danger, "Unload everything", true, function()
 	local activeGui = gui
 	local activeParent = activeGui and activeGui.Parent
