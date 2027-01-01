@@ -7234,41 +7234,61 @@ state.ragebot.step = function()
 	if state.ragebot._ragebotPhase == "hide" then
 		state.ragebot.ragebotSetClickSpam(false)
 		if state.ragebot.voidhide then
-			-- Enter Voidhide once, then only move again while an enemy is within
-			-- 1,000 studs of the player's current HumanoidRootPart. Once clear,
-			-- hold the last void coordinate instead of continuously teleporting.
+			-- Keep a randomized anchor in the void. If a valid enemy approaches
+			-- the current 15-stud movement area, choose a fresh anchor in the
+			-- existing 10,000-stud horizontal radius.
 			local origin = state.ragebot._ragebotOriginalCFrame
 			if origin then
+				local anchor = state.ragebot._ragebotVoidHidePosition
 				local enemyNearby = false
-				for _, player in ipairs(Players:GetPlayers()) do
-					if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
-						local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-						if enemyRoot and enemyRoot:IsA("BasePart")
-							and (enemyRoot.Position - root.Position).Magnitude <= 1000 then
-							enemyNearby = true
-							break
+				if anchor then
+					for _, player in ipairs(Players:GetPlayers()) do
+						if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
+							local enemyRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+							if enemyRoot and enemyRoot:IsA("BasePart")
+								and (enemyRoot.Position - root.Position).Magnitude <= 5000 then
+								enemyNearby = true
+								break
+							end
 						end
 					end
 				end
-				if not state.ragebot._ragebotVoidHidePosition or enemyNearby then
+				if not anchor or enemyNearby then
 					local angle = math.random() * math.pi * 2
 					local radius = math.sqrt(math.random()) * 10000
 					local verticalOffset = (math.random() * 2 - 1) * 10000
-					state.ragebot._ragebotVoidHidePosition = origin.Position + Vector3.new(
+					anchor = origin.Position + Vector3.new(
 						math.cos(angle) * radius,
 						5000000 + verticalOffset,
 						math.sin(angle) * radius
 					)
+					state.ragebot._ragebotVoidHidePosition = anchor
+				end
+				if anchor then
+					local angle = math.random() * math.pi * 2
+					local radius = math.sqrt(math.random()) * 15
+					local verticalOffset = (math.random() * 2 - 1) * 15
+					local offsetPosition = anchor + Vector3.new(
+						math.cos(angle) * radius,
+						verticalOffset,
+						math.sin(angle) * radius
+					)
+					state.ragebot.ragebotSetNoclip(false, character)
+					pcall(function()
+						root.CFrame = CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector)
+						root.AssemblyLinearVelocity = Vector3.zero
+					end)
 				end
 			end
-			if state.ragebot._ragebotVoidHidePosition then
-				state.ragebot.ragebotSetNoclip(false, character)
-				pcall(function()
-					local hideCFrame = CFrame.lookAt(state.ragebot._ragebotVoidHidePosition, state.ragebot._ragebotVoidHidePosition + root.CFrame.LookVector)
-					root.CFrame = hideCFrame
-					root.AssemblyLinearVelocity = Vector3.zero
-				end)
-			end
+			-- Preserve the attack phase's target acquisition and aim path while
+			-- hiding, including Silent Aim's Ragebot target override.
+			ensureSilentHooks()
+			silentHookState.ragebotTarget = getAimPart(
+				targetRoot.Parent,
+				state.silent.targetPartIndex,
+				crosshairPosition()
+			) or targetRoot
+			state.ragebot.aimAt(targetRoot)
 		else
 		if state.ragebot._ragebotLastHealth and humanoid.Health < state.ragebot._ragebotLastHealth then
 			-- Damage means this hiding spot was compromised; choose a different valid part.
