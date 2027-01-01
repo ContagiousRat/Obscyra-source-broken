@@ -170,6 +170,7 @@ local state = {
 		maxDistance = 1000,
 		maxDistanceEnabled = true,
 		statusEnabled = false,
+		adapt = false,
 		_roundGate = false,
 		_roundStartCFrame = nil,
 	},
@@ -5149,6 +5150,18 @@ do
 	state.ragebot._configSetters = {
 		enabled = function(v) state.ragebot.enabled = v == true end,
 		statusEnabled = function(v) state.ragebot.statusEnabled = v == true end,
+		adapt = function(v)
+			state.ragebot.adapt = v == true
+			state.ragebot._adaptLastAttackState = nil
+			state.ragebot._adaptCurrentAttackStartedAt = nil
+			state.ragebot._adaptAttackStarts = {}
+			state.ragebot._adaptAttackDurations = {}
+			state.ragebot._adaptAttackReady = false
+			state.ragebot._adaptVulnerableUntil = 0
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotPhaseEndsAt = math.huge
+			state.ragebot.ragebotSetClickSpam(false)
+		end,
 		hideIntervalMs = function(v) state.ragebot.hideIntervalMs = math.clamp(tonumber(v) or 0, 0, 5000) end,
 		attackIntervalMs = function(v) state.ragebot.attackIntervalMs = math.max(80, math.clamp(tonumber(v) or 80, 80, 5000)) end,
 		shootAutomatically = function(v) state.ragebot.shootAutomatically = v == true end,
@@ -5167,6 +5180,7 @@ do
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
+	addToggle(section, "Adapt", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms")
 	addSlider(section, "Attack interval (ms)", 80, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms")
@@ -6574,6 +6588,61 @@ state.ragebot.zeroVelocity = function(root)
 	end)
 end
 
+-- Read the target fighter's equipped melee IsAttacking() state. The
+-- reference's MeleeView implementation checks tick() < _attack_cooldown.
+state.ragebot.isEnemyMeleeAttacking = function(targetRoot)
+	if not targetRoot or not targetRoot.Parent then return nil end
+	local model = targetRoot:FindFirstAncestorOfClass("Model")
+	local targetPlayer = model and Players:GetPlayerFromCharacter(model)
+	if not targetPlayer then return nil end
+	local controller = state.ragebot._fighterController
+	if not controller then
+		pcall(function()
+			local globalEnv = type(getgenv) == "function" and getgenv() or nil
+			controller = globalEnv and rawget(globalEnv, "FighterController") or nil
+		end)
+		if not controller then
+			local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+			local controllers = scripts and scripts:FindFirstChild("Controllers")
+			local module = controllers and controllers:FindFirstChild("FighterController")
+			if module and module:IsA("ModuleScript") then pcall(function() controller = require(module) end) end
+		end
+		if controller then state.ragebot._fighterController = controller end
+	end
+	if not controller then return nil end
+	local fighter
+	pcall(function()
+		if type(controller.GetFighter) == "function" then fighter = controller:GetFighter(targetPlayer) end
+		if not fighter and controller.StateByPlayer then
+			local byPlayer = controller.StateByPlayer
+			if type(byPlayer.Get) == "function" then fighter = byPlayer:Get(targetPlayer)
+			elseif type(byPlayer.GetState) == "function" then fighter = byPlayer:GetState(targetPlayer) end
+		end
+	end)
+	if not fighter then return nil end
+	local contexts = { fighter }
+	pcall(function() if fighter.Inner then table.insert(contexts, fighter.Inner) end end)
+	pcall(function() if fighter.Context then table.insert(contexts, fighter.Context) end end)
+	for _, context in ipairs(contexts) do
+		local equipped
+		pcall(function()
+			local behaviors = context.ItemBehaviors
+			if behaviors and type(behaviors.GetEquipped) == "function" then equipped = behaviors:GetEquipped() end
+		end)
+		if not equipped then
+			pcall(function()
+				local observer = context.ItemObserver
+				if observer and type(observer.EquippedItemAsMelee) == "function" then equipped = observer:EquippedItemAsMelee() end
+			end)
+		end
+		if equipped and type(equipped.IsAttacking) == "function" then
+			local ok, value = pcall(equipped.IsAttacking, equipped)
+			if ok and type(value) == "boolean" then return value end
+		end
+	end
+	return nil
+end
+
 -- Match Kicia's enemy melee check: resolve the target's fighter, obtain its
 -- equipped melee through ItemObserver, then use the game's IsDeflecting state.
 state.ragebot.isEnemyKatanaDeflecting = function(targetRoot)
@@ -7448,7 +7517,65 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetClickSpam(false)
 	end
 
-	if state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
+	local adaptMode = state.ragebot.adapt == true
+	if adaptMode then
+		local attacking = state.ragebot.isEnemyMeleeAttacking(targetRoot)
+		local previous = state.ragebot._adaptLastAttackState
+		if attacking == true and previous ~= true then
+			state.ragebot._adaptCurrentAttackStartedAt = now
+			local starts = state.ragebot._adaptAttackStarts or {}
+			starts[#starts + 1] = now
+			while #starts > 5 do table.remove(starts, 1) end
+			state.ragebot._adaptAttackStarts = starts
+		elseif attacking == false and previous == true then
+			local startedAt = state.ragebot._adaptCurrentAttackStartedAt
+			local durations = state.ragebot._adaptAttackDurations or {}
+			if startedAt then
+				durations[#durations + 1] = math.clamp(now - startedAt, 0.08, 2.5)
+				while #durations > 5 do table.remove(durations, 1) end
+			end
+			state.ragebot._adaptAttackDurations = durations
+			local starts = state.ragebot._adaptAttackStarts or {}
+			if #starts >= 3 and #durations >= 2 then
+				state.ragebot._adaptAttackReady = true
+				local durationTotal = 0
+				for _, duration in ipairs(durations) do durationTotal += duration end
+				state.ragebot._adaptMeanDuration = durationTotal / #durations
+			end
+			if state.ragebot._adaptAttackReady then
+				-- Attack immediately after a learned enemy attack ends, during
+				-- the measured recovery opening; otherwise remain hidden.
+				local window = math.clamp((state.ragebot._adaptMeanDuration or 0.25) * 0.7, 0.12, 0.65)
+				state.ragebot._adaptVulnerableUntil = now + window
+				state.ragebot._ragebotPhase = "attack"
+				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+				state.ragebot._ragebotAttackIntroUntil = now + 0.001
+				state.ragebot._ragebotAttackFireAfter = now + 0.06
+				state.ragebot._ragebotAttackPart = nil
+				state.ragebot._ragebotPhaseEndsAt = now + window
+			end
+		end
+		state.ragebot._adaptLastAttackState = attacking
+		if state.ragebot._ragebotPhase == "attack"
+			and now >= (tonumber(state.ragebot._adaptVulnerableUntil) or 0) then
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotPhaseEndsAt = math.huge
+			state.ragebot._ragebotAttackIntroPending = false
+			state.ragebot._ragebotAttackPart = nil
+		end
+		if state.ragebot._ragebotPhase ~= "attack" then
+			state.ragebot._ragebotPhase = "hide"
+			state.ragebot._ragebotPhaseEndsAt = math.huge
+		end
+	else
+		state.ragebot._adaptLastAttackState = nil
+		state.ragebot._adaptCurrentAttackStartedAt = nil
+		state.ragebot._adaptAttackStarts = {}
+		state.ragebot._adaptAttackDurations = {}
+		state.ragebot._adaptAttackReady = false
+	end
+
+	if not adaptMode and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
 			state.ragebot._ragebotPhase = "attack"
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
