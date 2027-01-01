@@ -6953,12 +6953,20 @@ end
 
 local function ragebotDeathOverride()
 	-- Death is an unconditional hard stop, independent of the round timer,
-	-- result UI, enabled toggle, or current keybind state.
+	-- result UI, enabled toggle, or current keybind state. Make the cleanup
+	-- idempotent so a dead character does not trigger it again every frame.
+	local needsReset = not state.ragebot._ragebotDeathLatched
+		or state.ragebot._ragebotRoundActive
+		or state.ragebot._roundGate
+		or state.ragebot._ragebotWasActive
+		or state.ragebot._ragebotClickSpamActive
+		or state.ragebot._ragebotMouseHeld
+		or next(state.ragebot._ragebotNoclipOriginal or {}) ~= nil
 	state.ragebot._ragebotDeathLatched = true
 	state.ragebot._ragebotRoundActive = false
 	state.ragebot._roundGate = false
 	state.ragebot._skipServerCFrameRestore = true
-	state.ragebot.resetCycle()
+	if needsReset then state.ragebot.resetCycle() end
 	state.ragebot._statusActive = false
 	state.ragebot._statusTarget = nil
 	state.ragebot._attackTargetRoot = nil
@@ -6966,9 +6974,13 @@ local function ragebotDeathOverride()
 end
 
 local function bindRagebotDeath(character)
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not humanoid then return end
-	connect(humanoid.Died, ragebotDeathOverride)
+	if not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		local ok, found = pcall(function() return character:WaitForChild("Humanoid", 5) end)
+		if ok then humanoid = found end
+	end
+	if humanoid then connect(humanoid.Died, ragebotDeathOverride) end
 end
 bindRagebotDeath(LocalPlayer.Character)
 connect(LocalPlayer.CharacterAdded, function(character)
