@@ -8453,8 +8453,8 @@ state.ragebot.step = function()
 				-- Keep noclip enabled for the entire attack interval even when
 				-- no suitable nearby part is available for attack positioning.
 				state.ragebot.teleportAboveEnemy(root, targetRoot)
+			end
 		else
-			-- Leave the hide part before restoring collisions for the attack phase.
 			state.ragebot.teleportAboveEnemy(root, targetRoot)
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
