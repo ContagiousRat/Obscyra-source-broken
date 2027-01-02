@@ -5537,9 +5537,9 @@ do
 		maxDistance = function(v) state.ragebot.maxDistance = math.clamp(tonumber(v) or 1000, 0, 10000) end,
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
+	addKeybind(section, "Keybind", state.ragebot.bind)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
 	addToggle(section, "Auto interval", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
-	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addSlider(section, "Attack interval (ms)", 0, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addToggle(section, "Shoot automatically", function() return state.ragebot.shootAutomatically end, state.ragebot._configSetters.shootAutomatically)
