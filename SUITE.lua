@@ -6793,6 +6793,11 @@ end
 state.ragebot.pivotTo = function(root, destination, serverDestination)
 	if not root or not root.Parent or typeof(destination) ~= "CFrame" then return false end
 	if typeof(serverDestination) ~= "CFrame" then serverDestination = destination end
+	-- When Server void is active, keep Ragebot's server-side destination at the
+	-- same 5M-stud offset while its client-side pivot continues to target locally.
+	if state.ragebot.serverVoidEnabled then
+		serverDestination = CFrame.new(serverDestination.Position + Vector3.new(0, 5000000, 0)) * serverDestination.Rotation
+	end
 	local character = root:FindFirstAncestorOfClass("Model")
 	if not character then return false end
 	-- Apply the root-part delta to the model pivot so the root lands at the
@@ -6809,12 +6814,19 @@ state.ragebot.pivotTo = function(root, destination, serverDestination)
 			state.ragebot._serverCFrameController = characterController
 			state.ragebot._serverCFrameCharacter = character
 			state.ragebot._serverCFrameGeneration += 1
+			if state.ragebot.serverVoidEnabled then
+				state.ragebot._serverVoidAppliedController = characterController
+				state.ragebot._serverVoidAppliedCharacter = character
+				state.ragebot._serverVoidAppliedCFrame = serverDestination
+			end
 		end
 	end
 	return true
 end
 
 state.ragebot.clearServerCFrame = function()
+	-- A Ragebot phase reset must not clear the independently enabled void override.
+	if state.ragebot.serverVoidEnabled then return end
 	local characterController = state.ragebot._serverCFrameController
 	if not characterController then return end
 	local generation = state.ragebot._serverCFrameGeneration
