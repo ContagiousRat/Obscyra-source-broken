@@ -7314,39 +7314,36 @@ state.ragebot.aimAt = function(targetRoot, forceFacingDirection)
 		state.ragebot._mouseResidual = Vector2.zero
 		return
 	end
-	-- Ragebot must never assign Camera.CFrame (or any camera position property).
-	-- Steer through relative mouse input so the game's camera controller owns
-	-- the camera transform and its position remains entirely game-controlled.
 	local localCharacter = LocalPlayer.Character
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
 	if not localHumanoid or localHumanoid.Health <= 0 or not localRoot then return end
 	if not targetRoot or not targetRoot.Parent or not Camera then return end
 	local character = targetRoot.Parent
-	-- Knife mode copies the opponent's facing direction; other modes aim
-	-- at the selected body part. Both paths steer only through relative mouse input.
 	local error
+	local desiredDirection
 	if state.ragebot.knifeBackstab or forceFacingDirection then
-		local direction = targetRoot.CFrame.LookVector
-		local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
+		desiredDirection = targetRoot.CFrame.LookVector
+		local localDirection = Camera.CFrame:VectorToObjectSpace(desiredDirection)
 		local yaw = math.atan2(localDirection.X, -localDirection.Z)
 		local pitch = math.atan2(localDirection.Y,
 			math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
 		local viewport = Camera.ViewportSize
 		local focalLength = viewport.Y / (2 * math.tan(math.rad(Camera.FieldOfView) / 2))
-		-- Match the enemy's exact forward direction without assigning Camera.CFrame.
 		error = Vector2.new(yaw * focalLength, -pitch * focalLength)
 	else
 		local aimPart = character:FindFirstChild("Head")
 			or character:FindFirstChild("HumanoidRootPart")
 			or targetRoot
 		if not aimPart or not aimPart:IsA("BasePart") then return end
+		desiredDirection = aimPart.Position - Camera.CFrame.Position
+		if desiredDirection.Magnitude <= 1e-6 then return end
+		desiredDirection = desiredDirection.Unit
 		local screen = Camera:WorldToViewportPoint(aimPart.Position)
 		if screen.Z > 0 then
 			error = Vector2.new(screen.X, screen.Y) - crosshairPosition()
 		else
-			local direction = (aimPart.Position - Camera.CFrame.Position).Unit
-			local localDirection = Camera.CFrame:VectorToObjectSpace(direction)
+			local localDirection = Camera.CFrame:VectorToObjectSpace(desiredDirection)
 			local yaw = math.atan2(localDirection.X, -localDirection.Z)
 			local pitch = math.atan2(localDirection.Y,
 				math.sqrt(localDirection.X * localDirection.X + localDirection.Z * localDirection.Z))
@@ -7355,12 +7352,19 @@ state.ragebot.aimAt = function(targetRoot, forceFacingDirection)
 			error = Vector2.new(yaw * focalLength, -pitch * focalLength)
 		end
 	end
-	local aimResponsiveness = state.ragebot._ragebotPhase == "attack" and 0.99 or 0.40
-	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * aimResponsiveness
-	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
-	state.ragebot._mouseResidual = Vector2.new(residual.X - stepX, residual.Y - stepY)
+
+	-- Zero smoothing: apply the full mouse correction and point the camera
+	-- directly along the same desired direction while preserving its position.
+	state.ragebot._mouseResidual = Vector2.zero
+	local stepX, stepY = truncate(error.X), truncate(error.Y)
 	if stepX ~= 0 or stepY ~= 0 then
 		moveMouseRelative(stepX, stepY)
+	end
+	if desiredDirection and desiredDirection.Magnitude > 1e-6 then
+		pcall(function()
+			local cameraPosition = Camera.CFrame.Position
+			Camera.CFrame = CFrame.lookAt(cameraPosition, cameraPosition + desiredDirection)
+		end)
 	end
 end
 
