@@ -860,8 +860,8 @@ do
 
 	local function decodeCFrame(value)
 		if type(value) ~= "table" then return nil end
-		local x, y, z = value["\\0"], value["\\1"], value["\\2"]
-		local pitch, yaw, roll = value["\\3"], value["\\4"], value["\\5"]
+		local x, y, z = value["\${n}"], value["\${n}"], value["\${n}"]
+		local pitch, yaw, roll = value["\${n}"], value["\${n}"], value["\${n}"]
 		if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
 			or type(pitch) ~= "number" or type(yaw) ~= "number" or type(roll) ~= "number" then
 			return nil
@@ -871,8 +871,8 @@ do
 
 	local function encodeCFrame(cf)
 		local pitch, yaw, roll = cf:ToOrientation()
-		return { ["\\0"] = cf.X, ["\\1"] = cf.Y, ["\\2"] = cf.Z,
-			["\\3"] = pitch, ["\\4"] = yaw, ["\\5"] = roll }
+		return { ["\${n}"] = cf.X, ["\${n}"] = cf.Y, ["\${n}"] = cf.Z,
+			["\${n}"] = pitch, ["\${n}"] = yaw, ["\${n}"] = roll }
 	end
 
 	local function getFighterController()
@@ -906,9 +906,9 @@ do
 		local found, item = pcall(function() return behaviors:FindByObjectId(input.ObjectId) end)
 		if not found or not item or item.__type ~= "Melee" then return end
 		local args = input.Args
-		local hitData = type(args) == "table" and args["\\1"] or nil
+		local hitData = type(args) == "table" and args["\${n}"] or nil
 		if type(hitData) ~= "table" then return end
-		local hitFrame = decodeCFrame(hitData["\\0"])
+		local hitFrame = decodeCFrame(hitData["\${n}"])
 		if not hitFrame then return end
 
 		-- Kicia searches its authoritative EnemyByPlayer registry. This build
@@ -930,7 +930,7 @@ do
 		if closestRoot then
 			local redirected = encodeCFrame(CFrame.new(closestRoot.Position)
 				* CFrame.fromOrientation(-math.pi / 2, 0, 0))
-			hitData["\\0"], hitData["\\1"] = redirected, redirected
+			hitData["\${n}"], hitData["\${n}"] = redirected, redirected
 		end
 	end
 
@@ -6970,24 +6970,24 @@ state.ragebot.fireNativeAttack = function()
 	local function serializeCFrame(value)
 		local rx, ry, rz = value:ToOrientation()
 		return {
-			["\\0"] = value.X,
-			["\\1"] = value.Y,
-			["\\2"] = value.Z,
-			["\\3"] = rx,
-			["\\4"] = ry,
-			["\\5"] = rz,
+			["\${n}"] = value.X,
+			["\${n}"] = value.Y,
+			["\${n}"] = value.Z,
+			["\${n}"] = rx,
+			["\${n}"] = ry,
+			["\${n}"] = rz,
 		}
 	end
 
 	local encodedPosition = {
-		["\\0"] = serializeCFrame(attackCFrame),
-		["\\1"] = serializeCFrame(attackCFrame + Vector3.one * 0.01),
-		["\\2"] = targetPart,
-		["\\3"] = serializeCFrame(CFrame.new(math.random() * 0.1, math.random() * 0.1, math.random() * 0.1)),
+		["\${n}"] = serializeCFrame(attackCFrame),
+		["\${n}"] = serializeCFrame(attackCFrame + Vector3.one * 0.01),
+		["\${n}"] = targetPart,
+		["\${n}"] = serializeCFrame(CFrame.new(math.random() * 0.1, math.random() * 0.1, math.random() * 0.1)),
 	}
 	local actionArguments = {
-		["\\1"] = encodedPosition,
-		["\\2"] = nil,
+		["\${n}"] = encodedPosition,
+		["\${n}"] = nil,
 	}
 
 	local replicated = game:GetService("ReplicatedStorage")
@@ -7020,7 +7020,7 @@ state.ragebot.fireNativeAttack = function()
 	local okAction, actionEnum = pcall(enumLibrary.ToEnum, enumLibrary, actionName)
 	local okAnimation, animationEnum = pcall(enumLibrary.ToEnum, enumLibrary, animationName)
 	if not okAction or not okAnimation or actionEnum == nil or animationEnum == nil then return false end
-	actionArguments["\\2"] = animationEnum
+	actionArguments["\${n}"] = animationEnum
 
 	local okFire, fireError = pcall(function()
 		useItemRemote:FireServer(objectId, actionEnum, actionArguments, nil)
