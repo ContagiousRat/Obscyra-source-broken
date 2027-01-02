@@ -7656,6 +7656,9 @@ state.ragebot.resetCycle = function()
 	state.ragebot._katanaDeflectResumePhase = nil
 	state.ragebot._katanaDeflectResumeRemaining = nil
 	state.ragebot._ammoWasEmpty = false
+	state.ragebot._ammoReloadWaiting = false
+	state.ragebot._ammoLastObserved = nil
+	state.ragebot._ammoLastIncreaseAt = nil
 	state.ragebot._lastAmmoTool = nil
 	state.ragebot.ragebotSetClickSpam(false)
 	state.ragebot.ragebotSetMouseHeld(false)
@@ -8027,7 +8030,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 80) and math.random(80, 97) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 100) and math.random(100, 127) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
@@ -8042,7 +8045,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 80) and math.random(80, 97) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 100) and math.random(100, 127) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -8052,23 +8055,35 @@ state.ragebot.step = function()
 		state.ragebot._lastAmmoTool = currentAmmoTool
 	end
 
-	-- Track starvation independently of the weapon instance. Switching from an
-	-- empty primary to a loaded secondary clears the block and starts a fresh
-	-- 1000 ms hidden grace period. Staying on the primary naturally waits for
-	-- that same primary Tool.Ammo.Value to refill.
+	-- Empty ammo holds Ragebot in its normal hide phase. Once ammo begins
+	-- returning, wait until its count has stopped increasing for a full second,
+	-- then start a fresh hide interval before allowing the next attack.
 	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
+		state.ragebot._ammoReloadWaiting = true
+		state.ragebot._ammoLastObserved = state.ragebot._ammoCount
+		state.ragebot._ammoLastIncreaseAt = nil
 		state.ragebot._ragebotPhase = "hide"
 		state.ragebot._ragebotAttackIntroPending = false
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = math.huge
 		state.ragebot.ragebotSetClickSpam(false)
-	elseif state.ragebot._ammoWasEmpty then
-		state.ragebot._ammoWasEmpty = false
+	elseif state.ragebot._ammoReloadWaiting then
+		local previousAmmo = tonumber(state.ragebot._ammoLastObserved)
+		if previousAmmo == nil or state.ragebot._ammoCount > previousAmmo then
+			state.ragebot._ammoLastIncreaseAt = now
+		end
+		state.ragebot._ammoLastObserved = state.ragebot._ammoCount
 		state.ragebot._ragebotPhase = "hide"
 		state.ragebot._ragebotAttackIntroPending = false
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + 1
+		state.ragebot._ragebotPhaseEndsAt = math.huge
+		state.ragebot.ragebotSetClickSpam(false)
+		if state.ragebot._ammoLastIncreaseAt and now - state.ragebot._ammoLastIncreaseAt >= 1 then
+			state.ragebot._ammoReloadWaiting = false
+			state.ragebot._ammoWasEmpty = false
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
+		end
 	end
 
 	-- Pause the normal attack cycle while the current enemy is deflecting.
@@ -8105,8 +8120,8 @@ state.ragebot.step = function()
 
 	local adaptMode = state.ragebot.adapt == true
 	local pingBasedAttackInterval = currentPingSeconds * 1000 + 20
-	if adaptMode and pingBasedAttackInterval < 80 then
-		pingBasedAttackInterval = math.random(80, 97)
+	if adaptMode and pingBasedAttackInterval < 100 then
+		pingBasedAttackInterval = math.random(100, 127)
 	end
 	local adaptiveAttackInterval = adaptMode
 		and math.clamp(pingBasedAttackInterval, 80, 5000)
@@ -8653,7 +8668,8 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 			and state.ragebot._statusTarget ~= nil
 		state.ragebot._statusLabel.Visible = showHiding or showAttacking
 		if showHiding then
-			state.ragebot._statusLabel.Text = "Ragebot hiding"
+			state.ragebot._statusLabel.Text = state.ragebot._ammoReloadWaiting
+				and "Ragebot hiding (reloading)" or "Ragebot hiding"
 		elseif showAttacking then
 			state.ragebot._statusLabel.Text = "Ragebot attacking " .. tostring(state.ragebot._statusTarget.DisplayName or state.ragebot._statusTarget.Name)
 		end
