@@ -5538,7 +5538,7 @@ do
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
-	addToggle(section, "Attack when near (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
+	addToggle(section, "Auto interval", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
 	addSlider(section, "Hide interval (ms)", 0, 5000, function() return state.ragebot.hideIntervalMs end, state.ragebot._configSetters.hideIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
 	addSlider(section, "Attack interval (ms)", 0, 5000, function() return state.ragebot.attackIntervalMs end, state.ragebot._configSetters.attackIntervalMs, " ms", nil, nil, function() return not state.ragebot.adapt end)
@@ -8104,9 +8104,12 @@ state.ragebot.step = function()
 	end
 
 	local adaptMode = state.ragebot.adapt == true
-	local adaptDistance = (targetRoot.Position - root.Position).Magnitude
-	local adaptiveAttackInterval = math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
-	local adaptiveHideInterval = math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
+	local adaptiveAttackInterval = adaptMode
+		and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000)
+		or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
+	local adaptiveHideInterval = adaptMode
+		and math.random(493, 2101)
+		or math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	-- A target ForceField takes priority over the timed cycle: remain hidden
 	-- for as long as it exists, then begin an attack interval immediately.
 	local targetCharacter = targetRoot and targetRoot.Parent
@@ -8131,23 +8134,19 @@ state.ragebot.step = function()
 	if not targetForceField and not state.ragebot._forceFieldPaused
 		and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
-			if not adaptMode or adaptDistance <= 100 then
-				state.ragebot._ragebotPhase = "attack"
-				state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
-				state.ragebot._ragebotAttackIntroUntil = now + 0.001
-				state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
-				state.ragebot._ragebotAttackPart = nil
-				state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
-			else
-				-- Stay hidden and retry after another full hide interval.
-				state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
-			end
+			state.ragebot._ragebotPhase = "attack"
+			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
+			state.ragebot._ragebotAttackIntroUntil = now + 0.001
+			state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+			state.ragebot._ragebotAttackPart = nil
+			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 		else
 			state.ragebot._ragebotPhase = "hide"
 			state.ragebot._ragebotAttackIntroPending = false
 			state.ragebot._ragebotAttackPart = nil
 			state.ragebot.ragebotSetClickSpam(false)
-			-- Keep the existing Voidhide coordinate when returning to the hide phase.
+			-- Pick a fresh randomized hide duration at every attack-to-hide transition.
+			adaptiveHideInterval = adaptMode and math.random(493, 2101) or adaptiveHideInterval
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
 	end
