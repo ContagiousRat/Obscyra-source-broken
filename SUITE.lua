@@ -8027,7 +8027,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 80) and math.random(80, 97) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
@@ -8042,7 +8042,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 80) and math.random(80, 97) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
@@ -8104,8 +8104,12 @@ state.ragebot.step = function()
 	end
 
 	local adaptMode = state.ragebot.adapt == true
+	local pingBasedAttackInterval = currentPingSeconds * 1000 + 20
+	if adaptMode and pingBasedAttackInterval < 80 then
+		pingBasedAttackInterval = math.random(80, 97)
+	end
 	local adaptiveAttackInterval = adaptMode
-		and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000)
+		and math.clamp(pingBasedAttackInterval, 80, 5000)
 		or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
 	local adaptiveHideInterval = adaptMode
 		and math.random(493, 2101)
