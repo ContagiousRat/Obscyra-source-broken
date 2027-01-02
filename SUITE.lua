@@ -6774,8 +6774,9 @@ state.ragebot.resolveCharacterController = function()
 	return type(setter) == "function" and characterController or nil
 end
 
-state.ragebot.pivotTo = function(root, destination)
+state.ragebot.pivotTo = function(root, destination, serverDestination)
 	if not root or not root.Parent or typeof(destination) ~= "CFrame" then return false end
+	if typeof(serverDestination) ~= "CFrame" then serverDestination = destination end
 	local character = root:FindFirstAncestorOfClass("Model")
 	if not character then return false end
 	-- Apply the root-part delta to the model pivot so the root lands at the
@@ -6786,7 +6787,7 @@ state.ragebot.pivotTo = function(root, destination)
 	local characterController = state.ragebot.resolveCharacterController()
 	if characterController then
 		local ok = pcall(function()
-			characterController:SetServerCFrame(destination)
+			characterController:SetServerCFrame(serverDestination)
 		end)
 		if ok then
 			state.ragebot._serverCFrameController = characterController
@@ -8022,7 +8023,16 @@ state.ragebot.step = function()
 					)
 					state.ragebot.ragebotSetNoclip(false, character)
 					pcall(function()
-						state.ragebot.pivotTo(root, CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector))
+						local clientVoidCFrame = CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector)
+						local serverVoidCFrame = clientVoidCFrame
+						if targetRoot and targetRoot.Parent then
+							local serverVoidPosition = targetRoot.Position + Vector3.new(0, 5000000, 0)
+							serverVoidCFrame = CFrame.new(serverVoidPosition) * clientVoidCFrame.Rotation
+						end
+						-- Keep the local model at its existing Voidhide anchor;
+						-- only the server-CFrame channel tracks 5,000,000 studs
+						-- directly above the currently targeted enemy.
+						state.ragebot.pivotTo(root, clientVoidCFrame, serverVoidCFrame)
 						root.AssemblyLinearVelocity = Vector3.zero
 					end)
 				end
