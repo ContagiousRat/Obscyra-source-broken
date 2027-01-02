@@ -7355,7 +7355,8 @@ state.ragebot.aimAt = function(targetRoot, forceFacingDirection)
 			error = Vector2.new(yaw * focalLength, -pitch * focalLength)
 		end
 	end
-	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * 0.40
+	local aimResponsiveness = state.ragebot._ragebotPhase == "attack" and 0.99 or 0.40
+	local residual = (state.ragebot._mouseResidual or Vector2.zero) + error * aimResponsiveness
 	local stepX, stepY = truncate(residual.X), truncate(residual.Y)
 	state.ragebot._mouseResidual = Vector2.new(residual.X - stepX, residual.Y - stepY)
 	if stepX ~= 0 or stepY ~= 0 then
