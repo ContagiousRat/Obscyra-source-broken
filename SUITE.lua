@@ -8026,6 +8026,7 @@ state.ragebot.step = function()
 	elseif state.ragebot._menuHidePaused then
 		state.ragebot._menuHidePaused = false
 		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
@@ -8041,6 +8042,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotEngaged = true
 		state.ragebot._ragebotWasActive = true
 		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
