@@ -7558,9 +7558,8 @@ state.ragebot.readAmmo = function()
 	return count
 end
 
--- Attack/hide-scoped network ownership request. Roblox only grants ownership
--- authoritatively from the server; the client can request simulation ownership
--- and inspect its current ownership status, but cannot force the server to grant it.
+-- Attack/hide-scoped network ownership position guard.
+-- Simulation radius is refreshed once per second while the cycle is active.
 ;(function()
 	local env = (getgenv and getgenv()) or _G
 	local ownership = env.__SuitePositionGuard
@@ -7571,6 +7570,21 @@ end
 	ownership.active = false
 	ownership.ownsRoot = false
 	ownership.character = LocalPlayer.Character
+	ownership.nextClaim = 0
+	ownership.lastOwned = nil
+	ownership.canSetHidden = typeof(sethiddenproperty) == "function"
+	ownership.canCheckOwner = typeof(isnetworkowner) == "function"
+	if not ownership.canSetHidden then
+		warn("[NETOWN] sethiddenproperty missing; cannot raise simulation radius.")
+	end
+	if not ownership.canCheckOwner then
+		warn("[NETOWN] isnetworkowner missing; ownership status will not be reported.")
+	end
+	local function claimRadius()
+		if not ownership.canSetHidden then return end
+		pcall(sethiddenproperty, LocalPlayer, "SimulationRadius", math.huge)
+		pcall(sethiddenproperty, LocalPlayer, "MaximumSimulationRadius", math.huge)
+	end
 	state.ragebot.positionGuardStep = function()
 		local rage = state.ragebot
 		local character = LocalPlayer.Character
@@ -7582,24 +7596,49 @@ end
 			and rage._ragebotRoundActive == true and rage._roundGate == true
 			and state.windowFocused == true and humanoid ~= nil
 			and humanoid.Health > 0 and root ~= nil
+		if active ~= ownership.active then
+			ownership.nextClaim = 0
+			ownership.lastOwned = nil
+		end
 		ownership.active = active
 		ownership.character = character
-		ownership.ownsRoot = false
-		if not active then return end
-		if typeof(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, LocalPlayer, "SimulationRadius", math.huge)
-			pcall(sethiddenproperty, LocalPlayer, "MaximumSimulationRadius", math.huge)
-		end
-		if typeof(isnetworkowner) == "function" then
-			local ok, owns = pcall(isnetworkowner, root)
-			if ok then ownership.ownsRoot = owns == true end
-		end
 	end
 	state.ragebot.positionGuardStop = function()
 		ownership.active = false
 		ownership.ownsRoot = false
 		ownership.character = LocalPlayer.Character
+		ownership.lastOwned = nil
+		ownership.nextClaim = 0
 	end
+	ownership.connection = RunService.Heartbeat:Connect(function()
+		if not ownership.active then
+			ownership.lastOwned = nil
+			ownership.ownsRoot = false
+			return
+		end
+		local now = os.clock()
+		if now >= ownership.nextClaim then
+			ownership.nextClaim = now + 1
+			claimRadius()
+		end
+		if not ownership.canCheckOwner then return end
+		local character = LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then
+			ownership.lastOwned = nil
+			ownership.ownsRoot = false
+			return
+		end
+		local ok, owned = pcall(isnetworkowner, root)
+		if ok then
+			ownership.ownsRoot = owned == true
+			if owned ~= ownership.lastOwned then
+				ownership.lastOwned = owned
+				warn("[NETOWN] Client owns HumanoidRootPart: " .. tostring(owned))
+			end
+		end
+	end)
+	warn("[NETOWN] Position guard ready; it runs only during Ragebot attack/hide.")
 end)()
 
 state.ragebot.resetCycle = function()
