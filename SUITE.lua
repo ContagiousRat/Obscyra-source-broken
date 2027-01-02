@@ -636,6 +636,15 @@ local function unload()
 	combatTargetPlayer = nil
 	pcall(function() RunService:UnbindFromRenderStep("SuiteRenderStep") end)
 	pcall(function() RunService:UnbindFromRenderStep("SuiteMouseUnlock") end)
+	-- Release the Kicia-compatible root-desync render binding on unload.
+	pcall(function()
+		local desync = state.ragebot._serverVoidDesync
+		if desync and desync._oldCFrame ~= nil and desync._rootPart and desync._rootPart.Parent then
+			desync._rootPart.CFrame = desync._oldCFrame
+		end
+		state.ragebot._serverVoidDesync = nil
+		RunService:UnbindFromRenderStep("SUITE_ServerVoid_" .. tostring(LocalPlayer.UserId))
+	end)
 
 	for _, connection in ipairs(connections) do
 		pcall(function() connection:Disconnect() end)
@@ -6812,7 +6821,7 @@ local function serverVoidCreateDesync(root)
 		end)
 	end)
 	if not ok then return nil, "RenderStep bind failed: " .. tostring(err) end
-	rage = state.ragebot
+	local rage = state.ragebot
 	rage._serverVoidDesync = desync
 	return desync
 end
