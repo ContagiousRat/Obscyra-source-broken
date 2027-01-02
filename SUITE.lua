@@ -6804,7 +6804,9 @@ state.ragebot.clearServerCFrame = function()
 	if state.ragebot._serverCFrameClearPending == generation then return end
 	state.ragebot._serverCFrameClearPending = generation
 	task.spawn(function()
-		-- Let the game's own HeartbeatUpdate publish the final restore CFrame.
+		-- Wait across two ticks so the game's own HeartbeatUpdate has run
+		-- before clearing the override, regardless of signal callback ordering.
+		RunService.Heartbeat:Wait()
 		RunService.Heartbeat:Wait()
 		if state.ragebot._serverCFrameGeneration == generation then
 			pcall(function() characterController:SetServerCFrame(nil) end)
@@ -6924,7 +6926,7 @@ state.ragebot.ragebotTeleportToHidePart = function(root, character)
 	if not part or not part.Parent then return false end
 	return pcall(function()
 		-- Use the normal local character teleport.
- 		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
+		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
 		state.ragebot.pivotTo(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
