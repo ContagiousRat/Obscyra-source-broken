@@ -561,6 +561,14 @@ local function unload()
 	state.silent.enabled = false
 	state.rapidFire.enabled = false
 	state.ragebot.enabled = false
+	state.ragebot.serverVoidEnabled = false
+	local serverVoidController = state.ragebot._serverVoidAppliedController
+	if serverVoidController then
+		pcall(function() serverVoidController:SetServerCFrame(nil) end)
+	end
+	state.ragebot._serverVoidAppliedController = nil
+	state.ragebot._serverVoidAppliedCharacter = nil
+	state.ragebot._serverVoidAppliedCFrame = nil
 	state.ragebot._roundGate = false
 	state.movement.enabled = false
 	state.movement.walkSpeedEnabled = false
