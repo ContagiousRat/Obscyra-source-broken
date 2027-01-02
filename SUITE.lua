@@ -5531,21 +5531,11 @@ do
 			if v == true then state.ragebot.hideDuringAttack = false end
 		end,
 		voidhide = function(v) state.ragebot.voidhide = v == true end,
-		serverVoidEnabled = function(v)
-			local enabled = v == true
-			if enabled and not state.ragebot.serverVoidEnabled then
-				local character = LocalPlayer.Character
-				local root = character and character:FindFirstChild("HumanoidRootPart")
-				state.ragebot._serverVoidOrigin = root and root.Position or nil
-			end
-			state.ragebot.serverVoidEnabled = enabled
-		end,
 		distanceFromPlayer = function(v) state.ragebot.distanceFromPlayer = math.clamp(tonumber(v) or 0, -10, 30) end,
 		maxDistanceEnabled = function(v) state.ragebot.maxDistanceEnabled = v == true end,
 		maxDistance = function(v) state.ragebot.maxDistance = math.clamp(tonumber(v) or 1000, 0, 10000) end,
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
-	addToggle(section, "Server void (5M studs)", function() return state.ragebot.serverVoidEnabled end, state.ragebot._configSetters.serverVoidEnabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
 	addToggle(section, "Attack when near (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
