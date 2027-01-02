@@ -7558,84 +7558,47 @@ state.ragebot.readAmmo = function()
 	return count
 end
 
--- Attack/hide-scoped position write guard. Hooks remain installed as pass-through
--- after the cycle ends because executor metamethod hooks cannot be reliably unhooked.
+-- Attack/hide-scoped network ownership request. Roblox only grants ownership
+-- authoritatively from the server; the client can request simulation ownership
+-- and inspect its current ownership status, but cannot force the server to grant it.
 ;(function()
 	local env = (getgenv and getgenv()) or _G
-	local guardState = env.__SuitePositionGuard
-	if type(guardState) ~= "table" then
-		guardState = { hooked = false, active = false, blocked = 0 }
-		env.__SuitePositionGuard = guardState
+	local ownership = env.__SuitePositionGuard
+	if type(ownership) ~= "table" then
+		ownership = {}
+		env.__SuitePositionGuard = ownership
 	end
-	guardState.active = false
-	guardState.character = LocalPlayer.Character
-	local partKeys = {
-		CFrame = true, Position = true, Orientation = true, Rotation = true,
-		Velocity = true, RotVelocity = true, AssemblyLinearVelocity = true,
-		AssemblyAngularVelocity = true, Anchored = true,
-	}
-	local humanoidKeys = { Sit = true, PlatformStand = true }
-	local blockedMethods = {
-		PivotTo = true, SetPrimaryPartCFrame = true, MoveTo = true, TranslateBy = true,
-		ApplyImpulse = true, ApplyAngularImpulse = true, ApplyImpulseAtPosition = true,
-	}
-	local isA, isDescendantOf = game.IsA, game.IsDescendantOf
-	local wrap = typeof(newcclosure) == "function" and newcclosure or function(fn) return fn end
-	local canHook = typeof(hookmetamethod) == "function"
-		and typeof(checkcaller) == "function" and typeof(getnamecallmethod) == "function"
-	if canHook and not guardState.hooked then
-		local ok, err = pcall(function()
-			local oldNewIndex, oldNamecall
-			oldNewIndex = hookmetamethod(game, "__newindex", wrap(function(object, key, value)
-				if guardState.active and not checkcaller() and partKeys[key]
-					and typeof(object) == "Instance" and isA(object, "BasePart")
-					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character))
-					and not (key == "Anchored" and value ~= true) then
-					guardState.blocked += 1
-					return
-				end
-				if guardState.active and not checkcaller() and humanoidKeys[key] and value == true
-					and typeof(object) == "Instance" and isA(object, "Humanoid")
-					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character)) then
-					guardState.blocked += 1
-					return
-				end
-				return oldNewIndex(object, key, value)
-			end))
-			oldNamecall = hookmetamethod(game, "__namecall", wrap(function(object, ...)
-				local method = getnamecallmethod()
-				if guardState.active and blockedMethods[method] and not checkcaller()
-					and typeof(object) == "Instance"
-					and (isA(object, "Model") or isA(object, "BasePart"))
-					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character)) then
-					guardState.blocked += 1
-					return
-				end
-				return oldNamecall(object, ...)
-			end))
-		end)
-		if ok then
-			guardState.hooked = true
-		elseif type(warn) == "function" then
-			warn("[SUITE] Position guard hook install failed: " .. tostring(err))
-		end
-	end
+	ownership.active = false
+	ownership.ownsRoot = false
+	ownership.character = LocalPlayer.Character
 	state.ragebot.positionGuardStep = function()
+		local rage = state.ragebot
 		local character = LocalPlayer.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		guardState.character = character
-		local rage = state.ragebot
-		local phaseActive = rage.enabled == true and rage._statusActive == true
+		local active = rage.enabled == true and rage._statusActive == true
 			and rage._ragebotWasActive == true
 			and (rage._ragebotPhase == "attack" or rage._ragebotPhase == "hide")
 			and rage._ragebotRoundActive == true and rage._roundGate == true
-			and state.windowFocused == true and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
-		guardState.active = phaseActive and guardState.hooked == true
+			and state.windowFocused == true and humanoid ~= nil
+			and humanoid.Health > 0 and root ~= nil
+		ownership.active = active
+		ownership.character = character
+		ownership.ownsRoot = false
+		if not active then return end
+		if typeof(sethiddenproperty) == "function" then
+			pcall(sethiddenproperty, LocalPlayer, "SimulationRadius", math.huge)
+			pcall(sethiddenproperty, LocalPlayer, "MaximumSimulationRadius", math.huge)
+		end
+		if typeof(isnetworkowner) == "function" then
+			local ok, owns = pcall(isnetworkowner, root)
+			if ok then ownership.ownsRoot = owns == true end
+		end
 	end
 	state.ragebot.positionGuardStop = function()
-		guardState.active = false
-		guardState.character = LocalPlayer.Character
+		ownership.active = false
+		ownership.ownsRoot = false
+		ownership.character = LocalPlayer.Character
 	end
 end)()
 
