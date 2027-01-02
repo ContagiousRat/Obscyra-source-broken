@@ -8450,7 +8450,9 @@ state.ragebot.step = function()
 			state.ragebot._ragebotAttackIntroPending = false
 			local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
 			if not movedToPart then
-				state.ragebot.ragebotSetNoclip(false, character)
+				-- Keep noclip enabled for the entire attack interval even when
+				-- no suitable nearby part is available for attack positioning.
+				state.ragebot.teleportAboveEnemy(root, targetRoot)
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			state.ragebot.teleportAboveEnemy(root, targetRoot)
