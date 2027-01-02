@@ -6867,6 +6867,13 @@ state.ragebot._serverVoidAppliedController = nil
 state.ragebot._serverVoidAppliedCharacter = nil
 state.ragebot._serverVoidAppliedCFrame = nil
 state.ragebot._serverVoidLastError = nil
+local function serverVoidSetError(message)
+	local rage = state.ragebot
+	if rage._serverVoidLastError ~= message and type(warn) == "function" then
+		warn("[SUITE] Server void: " .. tostring(message))
+	end
+	rage._serverVoidLastError = message
+end
 
 state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	local rage = state.ragebot
@@ -6893,7 +6900,7 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 
 	local controller = rage.resolveCharacterController()
 	if not controller then
-		rage._serverVoidLastError = "FighterController / CharacterController unavailable"
+		serverVoidSetError("FighterController / CharacterController unavailable")
 		return
 	end
 
@@ -6924,7 +6931,7 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 		controller:SetServerCFrame(destination)
 	end)
 	if not setOk then
-		rage._serverVoidLastError = tostring(setError)
+		serverVoidSetError(tostring(setError))
 		return
 	end
 
@@ -6932,7 +6939,7 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	-- alone is insufficient: Kicia's wrapper can no-op when its root context is nil.
 	local verifyOk, storedCFrame = pcall(function() return controller:GetServerCFrame() end)
 	if not verifyOk or typeof(storedCFrame) ~= "CFrame" or storedCFrame ~= destination then
-		rage._serverVoidLastError = "SetServerCFrame did not retain the requested CFrame"
+		serverVoidSetError("SetServerCFrame did not retain the requested CFrame")
 		return
 	end
 
@@ -6940,7 +6947,7 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	rage._serverVoidAppliedCharacter = character
 	rage._serverVoidAppliedCFrame = destination
 	rage._serverVoidWasEnabled = true
-	rage._serverVoidLastError = nil
+	serverVoidSetError(nil)
 	rage._serverCFrameController = controller
 	rage._serverCFrameCharacter = character
 	rage._serverCFrameGeneration += 1
