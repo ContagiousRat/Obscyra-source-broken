@@ -8029,7 +8029,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds + 0.02
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 100) and math.random(100, 127) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
@@ -8045,7 +8045,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds + 0.02
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 100) and math.random(100, 127) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
@@ -8124,7 +8124,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotPhase = state.ragebot._katanaDeflectResumePhase or "attack"
 		state.ragebot._ragebotAttackIntroPending = state.ragebot._ragebotPhase == "attack" and state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds + 0.02
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + (tonumber(state.ragebot._katanaDeflectResumeRemaining) or 0)
 		state.ragebot._katanaDeflectResumePhase = nil
@@ -8149,7 +8149,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
-		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds + 0.02
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 	end
@@ -8161,7 +8161,7 @@ state.ragebot.step = function()
 			state.ragebot._ragebotAttackStartedAt = now
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
-			state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
+			state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds + 0.02
 			state.ragebot._ragebotAttackPart = nil
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveAttackInterval / 1000
 		else
