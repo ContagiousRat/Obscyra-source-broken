@@ -8143,6 +8143,7 @@ state.ragebot.step = function()
 	elseif state.ragebot._forceFieldPaused and not targetDeflecting then
 		state.ragebot._forceFieldPaused = false
 		state.ragebot._ragebotPhase = "attack"
+		state.ragebot._ragebotAttackStartedAt = now
 		state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
@@ -8154,6 +8155,7 @@ state.ragebot.step = function()
 		and state.ragebot._ammoCount >= 1 and now >= state.ragebot._ragebotPhaseEndsAt then
 		if state.ragebot._ragebotPhase == "hide" then
 			state.ragebot._ragebotPhase = "attack"
+			state.ragebot._ragebotAttackStartedAt = now
 			state.ragebot._ragebotAttackIntroPending = state.ragebot.hideDuringAttack
 			state.ragebot._ragebotAttackIntroUntil = now + 0.001
 			state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
@@ -8251,6 +8253,17 @@ state.ragebot.step = function()
 			state.ragebot.zeroVelocity(root)
 		end
 	else
+		-- First 5 ms: local pivot returns to the logged round-start transform;
+		-- the independent server-CFrame channel remains above the current target.
+		local attackElapsed = now - (tonumber(state.ragebot._ragebotAttackStartedAt) or now)
+		local roundStartCFrame = state.ragebot._roundStartCFrame
+		if attackElapsed >= 0 and attackElapsed < 0.005 and roundStartCFrame then
+			local serverAboveTarget = CFrame.new(targetRoot.Position + Vector3.new(0, 5000000, 0)) * roundStartCFrame.Rotation
+			pcall(function()
+				state.ragebot.pivotTo(root, roundStartCFrame, serverAboveTarget)
+				root.AssemblyLinearVelocity = Vector3.zero
+			end)
+		else
 		-- Reuse the existing ViewportSize-based Silent Aim redirection while
 		-- Ragebot is in its attack phase, using Silent Aim's configured target part.
 		ensureSilentHooks()
@@ -8314,12 +8327,15 @@ state.ragebot.step = function()
 				end
 			end)
 		end
+		end
 	end
 
 	-- Randomize the full avatar orientation on every render frame while
 	-- voidhiding or during the attack phase.
 	if (state.ragebot._ragebotPhase == "hide" and state.ragebot.voidhide)
-		or (state.ragebot._ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
+		or (state.ragebot._ragebotPhase == "attack"
+			and now - (tonumber(state.ragebot._ragebotAttackStartedAt) or now) >= 0.005
+			and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
 			local randomizedCFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
