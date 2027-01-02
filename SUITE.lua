@@ -6733,6 +6733,92 @@ state.ragebot._ragebotRaycastParams = RaycastParams.new()
 state.ragebot._ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 state.ragebot._ragebotRaycastParams.RespectCanCollide = true
 
+-- RIVALS server-CFrame bridge (Kicia-compatible).
+-- Keep the existing client-side Model:PivotTo movement, then submit the exact
+-- same root transform through FighterController's CharacterController.
+state.ragebot._serverCFrameGeneration = 0
+state.ragebot._serverCFrameClearPending = nil
+state.ragebot._serverCFrameController = nil
+state.ragebot._serverCFrameCharacter = nil
+
+state.ragebot.resolveCharacterController = function()
+	local character = LocalPlayer.Character
+	local controller = state.ragebot._fighterController
+	if not controller then
+		pcall(function()
+			local globalEnv = type(getgenv) == "function" and getgenv() or nil
+			controller = globalEnv and rawget(globalEnv, "FighterController") or nil
+		end)
+	end
+	if not controller then
+		pcall(function()
+			local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+			local controllers = scripts and scripts:FindFirstChild("Controllers")
+			local module = controllers and controllers:FindFirstChild("FighterController")
+			if module then
+				controller = module:IsA("ModuleScript") and require(module) or module
+			end
+		end)
+	end
+	if not controller then return nil end
+	state.ragebot._fighterController = controller
+	local ok, fighter = pcall(function()
+		return controller:GetFighter(LocalPlayer)
+	end)
+	if not ok or not fighter then return nil end
+	local inner = fighter.Inner
+	local characterController = inner and inner.CharacterController
+	if not characterController then return nil end
+	local setter
+	pcall(function() setter = characterController.SetServerCFrame end)
+	return type(setter) == "function" and characterController or nil
+end
+
+state.ragebot.pivotTo = function(root, destination)
+	if not root or not root.Parent or typeof(destination) ~= "CFrame" then return false end
+	local character = root:FindFirstAncestorOfClass("Model")
+	if not character then return false end
+	-- Apply the root-part delta to the model pivot so the root lands at the
+	-- exact same CFrame as the old root.CFrame assignment.
+	local delta = destination * root.CFrame:Inverse()
+	character:PivotTo(delta * character:GetPivot())
+
+	local characterController = state.ragebot.resolveCharacterController()
+	if characterController then
+		local ok = pcall(function()
+			characterController:SetServerCFrame(destination)
+		end)
+		if ok then
+			state.ragebot._serverCFrameController = characterController
+			state.ragebot._serverCFrameCharacter = character
+			state.ragebot._serverCFrameGeneration += 1
+		end
+	end
+	return true
+end
+
+state.ragebot.clearServerCFrame = function()
+	local characterController = state.ragebot._serverCFrameController
+	if not characterController then return end
+	local generation = state.ragebot._serverCFrameGeneration
+	if state.ragebot._serverCFrameClearPending == generation then return end
+	state.ragebot._serverCFrameClearPending = generation
+	task.spawn(function()
+		-- Let the game's own HeartbeatUpdate publish the final restore CFrame.
+		RunService.Heartbeat:Wait()
+		if state.ragebot._serverCFrameGeneration == generation then
+			pcall(function() characterController:SetServerCFrame(nil) end)
+			if state.ragebot._serverCFrameController == characterController then
+				state.ragebot._serverCFrameController = nil
+				state.ragebot._serverCFrameCharacter = nil
+			end
+		end
+		if state.ragebot._serverCFrameClearPending == generation then
+			state.ragebot._serverCFrameClearPending = nil
+		end
+	end)
+end
+
 state.ragebot.ragebotSetMouseHeld = function(held)
 	if state.ragebot._ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
@@ -6838,8 +6924,8 @@ state.ragebot.ragebotTeleportToHidePart = function(root, character)
 	if not part or not part.Parent then return false end
 	return pcall(function()
 		-- Use the normal local character teleport.
-		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
-		root.CFrame = destination
+ 		local destination = CFrame.new(part.Position) * root.CFrame.Rotation
+		state.ragebot.pivotTo(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 end
@@ -6911,7 +6997,7 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	state.ragebot.ragebotSetNoclip(true, character)
 	local destination = state.ragebot.attackPartCFrame(part)
 	local moved = pcall(function()
-		root.CFrame = destination
+		state.ragebot.pivotTo(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	return moved
@@ -7189,7 +7275,7 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
 	local ok = pcall(function()
 		local targetCFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
-		root.CFrame = targetCFrame
+		state.ragebot.pivotTo(root, targetCFrame)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
 	if ok then state.ragebot.aimAt(targetRoot) end
@@ -7217,9 +7303,9 @@ state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 	local targetTransform = CFrame.new(destination) * targetRoot.CFrame.Rotation
 	local ok = pcall(function()
 		-- Pivot the full character model to the backstab transform.
-		local character = root.Parent
-		if character and character:IsA("Model") then
-			root.CFrame = targetTransform
+		local character = root:FindFirstAncestorOfClass("Model")
+		if character then
+			state.ragebot.pivotTo(root, targetTransform)
 		else
 			error("Character model is unavailable")
 		end
@@ -7379,6 +7465,7 @@ state.ragebot.readAmmo = function()
 end
 
 state.ragebot.resetCycle = function()
+	state.ragebot.clearServerCFrame()
 	-- Clear the Ragebot override so normal Silent Aim can resume cleanly.
 	silentHookState.ragebotTarget = nil
 	-- Ragebot does not own camera state; reset only its accumulated mouse fraction.
@@ -7486,7 +7573,7 @@ local function ragebotIdleReset()
 		if state.ragebot._ragebotEngaged and not state.ragebot._ragebotReturnedToOriginal
 			and returnCFrame and humanoid and humanoid.Health > 0 and root then
 			pcall(function()
-				root.CFrame = returnCFrame
+				state.ragebot.pivotTo(root, returnCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end)
 			state.ragebot._ragebotReturnedToOriginal = true
@@ -7630,7 +7717,7 @@ state.ragebot.step = function()
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
-				root.CFrame = state.ragebot._roundStartCFrame
+				state.ragebot.pivotTo(root, state.ragebot._roundStartCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
@@ -7689,7 +7776,7 @@ state.ragebot.step = function()
 		if state.ragebot.enabled == true and bindActive(state.ragebot.bind)
 			and root and state.ragebot._roundStartCFrame then
 			pcall(function()
-				root.CFrame = state.ragebot._roundStartCFrame
+				state.ragebot.pivotTo(root, state.ragebot._roundStartCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 		end
@@ -7728,7 +7815,7 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetNoclip(false)
 		if state.ragebot._ragebotEngaged and state.ragebot._ragebotOriginalCFrame and not state.ragebot._ragebotReturnedToOriginal then
 			pcall(function()
-				root.CFrame = state.ragebot._ragebotOriginalCFrame
+				state.ragebot.pivotTo(root, state.ragebot._ragebotOriginalCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 					end)
 			state.ragebot._ragebotReturnedToOriginal = true
@@ -7933,7 +8020,7 @@ state.ragebot.step = function()
 					)
 					state.ragebot.ragebotSetNoclip(false, character)
 					pcall(function()
-						root.CFrame = CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector)
+						state.ragebot.pivotTo(root, CFrame.lookAt(offsetPosition, offsetPosition + root.CFrame.LookVector))
 						root.AssemblyLinearVelocity = Vector3.zero
 					end)
 				end
@@ -8029,11 +8116,12 @@ state.ragebot.step = function()
 	if (state.ragebot._ragebotPhase == "hide" and state.ragebot.voidhide)
 		or (state.ragebot._ragebotPhase == "attack" and not state.ragebot.knifeBackstab and not state.ragebot.hideDuringAttack) then
 		pcall(function()
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(
+			local randomizedCFrame = CFrame.new(root.Position) * CFrame.Angles(
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2,
 				math.random() * math.pi * 2
 			)
+			state.ragebot.pivotTo(root, randomizedCFrame)
 		end)
 	end
 end
