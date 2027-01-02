@@ -6929,6 +6929,117 @@ state.ragebot.ragebotSetMouseHeld = function(held)
 	end
 end
 
+-- Native UseItem dispatch adapted from the uploaded Unnamed Enhancements source.
+-- The source confirms the six-component CFrame serializer and the exact
+-- StartAiming/HeavyAttackN versus StartShooting/AttackN action split.
+state.ragebot.fireNativeAttack = function()
+	local rage = state.ragebot
+	local now = tick()
+	if now < (tonumber(rage._ragebotNextNativeAttackAt) or 0) then return false end
+
+	local item = rage._equippedTool
+	if not item or type(item.Get) ~= "function" then return false end
+	local okId, objectId = pcall(function() return item:Get("ObjectID") end)
+	if not okId or objectId == nil then return false end
+
+	local targetPart = silentHookState.ragebotTarget
+	if not targetPart or typeof(targetPart) ~= "Instance" or not targetPart:IsA("BasePart") or not targetPart.Parent then
+		local targetRoot = rage._attackTargetRoot
+		if not targetRoot or not targetRoot.Parent or not targetRoot:IsA("BasePart") then return false end
+		targetPart = targetRoot
+	end
+
+	local knifeMode = rage.knifeBackstab == true
+	local animationGroup = knifeMode and "HeavyAttack" or "Attack"
+	local animationField = knifeMode and "_heavy_attack_num" or "_attack_num"
+	local viewModel = item.ViewModel
+	if not viewModel or type(viewModel.GetAnimationKeys) ~= "function" then return false end
+	local okKeys, animationKeys = pcall(viewModel.GetAnimationKeys, viewModel, animationGroup)
+	if not okKeys or type(animationKeys) ~= "table" or #animationKeys == 0 then return false end
+
+	local animationIndex = (tonumber(item[animationField]) or 0) % #animationKeys + 1
+	item[animationField] = animationIndex
+
+	local attackCFrame
+	if knifeMode then
+		attackCFrame = targetPart.CFrame * CFrame.new(0, 0, 3)
+	else
+		attackCFrame = CFrame.new(targetPart.Position + Vector3.new(0, 3, 0), targetPart.Position)
+	end
+
+	local function serializeCFrame(value)
+		local rx, ry, rz = value:ToOrientation()
+		return {
+			["\\0"] = value.X,
+			["\\1"] = value.Y,
+			["\\2"] = value.Z,
+			["\\3"] = rx,
+			["\\4"] = ry,
+			["\\5"] = rz,
+		}
+	end
+
+	local encodedPosition = {
+		["\\0"] = serializeCFrame(attackCFrame),
+		["\\1"] = serializeCFrame(attackCFrame + Vector3.one * 0.01),
+		["\\2"] = targetPart,
+		["\\3"] = serializeCFrame(CFrame.new(math.random() * 0.1, math.random() * 0.1, math.random() * 0.1)),
+	}
+	local actionArguments = {
+		["\\1"] = encodedPosition,
+		["\\2"] = nil,
+	}
+
+	local replicated = game:GetService("ReplicatedStorage")
+	local modules = replicated:FindFirstChild("Modules")
+	local enumModule = modules and modules:FindFirstChild("EnumLibrary")
+	local remotes = replicated:FindFirstChild("Remotes")
+	local replication = remotes and remotes:FindFirstChild("Replication")
+	local fighterRemotes = replication and replication:FindFirstChild("Fighter")
+	local useItemRemote = rage._nativeUseItemRemote
+	if not useItemRemote or not useItemRemote.Parent then
+		useItemRemote = fighterRemotes and fighterRemotes:FindFirstChild("UseItem")
+		rage._nativeUseItemRemote = useItemRemote
+	end
+	if not enumModule or not useItemRemote or not useItemRemote:IsA("RemoteEvent") then return false end
+
+	local enumLibrary = rage._nativeEnumLibrary
+	if not enumLibrary then
+		local okEnum, loadedEnum = pcall(require, enumModule)
+		if not okEnum or type(loadedEnum) ~= "table" then return false end
+		enumLibrary = loadedEnum
+		rage._nativeEnumLibrary = enumLibrary
+		if type(enumLibrary.WaitForEnumBuilder) == "function" then
+			pcall(enumLibrary.WaitForEnumBuilder, enumLibrary)
+		end
+	end
+	if type(enumLibrary.ToEnum) ~= "function" then return false end
+
+	local actionName = knifeMode and "StartAiming" or "StartShooting"
+	local animationName = animationGroup .. tostring(animationIndex)
+	local okAction, actionEnum = pcall(enumLibrary.ToEnum, enumLibrary, actionName)
+	local okAnimation, animationEnum = pcall(enumLibrary.ToEnum, enumLibrary, animationName)
+	if not okAction or not okAnimation or actionEnum == nil or animationEnum == nil then return false end
+	actionArguments["\\2"] = animationEnum
+
+	local okFire, fireError = pcall(function()
+		useItemRemote:FireServer(objectId, actionEnum, actionArguments, nil)
+	end)
+	if not okFire then
+		rage._nativeAttackError = tostring(fireError)
+		return false
+	end
+	rage._nativeAttackError = nil
+	local delay = 1 / 60
+	if knifeMode then
+		local info = item.Info
+		local heavyCooldown = info and tonumber(info.HeavyAttackCooldown) or 0.4
+		delay = math.max(0.05, heavyCooldown * 0.75)
+	end
+	rage._ragebotNextNativeAttackAt = now + delay
+	return true
+end
+
 state.ragebot._ragebotClickSpamActive = false
 state.ragebot._ragebotClickSpamGeneration = 0
 state.ragebot.ragebotSetClickSpam = function(enabled)
@@ -6942,10 +7053,10 @@ state.ragebot.ragebotSetClickSpam = function(enabled)
 				and state.ragebot._ragebotRoundActive and state.ragebot._roundGate
 				and state.ragebot.enabled and state.ragebot.shootAutomatically
 				and state.ragebot._ragebotPhase == "attack" do
-				state.ragebot.ragebotSetMouseHeld(true)
-				state.ragebot.ragebotSetMouseHeld(false)
-				-- Heavy knife backstabs have a slower attack cycle than a normal click.
-				task.wait(state.ragebot.knifeBackstab and 0.12 or 0.005)
+				-- Dispatch the game's native action: HeavyAttack only in Knife mode,
+				-- otherwise use the normal Attack animation for the equipped weapon.
+				state.ragebot.fireNativeAttack()
+				task.wait(state.ragebot.knifeBackstab and 0.02 or 0.005)
 			end
 			-- An old worker must never clear the active flag belonging to a
 			-- newer config/cycle or continue sending input after a config switch.
@@ -7674,6 +7785,7 @@ state.ragebot.resetCycle = function()
 	state.ragebot._ragebotAttackIntroPending = false
 	state.ragebot._ragebotAttackIntroUntil = 0
 	state.ragebot._ragebotAttackFireAfter = 0
+	state.ragebot._ragebotNextNativeAttackAt = 0
 	state.ragebot._ragebotAttackPart = nil
 	state.ragebot._ragebotPhaseEndsAt = 0
 	state.ragebot._ragebotOriginalCFrame = nil
