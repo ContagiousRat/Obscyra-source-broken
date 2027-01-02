@@ -8343,7 +8343,12 @@ state.ragebot.step = function()
 	-- may change position, but must not keep replacing the player's facing direction.
 	if state.ragebot._ragebotPhase == "attack"
 		and state.ragebot._ragebotAttackRotationStartedAt ~= state.ragebot._ragebotAttackStartedAt then
-		state.ragebot._ragebotAttackRotation = root.CFrame.Rotation
+		-- Keep the avatar upright: preserve only its horizontal facing direction,
+		-- discarding any pitch or roll inherited from the previous phase.
+		local look = root.CFrame.LookVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		if flatLook.Magnitude < 1e-6 then flatLook = Vector3.new(0, 0, -1) end
+		state.ragebot._ragebotAttackRotation = CFrame.lookAt(Vector3.zero, flatLook.Unit).Rotation
 		state.ragebot._ragebotAttackRotationStartedAt = state.ragebot._ragebotAttackStartedAt
 	end
 
