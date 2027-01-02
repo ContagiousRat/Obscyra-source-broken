@@ -8055,9 +8055,8 @@ state.ragebot.step = function()
 		state.ragebot._lastAmmoTool = currentAmmoTool
 	end
 
-	-- Empty ammo holds Ragebot in its normal hide phase. Once ammo begins
-	-- returning, wait until its count has stopped increasing for a full second,
-	-- then start a fresh hide interval before allowing the next attack.
+	-- Empty ammo holds Ragebot hidden. After the final ammo increase, require
+	-- a full 1.5 seconds with no further increase, then begin a fresh hide interval.
 	if state.ragebot._ammoCount < 1 then
 		state.ragebot._ammoWasEmpty = true
 		state.ragebot._ammoReloadWaiting = true
@@ -8079,9 +8078,10 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackPart = nil
 		state.ragebot._ragebotPhaseEndsAt = math.huge
 		state.ragebot.ragebotSetClickSpam(false)
-		if state.ragebot._ammoLastIncreaseAt and now - state.ragebot._ammoLastIncreaseAt >= 1 then
+		if state.ragebot._ammoLastIncreaseAt and now - state.ragebot._ammoLastIncreaseAt >= 1.5 then
 			state.ragebot._ammoReloadWaiting = false
 			state.ragebot._ammoWasEmpty = false
+			state.ragebot._ragebotPhase = "hide"
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
 	end
@@ -8120,8 +8120,8 @@ state.ragebot.step = function()
 
 	local adaptMode = state.ragebot.adapt == true
 	local pingBasedAttackInterval = currentPingSeconds * 1000 + 20
-	if adaptMode and pingBasedAttackInterval < 100 then
-		pingBasedAttackInterval = math.random(100, 127)
+	if adaptMode and pingBasedAttackInterval < 150 then
+		pingBasedAttackInterval = math.random(150, 162)
 	end
 	local adaptiveAttackInterval = adaptMode
 		and math.clamp(pingBasedAttackInterval, 80, 5000)
