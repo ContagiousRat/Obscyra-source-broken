@@ -8181,7 +8181,7 @@ state.ragebot.step = function()
 				local anchor = state.ragebot._ragebotVoidHidePosition
 				local enemyNearby = false
 				-- Knife + Voidhide uses a much wider target-presence radius.
-				local voidHideTargetRange = state.ragebot.knifeBackstab and 50000000000000 or 5000
+				local voidHideTargetRange = (state.ragebot.knifeBackstab or state.ragebot._ammoReloadWaiting) and 50000000000000 or 5000
 				if anchor then
 					for _, player in ipairs(Players:GetPlayers()) do
 						if player ~= LocalPlayer and isValidTarget(player, state.combat.teamCheck) then
