@@ -55943,3 +55943,512 @@ if aM.tbl3.assets.main then
                 aM.v798(aM.v801)
 
                 aJ.v118 = table.pack(aM.loopCounter1_28())
+                if aJ.v118[1] then
+                    aM.v801 = aJ.v118[3]
+                else
+                    break
+                end
+            end
+        end
+
+        aM.nameSpoofSettings = {
+            ['local'] = {enabled = false},
+            other = {enabled = false},
+        }
+        aM.espNameChanged = aM.tbl3.events.esp_name_changed
+        aM.updatePlayerNames = aL.createPlayerNameUpdater(aM.setThreadIdentity, aM.localPlayer, aM.playerListSlots, aM.module32, aM.originalPlayerNames, aM.modifiedPlayerNames, aM.nameSpoofSettings, aM.espNameChanged)
+        aM.loopCounter1_29 = (function(aT, ...)
+            return createPairIterator(coroutine.wrap, aT, ...)
+        end)(coroutine.yield, {
+            ['local'] = {
+                enabled = 'name_spoofer',
+                value = 'name_spoofer_name',
+            },
+            other = {
+                enabled = 'name_spoof_others',
+                value = 'name_spoof_others_name',
+            },
+        }, nil, nil)
+        aJ.v119 = table.pack(aM.loopCounter1_29())
+
+        if aJ.v119[1] then
+            aM.v803 = aJ.v119[2]
+            aM.v804 = aJ.v119[3]
+            aM.exitTo27 = nil
+
+            while true do
+                aM.v805 = Toggles[aM.v804.enabled]
+                aM.v806 = Options[aM.v804.value]
+                aM.autobanMaps = aM.nameSpoofSettings[aM.v803]
+                aM.loopCounter2_2 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    aM.v805,
+                    aM.v806,
+                }, nil, nil)
+                aJ.v120 = table.pack(aM.loopCounter2_2())
+
+                if aJ.v120[1] then
+                    aM.exitTo27 = 1
+                else
+                    aJ.v121 = table.pack(aM.loopCounter1_29())
+
+                    if aJ.v121[1] then
+                        aM.v803 = aJ.v121[2]
+                        aM.v804 = aJ.v121[3]
+
+                        continue
+                    end
+                end
+
+                break
+            end
+
+            if aM.exitTo27 == 1 then
+                aM.v807 = aJ.v120[3]
+                aM.exitTo29 = nil
+
+                while true do
+                    aM.v807:OnChanged(am.createNameSpoofUpdater(aM.updatePlayerNames, aM.v805, aM.v806, aM.autobanMaps))
+
+                    aJ.v122 = table.pack(aM.loopCounter2_2())
+
+                    if aJ.v122[1] then
+                        aM.v807 = aJ.v122[3]
+
+                        continue
+                    end
+
+                    aJ.v123 = table.pack(aM.loopCounter1_29())
+
+                    if aJ.v123[1] then
+                        aM.v808 = aJ.v123[2]
+                        aM.v809 = aJ.v123[3]
+                        aM.exitTo28 = nil
+
+                        while true do
+                            aM.v805 = Toggles[aM.v809.enabled]
+                            aM.v806 = Options[aM.v809.value]
+                            aM.autobanMaps = aM.nameSpoofSettings[aM.v808]
+                            aM.loopCounter2_2 = (function(aT, ...)
+                                return createPairIterator(coroutine.wrap, aT, ...)
+                            end)(coroutine.yield, {
+                                aM.v805,
+                                aM.v806,
+                            }, nil, nil)
+                            aJ.v124 = table.pack(aM.loopCounter2_2())
+
+                            if aJ.v124[1] then
+                                aM.exitTo28 = 1
+                            else
+                                aJ.v125 = table.pack(aM.loopCounter1_29())
+
+                                if aJ.v125[1] then
+                                    aM.v808 = aJ.v125[2]
+                                    aM.v809 = aJ.v125[3]
+
+                                    continue
+                                end
+                            end
+
+                            break
+                        end
+
+                        if aM.exitTo28 == 1 then
+                            aM.v807 = aJ.v124[3]
+
+                            continue
+                        else
+                            aM.exitTo29 = 1
+
+                            break
+                        end
+                    end
+
+                    break
+                end
+
+                local aT = not not (aM.exitTo29 == 1)
+
+                task.spawn(ag.createCosmeticWindow(aM.inspectRawMetatable, aM.setThreadIdentity, aM.ReplicatedStorage, aM.TweenService, aM.httpServiceReference, aM.localPlayer, aM.fn11, aM.clientModules, aM.clear, aM.createInstance, aM.tbl3))
+
+                aM.loopCounter1_30 = (function(aU, ...)
+                    return createPairIterator(coroutine.wrap, aU, ...)
+                end)(coroutine.yield, {
+                    'aimbot',
+                    'silent',
+                }, nil, nil)
+
+                if aT then
+                    aJ.v126 = table.pack(aM.loopCounter1_30())
+
+                    aO.run8()
+                else
+                    aJ.v131 = table.pack(aM.loopCounter1_30())
+
+                    if aJ.v131[1] then
+                        aM.v810 = aJ.v131[3]
+
+                        aO.run9()
+
+                        aM.loopCounter1_31 = (function(aU, ...)
+                            return createPairIterator(coroutine.wrap, aU, ...)
+                        end)(coroutine.yield, {
+                            Options.esp_healthbar_slices,
+                            Options.esp_healthbar_color_start,
+                            Options.esp_healthbar_color_middle,
+                            Options.esp_healthbar_color_end,
+                        }, nil, nil)
+                        aJ.v128 = table.pack(aM.loopCounter1_31())
+
+                        aO.run17()
+                    else
+                        do
+                            aM.loopCounter1_31 = (function(aU, ...)
+                                return createPairIterator(coroutine.wrap, aU, ...)
+                            end)(coroutine.yield, {
+                                Options.esp_healthbar_slices,
+                                Options.esp_healthbar_color_start,
+                                Options.esp_healthbar_color_middle,
+                                Options.esp_healthbar_color_end,
+                            }, nil, nil)
+                            aJ.v132 = table.pack(aM.loopCounter1_31())
+
+                            if aJ.v132[1] then
+                                aM.v811 = aJ.v132[3]
+
+                                while true do
+                                    aM.v811:OnChanged(am.createHealthGradientUpdater(aM.tbl3))
+
+                                    aJ.v129 = table.pack(aM.loopCounter1_31())
+
+                                    if aJ.v129[1] then
+                                        aM.v811 = aJ.v129[3]
+                                    else
+                                        break
+                                    end
+                                end
+
+                                aM.espFillChanged = aM.tbl3.events.esp_fill_changed
+                                aM.v812 = (function(aU)
+                                    return function()
+                                        aU:Fire()
+                                    end
+                                end)(aM.espFillChanged)
+                            else
+                                aM.espFillChanged4 = aM.tbl3.events.esp_fill_changed
+                                aM.v812 = (function(aU)
+                                    return function()
+                                        aU:Fire()
+                                    end
+                                end)(aM.espFillChanged4)
+                            end
+                        end
+                    end
+                end
+            else
+                task.spawn(ag.createCosmeticWindow(aM.inspectRawMetatable, aM.setThreadIdentity, aM.ReplicatedStorage, aM.TweenService, aM.httpServiceReference, aM.localPlayer, aM.fn11, aM.clientModules, aM.clear, aM.createInstance, aM.tbl3))
+
+                aM.loopCounter1_30 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    'aimbot',
+                    'silent',
+                }, nil, nil)
+                aJ.v126 = table.pack(aM.loopCounter1_30())
+
+                aO.run8()
+            end
+        else
+            task.spawn(ag.createCosmeticWindow(aM.inspectRawMetatable, aM.setThreadIdentity, aM.ReplicatedStorage, aM.TweenService, aM.httpServiceReference, aM.localPlayer, aM.fn11, aM.clientModules, aM.clear, aM.createInstance, aM.tbl3))
+
+            aM.loopCounter1_30 = (function(aT, ...)
+                return createPairIterator(coroutine.wrap, aT, ...)
+            end)(coroutine.yield, {
+                'aimbot',
+                'silent',
+            }, nil, nil)
+            aJ.v133 = table.pack(aM.loopCounter1_30())
+
+            if aJ.v133[1] then
+                aM.v810 = aJ.v133[3]
+
+                aO.run9()
+
+                aM.loopCounter1_31 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    Options.esp_healthbar_slices,
+                    Options.esp_healthbar_color_start,
+                    Options.esp_healthbar_color_middle,
+                    Options.esp_healthbar_color_end,
+                }, nil, nil)
+                aJ.v128 = table.pack(aM.loopCounter1_31())
+
+                aO.run17()
+            else
+                do
+                    aM.loopCounter1_31 = (function(aT, ...)
+                        return createPairIterator(coroutine.wrap, aT, ...)
+                    end)(coroutine.yield, {
+                        Options.esp_healthbar_slices,
+                        Options.esp_healthbar_color_start,
+                        Options.esp_healthbar_color_middle,
+                        Options.esp_healthbar_color_end,
+                    }, nil, nil)
+                    aJ.v134 = table.pack(aM.loopCounter1_31())
+
+                    if aJ.v134[1] then
+                        aM.v811 = aJ.v134[3]
+
+                        while true do
+                            aM.v811:OnChanged(am.createHealthGradientUpdater(aM.tbl3))
+
+                            aJ.v129 = table.pack(aM.loopCounter1_31())
+
+                            if aJ.v129[1] then
+                                aM.v811 = aJ.v129[3]
+                            else
+                                break
+                            end
+                        end
+
+                        aM.espFillChanged = aM.tbl3.events.esp_fill_changed
+                        aM.v812 = (function(aT)
+                            return function()
+                                aT:Fire()
+                            end
+                        end)(aM.espFillChanged)
+                    else
+                        aM.espFillChanged5 = aM.tbl3.events.esp_fill_changed
+                        aM.v812 = (function(aT)
+                            return function()
+                                aT:Fire()
+                            end
+                        end)(aM.espFillChanged5)
+                    end
+                end
+            end
+        end
+
+        aM.tbl3.utility.get_fill_data = aM.v812
+
+        for aT, aU in {
+            Options.esp_fill_color1,
+            Options.esp_fill_color2,
+            Options.esp_fill_color3,
+            Options.esp_fill_rotation,
+            Toggles.esp_fill_moving,
+        }, nil, nil do
+            aM.changed = aU.Changed
+
+            aU:OnChanged(am.createEspFillValueHandler(aM.v812, aM.changed))
+        end
+        for aT, aU in {
+            Toggles.local_highlight,
+            Options.local_highlight_outline,
+            Options.local_highlight_fill,
+            Options.local_highlight_type,
+            Options.local_highlight_alpha_fill,
+            Options.local_highlight_alpha_outline,
+        }, nil, nil do
+            aU:OnChanged((function(aV)
+                return function()
+                    aV.events.local_highlight_changed:Fire()
+                end
+            end)(aM.tbl3))
+        end
+
+        Options.target_highlight_outline:OnChanged((function(aT)
+            return function()
+                aT.events.highlight_changed:Fire()
+            end
+        end)(aM.tbl3))
+        Options.target_highlight_fill:OnChanged((function(aT)
+            return function()
+                aT.events.highlight_changed:Fire()
+            end
+        end)(aM.tbl3))
+        Options.target_tracer_customization:OnChanged(am.createTargetTracerColorHandler(aM.tbl3))
+        Options.target_highlight_type:OnChanged((function(aT)
+            return function()
+                aT.events.highlight_changed:Fire()
+            end
+        end)(aM.tbl3))
+
+        aM.loopCounter1_32 = (function(aT, ...)
+            return createPairIterator(coroutine.wrap, aT, ...)
+        end)(coroutine.yield, {
+            'aura',
+            'particle',
+        }, nil, nil)
+        aJ.v138 = table.pack(aM.loopCounter1_32())
+
+        if aJ.v138[1] then
+            do
+                aM.v815 = aJ.v138[3]
+
+                while true do
+                    Toggles['esp_effects_' .. aM.v815]:OnChanged((function(aT)
+                        return function()
+                            aT.events.esp_effects_changed:Fire()
+                        end
+                    end)(aM.tbl3))
+                    Options['esp_effects_' .. aM.v815 .. '_value']:OnChanged(am.createEspEffectAssetUpdater(aM.tbl3, aM.v815))
+
+                    aM.loopCounter2_3 = 1
+
+                    repeat
+                        aM.v816 = aM.loopCounter2_3
+
+                        Options['esp_effects_' .. aM.v815 .. '_color' .. aM.v816]:OnChanged(am.createEspEffectColorUpdater(aM.tbl3, aM.v815))
+
+                        aM.loopCounter2_3 += (1)
+                    until not (aM.loopCounter2_3 <= 3)
+
+                    aJ.v139 = table.pack(aM.loopCounter1_32())
+
+                    if aJ.v139[1] then
+                        aM.v815 = aJ.v139[3]
+
+                        continue
+                    end
+
+                    break
+                end
+
+                aM.loopCounter1_33 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    Options.animation_player_value,
+                    Options.animation_player_custom_input,
+                    Options.animation_player_start_position,
+                }, nil, nil)
+            end
+        else
+            aM.loopCounter1_33 = (function(aT, ...)
+                return createPairIterator(coroutine.wrap, aT, ...)
+            end)(coroutine.yield, {
+                Options.animation_player_value,
+                Options.animation_player_custom_input,
+                Options.animation_player_start_position,
+            }, nil, nil)
+            aJ.v140 = table.pack(aM.loopCounter1_33())
+
+            if aJ.v140[1] then
+                aM.v817 = aJ.v140[3]
+
+                aM.v817:OnChanged((ag.createAnimationChangeFactory())(aM.tbl3))
+
+                while true do
+                    aJ.v141 = table.pack(aM.loopCounter1_33())
+
+                    if aJ.v141[1] then
+                        aM.v817 = aJ.v141[3]
+
+                        aM.v817:OnChanged((ag.createAnimationChangeFactory())(aM.tbl3))
+                    else
+                        break
+                    end
+                end
+
+                aM.loopCounter1_34 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    Toggles.skybox_enabled,
+                    Options.skybox_value,
+                    Options.skybox_disable,
+                }, nil, nil)
+            else
+                aM.loopCounter1_34 = (function(aT, ...)
+                    return createPairIterator(coroutine.wrap, aT, ...)
+                end)(coroutine.yield, {
+                    Toggles.skybox_enabled,
+                    Options.skybox_value,
+                    Options.skybox_disable,
+                }, nil, nil)
+                aJ.v142 = table.pack(aM.loopCounter1_34())
+
+                if not aJ.v142[1] then
+                    aM.tbl3.save_manager:LoadAutoloadConfig()
+
+                    return
+                end
+
+                aM.v818 = aJ.v142[3]
+
+                aM.v818:OnChanged((function(aT)
+                    return function()
+                        aT.events.skybox_changed:Fire()
+                    end
+                end)(aM.tbl3))
+            end
+
+            while true do
+                aJ.v143 = table.pack(aM.loopCounter1_34())
+
+                if aJ.v143[1] then
+                    aM.v818 = aJ.v143[3]
+
+                    aM.v818:OnChanged((function(aT)
+                        return function()
+                            aT.events.skybox_changed:Fire()
+                        end
+                    end)(aM.tbl3))
+                else
+                    break
+                end
+            end
+
+            aM.tbl3.save_manager:LoadAutoloadConfig()
+
+            return
+        end
+
+        while true do
+            aJ.v141 = table.pack(aM.loopCounter1_33())
+
+            if aJ.v141[1] then
+                aM.v817 = aJ.v141[3]
+
+                aM.v817:OnChanged((ag.createAnimationChangeFactory())(aM.tbl3))
+            else
+                break
+            end
+        end
+
+        aM.loopCounter1_34 = (function(aT, ...)
+            return createPairIterator(coroutine.wrap, aT, ...)
+        end)(coroutine.yield, {
+            Toggles.skybox_enabled,
+            Options.skybox_value,
+            Options.skybox_disable,
+        }, nil, nil)
+
+        while true do
+            aJ.v143 = table.pack(aM.loopCounter1_34())
+
+            if aJ.v143[1] then
+                aM.v818 = aJ.v143[3]
+
+                aM.v818:OnChanged((function(aT)
+                    return function()
+                        aT.events.skybox_changed:Fire()
+                    end
+                end)(aM.tbl3))
+            else
+                break
+            end
+        end
+
+        aM.tbl3.save_manager:LoadAutoloadConfig()
+
+        return
+    end
+
+    return aM.localPlayer:Kick'rivals updated: (AIWLGP)'
+end
+
+aM.localPlayer2 = game:GetService'Players'.LocalPlayer
+
+return aM.localPlayer2:Kick'failed to load'
