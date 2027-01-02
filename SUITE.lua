@@ -8421,6 +8421,9 @@ state.ragebot.step = function()
 			state.ragebot.zeroVelocity(root)
 		end
 	else
+		-- Keep every character part non-collidable for the entire attack interval,
+		-- including the intro window and all attack positioning modes.
+		state.ragebot.ragebotSetNoclip(true, character)
 		-- First 5 ms: local pivot returns to the logged round-start transform;
 		-- the independent server-CFrame channel remains above the current target.
 		local attackElapsed = now - (tonumber(state.ragebot._ragebotAttackStartedAt) or now)
@@ -8443,17 +8446,14 @@ state.ragebot.step = function()
 		if state.ragebot.knifeBackstab then
 			state.ragebot._ragebotAttackIntroPending = false
 			state.ragebot.teleportBehindEnemy(root, targetRoot)
-			state.ragebot.ragebotSetNoclip(false, character)
 		elseif state.ragebot.hideDuringAttack then
 			state.ragebot._ragebotAttackIntroPending = false
 			local movedToPart = state.ragebot.teleportToNearestEnemyPart(root, character, targetRoot)
 			if not movedToPart then
 				state.ragebot.ragebotSetNoclip(false, character)
-			end
 		else
 			-- Leave the hide part before restoring collisions for the attack phase.
 			state.ragebot.teleportAboveEnemy(root, targetRoot)
-			state.ragebot.ragebotSetNoclip(false)
 		end
 		-- Keep the camera tracking the target in both attack positioning modes.
 		state.ragebot.aimAt(targetRoot)
