@@ -5517,7 +5517,7 @@ do
 			state.ragebot._adaptAttackReady = false
 			state.ragebot._adaptVulnerableUntil = 0
 			state.ragebot._ragebotPhase = "hide"
-			state.ragebot._ragebotPhaseEndsAt = math.huge
+			state.ragebot._ragebotPhaseEndsAt = os.clock() + (state.ragebot.adapt and math.random(493, 2101) or math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)) / 1000
 			state.ragebot.ragebotSetClickSpam(false)
 		end,
 		hideIntervalMs = function(v) state.ragebot.hideIntervalMs = math.clamp(tonumber(v) or 0, 0, 5000) end,
