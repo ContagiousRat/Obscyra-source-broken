@@ -6763,6 +6763,7 @@ state.ragebot._ragebotRaycastParams = RaycastParams.new()
 state.ragebot._ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 state.ragebot._ragebotRaycastParams.RespectCanCollide = true
 
+do
 -- Kicia-compatible root-desync bridge.
 -- Kicia's CharacterController is a wrapper created by its own Fighters/Context
 -- registries; it is not exposed by FighterController:GetFighter(). The actual
@@ -6918,6 +6919,8 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	end
 	serverVoidSetError(nil)
 end)
+
+end
 
 state.ragebot.ragebotSetMouseHeld = function(held)
 	if state.ragebot._ragebotMouseHeld == held then return end
