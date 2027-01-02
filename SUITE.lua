@@ -6949,50 +6949,30 @@ state.ragebot.fireNativeAttack = function()
 
 	local knifeMode = rage.knifeBackstab == true
 
-	-- Only ranged weapons with shooting-specific cooldown metadata use the
-	-- ClientFighter shooting dispatcher. Knives and other melee weapons must
-	-- retain the original UseItem AttackN / HeavyAttackN path below.
 	local inner = item.Inner
 	local info = item.Info or (inner and inner.Info)
-	local isGun = info and (
-		info.ShootCooldown ~= nil
-		or info.ShootBurst ~= nil
-		or info.ShootBurstCooldown ~= nil
-		or info.QuickShotCooldown ~= nil
-	)
-	if not knifeMode and isGun then
+	if not knifeMode then
+		-- Non-knife attacks need both the native client shooting input and the
+		-- AttackN UseItem action sent below; do not return after StartShooting.
 		local clientFighter = item.ClientFighter or (inner and inner.ClientFighter)
 		local input = clientFighter and clientFighter.Input
 		if type(input) ~= "function" then
-			rage._nativeAttackError = "native ClientFighter:Input unavailable"
+			ridge._nativeAttackError = "native ClientFighter:Input unavailable"
 			return false
 		end
-
 		ensureSilentHooks()
 		local previousTarget = silentHookState.target
 		silentHookState.target = targetPart
 		local okInput, inputResult = pcall(input, clientFighter, "StartShooting")
 		silentHookState.target = previousTarget
 		if not okInput then
-			rage._nativeAttackError = "native ClientFighter input failed: " .. tostring(inputResult)
+			ridge._nativeAttackError = "native ClientFighter input failed: " .. tostring(inputResult)
 			return false
 		end
 		if inputResult == false then
-			rage._nativeAttackError = "native input dispatcher rejected StartShooting"
+			ridge._nativeAttackError = "native input dispatcher rejected StartShooting"
 			return false
 		end
-
-		rage._nativeAttackError = nil
-		local burst = math.max(tonumber(info and info.ShootBurst) or 1, 1)
-		local burstCooldown = tonumber(info and info.ShootBurstCooldown) or 0
-		local cooldown = (burst - 1) * burstCooldown
-			+ math.max(tonumber(info and info.ShootCooldown) or 0, burstCooldown)
-		if tostring(rage._equippedWeapon or item.Name or "") == "Revolver"
-			and tonumber(info and info.QuickShotCooldown) then
-			cooldown = tonumber(info.QuickShotCooldown)
-		end
-		rage._ragebotNextNativeAttackAt = now + math.max(0.04, cooldown)
-		return true
 	end
 
 	if type(item.Get) ~= "function" then return false end
@@ -7081,9 +7061,18 @@ state.ragebot.fireNativeAttack = function()
 	rage._nativeAttackError = nil
 	local delay = 1 / 60
 	if knifeMode then
-		local info = item.Info
 		local heavyCooldown = info and tonumber(info.HeavyAttackCooldown) or 0.4
 		delay = math.max(0.05, heavyCooldown * 0.75)
+	else
+		local burst = math.max(tonumber(info and info.ShootBurst) or 1, 1)
+		local burstCooldown = tonumber(info and info.ShootBurstCooldown) or 0
+		local cooldown = (burst - 1) * burstCooldown
+			+ math.max(tonumber(info and info.ShootCooldown) or 0, burstCooldown)
+		if tostring(rage._equippedWeapon or item.Name or "") == "Revolver"
+			and tonumber(info and info.QuickShotCooldown) then
+			cooldown = tonumber(info.QuickShotCooldown)
+		end
+		delay = math.max(0.04, cooldown)
 	end
 	rage._ragebotNextNativeAttackAt = now + delay
 	return true
