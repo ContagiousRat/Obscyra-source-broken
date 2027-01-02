@@ -6957,7 +6957,7 @@ state.ragebot.fireNativeAttack = function()
 		local clientFighter = item.ClientFighter or (inner and inner.ClientFighter)
 		local input = clientFighter and clientFighter.Input
 		if type(input) ~= "function" then
-			ridge._nativeAttackError = "native ClientFighter:Input unavailable"
+			rage._nativeAttackError = "native ClientFighter:Input unavailable"
 			return false
 		end
 		ensureSilentHooks()
@@ -6966,11 +6966,11 @@ state.ragebot.fireNativeAttack = function()
 		local okInput, inputResult = pcall(input, clientFighter, "StartShooting")
 		silentHookState.target = previousTarget
 		if not okInput then
-			ridge._nativeAttackError = "native ClientFighter input failed: " .. tostring(inputResult)
+			rage._nativeAttackError = "native ClientFighter input failed: " .. tostring(inputResult)
 			return false
 		end
 		if inputResult == false then
-			ridge._nativeAttackError = "native input dispatcher rejected StartShooting"
+			rage._nativeAttackError = "native input dispatcher rejected StartShooting"
 			return false
 		end
 	end
