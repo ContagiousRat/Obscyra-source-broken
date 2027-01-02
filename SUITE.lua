@@ -8260,9 +8260,9 @@ state.ragebot.step = function()
 		local attackElapsed = now - (tonumber(state.ragebot._ragebotAttackStartedAt) or now)
 		local roundStartCFrame = state.ragebot._roundStartCFrame
 		if attackElapsed >= 0 and attackElapsed < 0.005 and roundStartCFrame then
-			local serverAboveTarget = CFrame.new(targetRoot.Position + Vector3.new(0, 5000000, 0)) * roundStartCFrame.Rotation
+			local serverRoundStartCFrame = roundStartCFrame
 			pcall(function()
-				state.ragebot.pivotTo(root, roundStartCFrame, serverAboveTarget)
+				state.ragebot.pivotTo(root, roundStartCFrame, serverRoundStartCFrame)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end)
 		else
