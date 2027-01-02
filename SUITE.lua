@@ -6763,11 +6763,18 @@ state.ragebot._serverCFrameController = nil
 state.ragebot._serverCFrameCharacter = nil
 
 state.ragebot.resolveCharacterController = function()
-	local controller = state.ragebot._fighterController
-	if not controller then
+	local rage = state.ragebot
+	local controller = rage._fighterController
+	local function hasGetFighter(candidate)
+		local ok, method = pcall(function() return candidate and candidate.GetFighter end)
+		return ok and type(method) == "function"
+	end
+	if not hasGetFighter(controller) then
+		controller = nil
 		pcall(function()
 			local globalEnv = type(getgenv) == "function" and getgenv() or nil
-			controller = globalEnv and rawget(globalEnv, "FighterController") or nil
+			local candidate = globalEnv and rawget(globalEnv, "FighterController") or nil
+			if hasGetFighter(candidate) then controller = candidate end
 		end)
 	end
 	if not controller then
@@ -6775,26 +6782,43 @@ state.ragebot.resolveCharacterController = function()
 			local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
 			local controllers = scripts and scripts:FindFirstChild("Controllers")
 			local module = controllers and controllers:FindFirstChild("FighterController")
-			if module then controller = module:IsA("ModuleScript") and require(module) or module end
+			if module then
+				local candidate = module:IsA("ModuleScript") and require(module) or module
+				if hasGetFighter(candidate) then controller = candidate end
+			end
 		end)
 	end
-	if not controller or type(controller.GetFighter) ~= "function" then return nil end
-	state.ragebot._fighterController = controller
-	local ok, fighter = pcall(function() return controller:GetFighter(LocalPlayer) end)
-	if not ok or type(fighter) ~= "table" then return nil end
+	if not controller then return nil, "FighterController module/global not found" end
+	rage._fighterController = controller
 
-	-- Kicia's FighterController wrapper exposes CharacterController through Inner.
-	-- Some game builds expose the same context directly, so accept that shape too.
-	local inner = fighter.Inner or fighter
-	local characterController = inner and inner.CharacterController
-	if not characterController then return nil end
-	local setter, getter, clientGetter
-	pcall(function()
-		setter = characterController.SetServerCFrame
-		getter = characterController.GetServerCFrame
-		clientGetter = characterController.GetClientCFrame
+	-- Do not assume the game wrapper is a Lua table: executor/game objects may
+	-- expose userdata-like proxies. Read every layer defensively instead.
+	local gotFighter, fighter = pcall(function()
+		return controller:GetFighter(LocalPlayer)
 	end)
-	if type(setter) ~= "function" or type(getter) ~= "function" then return nil end
+	if not gotFighter or fighter == nil then
+		return nil, "GetFighter(LocalPlayer) returned no fighter"
+	end
+	local gotInner, inner = pcall(function() return fighter.Inner end)
+	if not gotInner or inner == nil then inner = fighter end
+	local gotCharacterController, characterController = pcall(function()
+		return inner.CharacterController
+	end)
+	if (not gotCharacterController or characterController == nil) and inner ~= fighter then
+		gotCharacterController, characterController = pcall(function()
+			return fighter.CharacterController
+		end)
+	end
+	if not gotCharacterController or characterController == nil then
+		return nil, "fighter.Inner.CharacterController missing"
+	end
+
+	local gotMethods, setter, getter = pcall(function()
+		return characterController.SetServerCFrame, characterController.GetServerCFrame
+	end)
+	if not gotMethods or type(setter) ~= "function" or type(getter) ~= "function" then
+		return nil, "CharacterController CFrame methods missing"
+	end
 	return characterController
 end
 
@@ -6898,9 +6922,9 @@ state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
-	local controller = rage.resolveCharacterController()
+	local controller, resolveError = rage.resolveCharacterController()
 	if not controller then
-		serverVoidSetError("FighterController / CharacterController unavailable")
+		serverVoidSetError(resolveError or "FighterController / CharacterController unavailable")
 		return
 	end
 
