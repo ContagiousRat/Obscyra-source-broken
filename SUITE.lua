@@ -8050,6 +8050,18 @@ state.ragebot.step = function()
 		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp((currentPingSeconds * 1000 + 20 < 100) and math.random(100, 127) or (currentPingSeconds * 1000 + 20), 80, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 
+	local adaptMode = state.ragebot.adapt == true
+	local pingBasedAttackInterval = currentPingSeconds * 1000 + 20
+	if adaptMode and pingBasedAttackInterval < 150 then
+		pingBasedAttackInterval = math.random(150, 162)
+	end
+	local adaptiveAttackInterval = adaptMode
+		and math.clamp(pingBasedAttackInterval, 80, 5000)
+		or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
+	local adaptiveHideInterval = adaptMode
+		and math.random(493, 2101)
+		or math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
+
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
 	local currentAmmoTool = state.ragebot._equippedTool
 	local ammoWeaponChanged = currentAmmoTool ~= state.ragebot._lastAmmoTool
@@ -8120,17 +8132,6 @@ state.ragebot.step = function()
 		state.ragebot.ragebotSetClickSpam(false)
 	end
 
-	local adaptMode = state.ragebot.adapt == true
-	local pingBasedAttackInterval = currentPingSeconds * 1000 + 20
-	if adaptMode and pingBasedAttackInterval < 150 then
-		pingBasedAttackInterval = math.random(150, 162)
-	end
-	local adaptiveAttackInterval = adaptMode
-		and math.clamp(pingBasedAttackInterval, 80, 5000)
-		or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 80, 0, 5000)
-	local adaptiveHideInterval = adaptMode
-		and math.random(493, 2101)
-		or math.clamp(tonumber(state.ragebot.hideIntervalMs) or 0, 0, 5000)
 	-- A target ForceField takes priority over the timed cycle: remain hidden
 	-- for as long as it exists, then begin an attack interval immediately.
 	local targetCharacter = targetRoot and targetRoot.Parent
