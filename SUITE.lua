@@ -6949,13 +6949,18 @@ state.ragebot.fireNativeAttack = function()
 
 	local knifeMode = rage.knifeBackstab == true
 
-	-- Guns must go through the game's ClientFighter input dispatcher. The
-	-- reference build confirms that dispatching StartShooting through
-	-- ClientFighter:Input is what actually creates the native shot/ammo update;
-	-- sending StartShooting as a standalone UseItem remote action is not enough.
-	if not knifeMode then
-		local inner = item.Inner
-		local info = item.Info or (inner and inner.Info)
+	-- Only ranged weapons with shooting-specific cooldown metadata use the
+	-- ClientFighter shooting dispatcher. Knives and other melee weapons must
+	-- retain the original UseItem AttackN / HeavyAttackN path below.
+	local inner = item.Inner
+	local info = item.Info or (inner and inner.Info)
+	local isGun = info and (
+		info.ShootCooldown ~= nil
+		or info.ShootBurst ~= nil
+		or info.ShootBurstCooldown ~= nil
+		or info.QuickShotCooldown ~= nil
+	)
+	if not knifeMode and isGun then
 		local clientFighter = item.ClientFighter or (inner and inner.ClientFighter)
 		local input = clientFighter and clientFighter.Input
 		if type(input) ~= "function" then
