@@ -6935,7 +6935,10 @@ end
 state.ragebot.fireNativeAttack = function()
 	local rage = state.ragebot
 	local now = tick()
-	if now < (tonumber(rage._ragebotNextNativeAttackAt) or 0) then return false end
+	local knifeMode = rage.knifeBackstab == true
+	-- Knife swings keep their heavy-attack cooldown. Non-knife attacks are
+	-- dispatched on every 5 ms click-spam loop iteration.
+	if knifeMode and now < (tonumber(rage._ragebotNextNativeAttackAt) or 0) then return false end
 
 	local item = rage._equippedTool
 	if not item then return false end
@@ -6946,8 +6949,6 @@ state.ragebot.fireNativeAttack = function()
 		if not targetRoot or not targetRoot.Parent or not targetRoot:IsA("BasePart") then return false end
 		targetPart = targetRoot
 	end
-
-	local knifeMode = rage.knifeBackstab == true
 
 	local inner = item.Inner
 	local info = item.Info or (inner and inner.Info)
@@ -7064,15 +7065,8 @@ state.ragebot.fireNativeAttack = function()
 		local heavyCooldown = info and tonumber(info.HeavyAttackCooldown) or 0.4
 		delay = math.max(0.05, heavyCooldown * 0.75)
 	else
-		local burst = math.max(tonumber(info and info.ShootBurst) or 1, 1)
-		local burstCooldown = tonumber(info and info.ShootBurstCooldown) or 0
-		local cooldown = (burst - 1) * burstCooldown
-			+ math.max(tonumber(info and info.ShootCooldown) or 0, burstCooldown)
-		if tostring(rage._equippedWeapon or item.Name or "") == "Revolver"
-			and tonumber(info and info.QuickShotCooldown) then
-			cooldown = tonumber(info.QuickShotCooldown)
-		end
-		delay = math.max(0.04, cooldown)
+		-- The non-knife path is paced by the click-spam loop at 5 ms.
+		delay = 0.005
 	end
 	rage._ragebotNextNativeAttackAt = now + delay
 	return true
