@@ -7244,7 +7244,8 @@ state.ragebot.teleportToNearestEnemyPart = function(root, character, targetRoot)
 	-- Noclip before moving; pivot the entire avatar to the part center and
 	-- clear linear/angular velocity on every frame of the attack interval.
 	state.ragebot.ragebotSetNoclip(true, character)
-	local destination = state.ragebot.attackPartCFrame(part)
+	local attackRotation = state.ragebot._ragebotAttackRotation or root.CFrame.Rotation
+	local destination = CFrame.new(part.Position) * attackRotation
 	local moved = pcall(function()
 		state.ragebot.pivotTo(root, destination)
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -7528,7 +7529,8 @@ state.ragebot.teleportAboveEnemy = function(root, targetRoot)
 	local verticalOffset = math.clamp(tonumber(state.ragebot.distanceFromPlayer) or 3, -10, 30)
 	local destination = targetRoot.Position + Vector3.new(0, verticalOffset, 0)
 	local ok = pcall(function()
-		local targetCFrame = CFrame.lookAt(destination, destination + root.CFrame.LookVector)
+		local attackRotation = state.ragebot._ragebotAttackRotation or root.CFrame.Rotation
+		local targetCFrame = CFrame.new(destination) * attackRotation
 		state.ragebot.pivotTo(root, targetCFrame)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end)
@@ -7554,7 +7556,8 @@ state.ragebot.teleportBehindEnemy = function(root, targetRoot)
 	-- rather than inside the target's root part.
 	local behindDistance = (targetRoot.Size.Z + root.Size.Z) * 0.5 + 0.15
 	local destination = targetRoot.Position - targetRoot.CFrame.LookVector * behindDistance
-	local targetTransform = CFrame.new(destination) * targetRoot.CFrame.Rotation
+	local attackRotation = state.ragebot._ragebotAttackRotation or root.CFrame.Rotation
+	local targetTransform = CFrame.new(destination) * attackRotation
 	local ok = pcall(function()
 		-- Pivot the full character model to the backstab transform.
 		local character = root:FindFirstAncestorOfClass("Model")
@@ -8334,6 +8337,14 @@ state.ragebot.step = function()
 			adaptiveHideInterval = adaptMode and math.random(493, 2101) or adaptiveHideInterval
 			state.ragebot._ragebotPhaseEndsAt = now + adaptiveHideInterval / 1000
 		end
+	end
+
+	-- Capture one avatar orientation per attack interval. Repeated attack positioning
+	-- may change position, but must not keep replacing the player's facing direction.
+	if state.ragebot._ragebotPhase == "attack"
+		and state.ragebot._ragebotAttackRotationStartedAt ~= state.ragebot._ragebotAttackStartedAt then
+		state.ragebot._ragebotAttackRotation = root.CFrame.Rotation
+		state.ragebot._ragebotAttackRotationStartedAt = state.ragebot._ragebotAttackStartedAt
 	end
 
 	if state.ragebot._ragebotPhase == "hide" then
