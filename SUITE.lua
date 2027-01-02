@@ -8027,7 +8027,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 	if not state.ragebot._ragebotWasActive then
 		if not state.ragebot._ragebotOriginalCFrame then
@@ -8042,7 +8042,7 @@ state.ragebot.step = function()
 		state.ragebot._ragebotAttackIntroUntil = now + 0.001
 		state.ragebot._ragebotAttackFireAfter = now + currentPingSeconds
 		state.ragebot._ragebotAttackPart = nil
-		state.ragebot._ragebotPhaseEndsAt = now + math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000) / 1000
+		state.ragebot._ragebotPhaseEndsAt = now + (state.ragebot.adapt == true and math.clamp(currentPingSeconds * 1000 + 20, 20, 5000) or math.clamp(tonumber(state.ragebot.attackIntervalMs) or 0, 0, 5000)) / 1000
 	end
 
 	state.ragebot._ammoCount = state.ragebot.readAmmo()
