@@ -6822,6 +6822,26 @@ state.ragebot.clearServerCFrame = function()
 	end)
 end
 
+-- Test hotkey: submit a server-only CFrame 5,000,000 studs above the current root.
+-- This deliberately does not PivotTo or otherwise move the locally rendered character.
+state.ragebot.testServerVoidTeleport = function()
+	if not state.ragebot.enabled then return false, "Ragebot is disabled" end
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then return false, "Character root is unavailable" end
+	local characterController = state.ragebot.resolveCharacterController()
+	if not characterController then return false, "CharacterController.SetServerCFrame is unavailable" end
+	local destination = CFrame.new(root.Position + Vector3.new(0, 5000000, 0)) * root.CFrame.Rotation
+	local ok, err = pcall(function()
+		characterController:SetServerCFrame(destination)
+	end)
+	if not ok then return false, tostring(err) end
+	state.ragebot._serverCFrameController = characterController
+	state.ragebot._serverCFrameCharacter = character
+	state.ragebot._serverCFrameGeneration += 1
+	return true
+end
+
 state.ragebot.ragebotSetMouseHeld = function(held)
 	if state.ragebot._ragebotMouseHeld == held then return end
 	local mousePosition = UserInputService:GetMouseLocation()
@@ -8208,6 +8228,15 @@ connect(UserInputService.InputBegan, function(input)
 	end
 
 	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+
+	-- J: server-CFrame-only test teleport; Ragebot must be enabled.
+	if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.J then
+		if state.ragebot.enabled then
+			local ok, err = state.ragebot.testServerVoidTeleport()
+			if not ok then suiteLog("J server-CFrame test failed: " .. tostring(err)) end
+		end
 		return
 	end
 
