@@ -6970,24 +6970,24 @@ state.ragebot.fireNativeAttack = function()
 	local function serializeCFrame(value)
 		local rx, ry, rz = value:ToOrientation()
 		return {
-			["\${n}"] = value.X,
-			["\${n}"] = value.Y,
-			["\${n}"] = value.Z,
-			["\${n}"] = rx,
-			["\${n}"] = ry,
-			["\${n}"] = rz,
+			["\0"] = value.X,
+			["\1"] = value.Y,
+			["\2"] = value.Z,
+			["\3"] = rx,
+			["\4"] = ry,
+			["\5"] = rz,
 		}
 	end
 
 	local encodedPosition = {
-		["\${n}"] = serializeCFrame(attackCFrame),
-		["\${n}"] = serializeCFrame(attackCFrame + Vector3.one * 0.01),
-		["\${n}"] = targetPart,
-		["\${n}"] = serializeCFrame(CFrame.new(math.random() * 0.1, math.random() * 0.1, math.random() * 0.1)),
+		["\0"] = serializeCFrame(attackCFrame),
+		["\1"] = serializeCFrame(attackCFrame + Vector3.one * 0.01),
+		["\2"] = targetPart,
+		["\3"] = serializeCFrame(CFrame.new(math.random() * 0.1, math.random() * 0.1, math.random() * 0.1)),
 	}
 	local actionArguments = {
-		["\${n}"] = encodedPosition,
-		["\${n}"] = nil,
+		["\1"] = encodedPosition,
+		["\2"] = nil,
 	}
 
 	local replicated = game:GetService("ReplicatedStorage")
@@ -7020,7 +7020,7 @@ state.ragebot.fireNativeAttack = function()
 	local okAction, actionEnum = pcall(enumLibrary.ToEnum, enumLibrary, actionName)
 	local okAnimation, animationEnum = pcall(enumLibrary.ToEnum, enumLibrary, animationName)
 	if not okAction or not okAnimation or actionEnum == nil or animationEnum == nil then return false end
-	actionArguments["\${n}"] = animationEnum
+	actionArguments["\2"] = animationEnum
 
 	local okFire, fireError = pcall(function()
 		useItemRemote:FireServer(objectId, actionEnum, actionArguments, nil)
