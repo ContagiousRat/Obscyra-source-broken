@@ -6755,7 +6755,6 @@ state.ragebot._serverCFrameController = nil
 state.ragebot._serverCFrameCharacter = nil
 
 state.ragebot.resolveCharacterController = function()
-	local character = LocalPlayer.Character
 	local controller = state.ragebot._fighterController
 	if not controller then
 		pcall(function()
@@ -6768,23 +6767,27 @@ state.ragebot.resolveCharacterController = function()
 			local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
 			local controllers = scripts and scripts:FindFirstChild("Controllers")
 			local module = controllers and controllers:FindFirstChild("FighterController")
-			if module then
-				controller = module:IsA("ModuleScript") and require(module) or module
-			end
+			if module then controller = module:IsA("ModuleScript") and require(module) or module end
 		end)
 	end
-	if not controller then return nil end
+	if not controller or type(controller.GetFighter) ~= "function" then return nil end
 	state.ragebot._fighterController = controller
-	local ok, fighter = pcall(function()
-		return controller:GetFighter(LocalPlayer)
-	end)
-	if not ok or not fighter then return nil end
-	local inner = fighter.Inner
+	local ok, fighter = pcall(function() return controller:GetFighter(LocalPlayer) end)
+	if not ok or type(fighter) ~= "table" then return nil end
+
+	-- Kicia's FighterController wrapper exposes CharacterController through Inner.
+	-- Some game builds expose the same context directly, so accept that shape too.
+	local inner = fighter.Inner or fighter
 	local characterController = inner and inner.CharacterController
 	if not characterController then return nil end
-	local setter
-	pcall(function() setter = characterController.SetServerCFrame end)
-	return type(setter) == "function" and characterController or nil
+	local setter, getter, clientGetter
+	pcall(function()
+		setter = characterController.SetServerCFrame
+		getter = characterController.GetServerCFrame
+		clientGetter = characterController.GetClientCFrame
+	end)
+	if type(setter) ~= "function" or type(getter) ~= "function" then return nil end
+	return characterController
 end
 
 state.ragebot.pivotTo = function(root, destination, serverDestination)
@@ -6835,38 +6838,92 @@ state.ragebot.clearServerCFrame = function()
 	end)
 end
 
--- Independent server-only void position. Reassert every Heartbeat while enabled;
--- the local character is never PivotTo'd by this feature.
+-- Kicia root-desync lifecycle: SetServerCFrame stores the server CFrame;
+-- the game's own CharacterController:HeartbeatUpdate applies it, and Kicia's
+-- RenderStep callback restores the saved client CFrame. Set it once per
+-- character/controller, not every Heartbeat (which would overwrite the saved
+-- client CFrame while the game's desync cycle is running).
+state.ragebot._serverVoidAppliedController = nil
+state.ragebot._serverVoidAppliedCharacter = nil
+state.ragebot._serverVoidAppliedCFrame = nil
+state.ragebot._serverVoidLastError = nil
+
 state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
-	if not state.ragebot.serverVoidEnabled then
-		if state.ragebot._serverVoidWasEnabled then
-			local controller = state.ragebot._serverCFrameController
-			if controller then pcall(function() controller:SetServerCFrame(nil) end) end
-			state.ragebot._serverVoidWasEnabled = false
-			state.ragebot._serverVoidOrigin = nil
-			state.ragebot._serverCFrameController = nil
-			state.ragebot._serverCFrameCharacter = nil
+	local rage = state.ragebot
+	local appliedController = rage._serverVoidAppliedController
+	if not rage.serverVoidEnabled then
+		if appliedController then
+			pcall(function() appliedController:SetServerCFrame(nil) end)
+		end
+		rage._serverVoidAppliedController = nil
+		rage._serverVoidAppliedCharacter = nil
+		rage._serverVoidAppliedCFrame = nil
+		rage._serverVoidWasEnabled = false
+		rage._serverVoidOrigin = nil
+		if rage._serverCFrameController == appliedController then
+			rage._serverCFrameController = nil
+			rage._serverCFrameCharacter = nil
 		end
 		return
 	end
+
 	local character = LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
-	if not state.ragebot._serverVoidOrigin then
-		state.ragebot._serverVoidOrigin = root.Position
+
+	local controller = rage.resolveCharacterController()
+	if not controller then
+		rage._serverVoidLastError = "FighterController / CharacterController unavailable"
+		return
 	end
-	local characterController = state.ragebot.resolveCharacterController()
-	if not characterController then return end
-	local destination = CFrame.new(state.ragebot._serverVoidOrigin + Vector3.new(0, 5000000, 0)) * root.CFrame.Rotation
-	local ok = pcall(function()
-		characterController:SetServerCFrame(destination)
+
+	-- If the character or controller changed (respawn/reinitialization), release
+	-- the previous root-desync object before applying the new one.
+	if appliedController and (appliedController ~= controller or rage._serverVoidAppliedCharacter ~= character) then
+		pcall(function() appliedController:SetServerCFrame(nil) end)
+		rage._serverVoidAppliedController = nil
+		rage._serverVoidAppliedCharacter = nil
+		rage._serverVoidAppliedCFrame = nil
+		appliedController = nil
+	end
+	if appliedController == controller and rage._serverVoidAppliedCharacter == character then
+		return -- Kicia's internal HeartbeatUpdate keeps applying the stored CFrame.
+	end
+
+	local clientCFrame
+	local gotClientCFrame = pcall(function()
+		clientCFrame = controller:GetClientCFrame()
 	end)
-	if ok then
-		state.ragebot._serverVoidWasEnabled = true
-		state.ragebot._serverCFrameController = characterController
-		state.ragebot._serverCFrameCharacter = character
-		state.ragebot._serverCFrameGeneration += 1
+	if not gotClientCFrame or typeof(clientCFrame) ~= "CFrame" then
+		clientCFrame = root.CFrame
 	end
+	if not rage._serverVoidOrigin then rage._serverVoidOrigin = clientCFrame.Position end
+	local destination = CFrame.new(rage._serverVoidOrigin + Vector3.new(0, 5000000, 0)) * clientCFrame.Rotation
+
+	local setOk, setError = pcall(function()
+		controller:SetServerCFrame(destination)
+	end)
+	if not setOk then
+		rage._serverVoidLastError = tostring(setError)
+		return
+	end
+
+	-- Verify the controller actually retained the requested CFrame. A pcall
+	-- alone is insufficient: Kicia's wrapper can no-op when its root context is nil.
+	local verifyOk, storedCFrame = pcall(function() return controller:GetServerCFrame() end)
+	if not verifyOk or typeof(storedCFrame) ~= "CFrame" or storedCFrame ~= destination then
+		rage._serverVoidLastError = "SetServerCFrame did not retain the requested CFrame"
+		return
+	end
+
+	rage._serverVoidAppliedController = controller
+	rage._serverVoidAppliedCharacter = character
+	rage._serverVoidAppliedCFrame = destination
+	rage._serverVoidWasEnabled = true
+	rage._serverVoidLastError = nil
+	rage._serverCFrameController = controller
+	rage._serverCFrameCharacter = character
+	rage._serverCFrameGeneration += 1
 end)
 
 state.ragebot.ragebotSetMouseHeld = function(held)
