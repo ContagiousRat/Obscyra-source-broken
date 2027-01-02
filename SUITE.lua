@@ -6754,227 +6754,160 @@ state.ragebot._ragebotRaycastParams = RaycastParams.new()
 state.ragebot._ragebotRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 state.ragebot._ragebotRaycastParams.RespectCanCollide = true
 
--- RIVALS server-CFrame bridge (Kicia-compatible).
--- Keep the existing client-side Model:PivotTo movement, then submit the exact
--- same root transform through FighterController's CharacterController.
+-- Kicia-compatible root-desync bridge.
+-- Kicia's CharacterController is a wrapper created by its own Fighters/Context
+-- registries; it is not exposed by FighterController:GetFighter(). The actual
+-- primitive is the root-part desync object, reproduced here against the live
+-- HumanoidRootPart so Suite does not depend on Kicia's private registries.
+state.ragebot._serverVoidDesync = nil
+state.ragebot._serverVoidOrigin = nil
+state.ragebot._serverVoidLastError = nil
 state.ragebot._serverCFrameGeneration = 0
 state.ragebot._serverCFrameClearPending = nil
-state.ragebot._serverCFrameController = nil
-state.ragebot._serverCFrameCharacter = nil
 
-state.ragebot.resolveCharacterController = function()
-	local rage = state.ragebot
-	local controller = rage._fighterController
-	local function hasGetFighter(candidate)
-		local ok, method = pcall(function() return candidate and candidate.GetFighter end)
-		return ok and type(method) == "function"
-	end
-	if not hasGetFighter(controller) then
-		controller = nil
-		pcall(function()
-			local globalEnv = type(getgenv) == "function" and getgenv() or nil
-			local candidate = globalEnv and rawget(globalEnv, "FighterController") or nil
-			if hasGetFighter(candidate) then controller = candidate end
-		end)
-	end
-	if not controller then
-		pcall(function()
-			local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
-			local controllers = scripts and scripts:FindFirstChild("Controllers")
-			local module = controllers and controllers:FindFirstChild("FighterController")
-			if module then
-				local candidate = module:IsA("ModuleScript") and require(module) or module
-				if hasGetFighter(candidate) then controller = candidate end
-			end
-		end)
-	end
-	if not controller then return nil, "FighterController module/global not found" end
-	rage._fighterController = controller
+local SERVER_VOID_BIND_ID = "SUITE_ServerVoid_" .. tostring(LocalPlayer.UserId)
 
-	-- Do not assume the game wrapper is a Lua table: executor/game objects may
-	-- expose userdata-like proxies. Read every layer defensively instead.
-	local gotFighter, fighter = pcall(function()
-		return controller:GetFighter(LocalPlayer)
-	end)
-	if not gotFighter or fighter == nil then
-		return nil, "GetFighter(LocalPlayer) returned no fighter"
-	end
-	local gotInner, inner = pcall(function() return fighter.Inner end)
-	if not gotInner or inner == nil then inner = fighter end
-	local gotCharacterController, characterController = pcall(function()
-		return inner.CharacterController
-	end)
-	if (not gotCharacterController or characterController == nil) and inner ~= fighter then
-		gotCharacterController, characterController = pcall(function()
-			return fighter.CharacterController
-		end)
-	end
-	if not gotCharacterController or characterController == nil then
-		return nil, "fighter.Inner.CharacterController missing"
-	end
-
-	local gotMethods, setter, getter = pcall(function()
-		return characterController.SetServerCFrame, characterController.GetServerCFrame
-	end)
-	if not gotMethods or type(setter) ~= "function" or type(getter) ~= "function" then
-		return nil, "CharacterController CFrame methods missing"
-	end
-	return characterController
-end
-
-state.ragebot.pivotTo = function(root, destination, serverDestination)
-	if not root or not root.Parent or typeof(destination) ~= "CFrame" then return false end
-	if typeof(serverDestination) ~= "CFrame" then serverDestination = destination end
-	-- When Server void is active, keep Ragebot's server-side destination at the
-	-- same 5M-stud offset while its client-side pivot continues to target locally.
-	if state.ragebot.serverVoidEnabled then
-		serverDestination = CFrame.new(serverDestination.Position + Vector3.new(0, 5000000, 0)) * serverDestination.Rotation
-	end
-	local character = root:FindFirstAncestorOfClass("Model")
-	if not character then return false end
-	-- Apply the root-part delta to the model pivot so the root lands at the
-	-- exact same CFrame as the old root.CFrame assignment.
-	local delta = destination * root.CFrame:Inverse()
-	character:PivotTo(delta * character:GetPivot())
-
-	local characterController = state.ragebot.resolveCharacterController()
-	if characterController then
-		local ok = pcall(function()
-			characterController:SetServerCFrame(serverDestination)
-		end)
-		if ok then
-			state.ragebot._serverCFrameController = characterController
-			state.ragebot._serverCFrameCharacter = character
-			state.ragebot._serverCFrameGeneration += 1
-			if state.ragebot.serverVoidEnabled then
-				state.ragebot._serverVoidAppliedController = characterController
-				state.ragebot._serverVoidAppliedCharacter = character
-				state.ragebot._serverVoidAppliedCFrame = serverDestination
-			end
-		end
-	end
-	return true
-end
-
-state.ragebot.clearServerCFrame = function()
-	-- A Ragebot phase reset must not clear the independently enabled void override.
-	if state.ragebot.serverVoidEnabled then return end
-	local characterController = state.ragebot._serverCFrameController
-	if not characterController then return end
-	local generation = state.ragebot._serverCFrameGeneration
-	if state.ragebot._serverCFrameClearPending == generation then return end
-	state.ragebot._serverCFrameClearPending = generation
-	task.spawn(function()
-		-- Wait across two ticks so the game's own HeartbeatUpdate has run
-		-- before clearing the override, regardless of signal callback ordering.
-		RunService.Heartbeat:Wait()
-		RunService.Heartbeat:Wait()
-		if state.ragebot._serverCFrameGeneration == generation then
-			pcall(function() characterController:SetServerCFrame(nil) end)
-			if state.ragebot._serverCFrameController == characterController then
-				state.ragebot._serverCFrameController = nil
-				state.ragebot._serverCFrameCharacter = nil
-			end
-		end
-		if state.ragebot._serverCFrameClearPending == generation then
-			state.ragebot._serverCFrameClearPending = nil
-		end
-	end)
-end
-
--- Kicia root-desync lifecycle: SetServerCFrame stores the server CFrame;
--- the game's own CharacterController:HeartbeatUpdate applies it, and Kicia's
--- RenderStep callback restores the saved client CFrame. Set it once per
--- character/controller, not every Heartbeat (which would overwrite the saved
--- client CFrame while the game's desync cycle is running).
-state.ragebot._serverVoidAppliedController = nil
-state.ragebot._serverVoidAppliedCharacter = nil
-state.ragebot._serverVoidAppliedCFrame = nil
-state.ragebot._serverVoidLastError = nil
 local function serverVoidSetError(message)
 	local rage = state.ragebot
-	if rage._serverVoidLastError ~= message and type(warn) == "function" then
+	if rage._serverVoidLastError ~= message and message and type(warn) == "function" then
 		warn("[SUITE] Server void: " .. tostring(message))
 	end
 	rage._serverVoidLastError = message
 end
 
+local function serverVoidRenderRestore(desync)
+	local oldCFrame = desync and desync._oldCFrame
+	if oldCFrame ~= nil then
+		local root = desync._rootPart
+		if root and root.Parent then
+			pcall(function() root.CFrame = oldCFrame end)
+		end
+		desync._oldCFrame = nil
+	end
+end
+
+local function serverVoidDestroyDesync()
+	local rage = state.ragebot
+	local desync = rage._serverVoidDesync
+	if not desync then return end
+	-- Match Kicia's SetServerCFrame(nil) / Destroy restoration order.
+	desync._cframe = nil
+	serverVoidRenderRestore(desync)
+	pcall(function() RunService:UnbindFromRenderStep(SERVER_VOID_BIND_ID) end)
+	rage._serverVoidDesync = nil
+end
+
+local function serverVoidCreateDesync(root)
+	serverVoidDestroyDesync()
+	local desync = {
+		_rootPart = root,
+		_cframe = nil,
+		_oldCFrame = nil,
+	}
+	-- Kicia binds this at RenderPriority.First. It restores the saved client
+	-- transform and clears the snapshot after the Heartbeat-side application.
+	local ok, err = pcall(function()
+		RunService:BindToRenderStep(SERVER_VOID_BIND_ID, Enum.RenderPriority.First.Value, function()
+			serverVoidRenderRestore(desync)
+		end)
+	end)
+	if not ok then return nil, "RenderStep bind failed: " .. tostring(err) end
+	rage = state.ragebot
+	rage._serverVoidDesync = desync
+	return desync
+end
+
+local function serverVoidSetCFrame(desync, cframe)
+	if not desync then return false end
+	desync._cframe = cframe
+	local oldCFrame = desync._oldCFrame
+	if oldCFrame ~= nil then
+		local root = desync._rootPart
+		if root and root.Parent then
+			local ok = pcall(function() root.CFrame = cframe or oldCFrame end)
+			return ok
+		end
+	end
+	return true
+end
+
+local function serverVoidHeartbeatUpdate(desync)
+	if not desync or desync._cframe == nil then return end
+	local root = desync._rootPart
+	if not root or not root.Parent then return end
+	if desync._oldCFrame == nil then
+		desync._oldCFrame = root.CFrame
+	end
+	root.CFrame = desync._cframe
+end
+
+state.ragebot.pivotTo = function(root, destination, serverDestination)
+	if not root or not root.Parent or typeof(destination) ~= "CFrame" then return false end
+	local character = root:FindFirstAncestorOfClass("Model")
+	if not character then return false end
+	local delta = destination * root.CFrame:Inverse()
+	character:PivotTo(delta * character:GetPivot())
+	-- While void is active, keep the desync target in step with Ragebot's
+	-- requested server transform. The Heartbeat handler owns the actual cycle.
+	if state.ragebot.serverVoidEnabled and typeof(serverDestination) == "CFrame" then
+		local desync = state.ragebot._serverVoidDesync
+		if desync then serverVoidSetCFrame(desync, serverDestination) end
+	end
+	return true
+end
+
+state.ragebot.clearServerCFrame = function()
+	if state.ragebot.serverVoidEnabled then return end
+	serverVoidDestroyDesync()
+end
+
+-- Exact Kicia root-desync cycle: Heartbeat snapshots the client CFrame once
+-- and applies the stored target; RenderStep restores the snapshot and clears it.
 state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
 	local rage = state.ragebot
-	local appliedController = rage._serverVoidAppliedController
 	if not rage.serverVoidEnabled then
-		if appliedController then
-			pcall(function() appliedController:SetServerCFrame(nil) end)
-		end
-		rage._serverVoidAppliedController = nil
+		serverVoidDestroyDesync()
+		rage._serverVoidOrigin = nil
 		rage._serverVoidAppliedCharacter = nil
 		rage._serverVoidAppliedCFrame = nil
-		rage._serverVoidWasEnabled = false
-		rage._serverVoidOrigin = nil
-		if rage._serverCFrameController == appliedController then
-			rage._serverCFrameController = nil
-			rage._serverCFrameCharacter = nil
-		end
+		serverVoidSetError(nil)
 		return
 	end
 
 	local character = LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-
-	local controller, resolveError = rage.resolveCharacterController()
-	if not controller then
-		serverVoidSetError(resolveError or "FighterController / CharacterController unavailable")
+	if not root then
+		serverVoidDestroyDesync()
+		rage._serverVoidOrigin = nil
 		return
 	end
 
-	-- If the character or controller changed (respawn/reinitialization), release
-	-- the previous root-desync object before applying the new one.
-	if appliedController and (appliedController ~= controller or rage._serverVoidAppliedCharacter ~= character) then
-		pcall(function() appliedController:SetServerCFrame(nil) end)
-		rage._serverVoidAppliedController = nil
-		rage._serverVoidAppliedCharacter = nil
+	local desync = rage._serverVoidDesync
+	if not desync or desync._rootPart ~= root then
+		desync = nil
+		local createError
+		desync, createError = serverVoidCreateDesync(root)
+		if not desync then
+			serverVoidSetError(createError or "Could not initialize root desync")
+			return
+		end
+		rage._serverVoidOrigin = root.Position
+		rage._serverVoidAppliedCharacter = character
 		rage._serverVoidAppliedCFrame = nil
-		appliedController = nil
-	end
-	if appliedController == controller and rage._serverVoidAppliedCharacter == character then
-		return -- Kicia's internal HeartbeatUpdate keeps applying the stored CFrame.
+		local clientCFrame = root.CFrame
+		local destination = CFrame.new(rage._serverVoidOrigin + Vector3.new(0, 5000000, 0)) * clientCFrame.Rotation
+		serverVoidSetCFrame(desync, destination)
+		rage._serverVoidAppliedCFrame = destination
+		rage._serverCFrameGeneration += 1
 	end
 
-	local clientCFrame
-	local gotClientCFrame = pcall(function()
-		clientCFrame = controller:GetClientCFrame()
-	end)
-	if not gotClientCFrame or typeof(clientCFrame) ~= "CFrame" then
-		clientCFrame = root.CFrame
-	end
-	if not rage._serverVoidOrigin then rage._serverVoidOrigin = clientCFrame.Position end
-	local destination = CFrame.new(rage._serverVoidOrigin + Vector3.new(0, 5000000, 0)) * clientCFrame.Rotation
-
-	local setOk, setError = pcall(function()
-		controller:SetServerCFrame(destination)
-	end)
-	if not setOk then
-		serverVoidSetError(tostring(setError))
+	local ok, err = pcall(serverVoidHeartbeatUpdate, desync)
+	if not ok then
+		serverVoidSetError("HeartbeatUpdate failed: " .. tostring(err))
+		serverVoidDestroyDesync()
 		return
 	end
-
-	-- Verify the controller actually retained the requested CFrame. A pcall
-	-- alone is insufficient: Kicia's wrapper can no-op when its root context is nil.
-	local verifyOk, storedCFrame = pcall(function() return controller:GetServerCFrame() end)
-	if not verifyOk or typeof(storedCFrame) ~= "CFrame" or storedCFrame ~= destination then
-		serverVoidSetError("SetServerCFrame did not retain the requested CFrame")
-		return
-	end
-
-	rage._serverVoidAppliedController = controller
-	rage._serverVoidAppliedCharacter = character
-	rage._serverVoidAppliedCFrame = destination
-	rage._serverVoidWasEnabled = true
 	serverVoidSetError(nil)
-	rage._serverCFrameController = controller
-	rage._serverCFrameCharacter = character
-	rage._serverCFrameGeneration += 1
 end)
 
 state.ragebot.ragebotSetMouseHeld = function(held)
