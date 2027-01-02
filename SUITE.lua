@@ -8424,6 +8424,14 @@ state.ragebot.step = function()
 		-- Keep every character part non-collidable for the entire attack interval,
 		-- including the intro window and all attack positioning modes.
 		state.ragebot.ragebotSetNoclip(true, character)
+		-- Reuse the existing ViewportSize-based Silent Aim redirection for the
+		-- entire attack interval, including the first 5 ms intro window.
+		ensureSilentHooks()
+		silentHookState.ragebotTarget = getAimPart(
+			targetRoot.Parent,
+			state.silent.targetPartIndex,
+			crosshairPosition()
+		) or targetRoot
 		-- First 5 ms: local pivot returns to the logged round-start transform;
 		-- the independent server-CFrame channel remains above the current target.
 		local attackElapsed = now - (tonumber(state.ragebot._ragebotAttackStartedAt) or now)
@@ -8435,14 +8443,6 @@ state.ragebot.step = function()
 				root.AssemblyLinearVelocity = Vector3.zero
 			end)
 		else
-		-- Reuse the existing ViewportSize-based Silent Aim redirection while
-		-- Ragebot is in its attack phase, using Silent Aim's configured target part.
-		ensureSilentHooks()
-		silentHookState.ragebotTarget = getAimPart(
-			targetRoot.Parent,
-			state.silent.targetPartIndex,
-			crosshairPosition()
-		) or targetRoot
 		if state.ragebot.knifeBackstab then
 			state.ragebot._ragebotAttackIntroPending = false
 			state.ragebot.teleportBehindEnemy(root, targetRoot)
