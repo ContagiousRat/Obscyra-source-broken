@@ -557,6 +557,7 @@ local function unload()
 	env.__SuiteTeleportQueueRegistered = nil
 
 	-- Disable all features before removing their UI and connections.
+	if state.ragebot.positionGuardStop then pcall(state.ragebot.positionGuardStop) end
 	state.combat.enabled = false
 	state.silent.enabled = false
 	state.rapidFire.enabled = false
@@ -7557,7 +7558,89 @@ state.ragebot.readAmmo = function()
 	return count
 end
 
+-- Attack/hide-scoped position write guard. Hooks remain installed as pass-through
+-- after the cycle ends because executor metamethod hooks cannot be reliably unhooked.
+;(function()
+	local env = (getgenv and getgenv()) or _G
+	local guardState = env.__SuitePositionGuard
+	if type(guardState) ~= "table" then
+		guardState = { hooked = false, active = false, blocked = 0 }
+		env.__SuitePositionGuard = guardState
+	end
+	guardState.active = false
+	guardState.character = LocalPlayer.Character
+	local partKeys = {
+		CFrame = true, Position = true, Orientation = true, Rotation = true,
+		Velocity = true, RotVelocity = true, AssemblyLinearVelocity = true,
+		AssemblyAngularVelocity = true, Anchored = true,
+	}
+	local humanoidKeys = { Sit = true, PlatformStand = true }
+	local blockedMethods = {
+		PivotTo = true, SetPrimaryPartCFrame = true, MoveTo = true, TranslateBy = true,
+		ApplyImpulse = true, ApplyAngularImpulse = true, ApplyImpulseAtPosition = true,
+	}
+	local isA, isDescendantOf = game.IsA, game.IsDescendantOf
+	local wrap = typeof(newcclosure) == "function" and newcclosure or function(fn) return fn end
+	local canHook = typeof(hookmetamethod) == "function"
+		and typeof(checkcaller) == "function" and typeof(getnamecallmethod) == "function"
+	if canHook and not guardState.hooked then
+		local ok, err = pcall(function()
+			local oldNewIndex, oldNamecall
+			oldNewIndex = hookmetamethod(game, "__newindex", wrap(function(object, key, value)
+				if guardState.active and not checkcaller() and partKeys[key]
+					and typeof(object) == "Instance" and isA(object, "BasePart")
+					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character))
+					and not (key == "Anchored" and value ~= true) then
+					guardState.blocked += 1
+					return
+				end
+				if guardState.active and not checkcaller() and humanoidKeys[key] and value == true
+					and typeof(object) == "Instance" and isA(object, "Humanoid")
+					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character)) then
+					guardState.blocked += 1
+					return
+				end
+				return oldNewIndex(object, key, value)
+			end))
+			oldNamecall = hookmetamethod(game, "__namecall", wrap(function(object, ...)
+				local method = getnamecallmethod()
+				if guardState.active and blockedMethods[method] and not checkcaller()
+					and typeof(object) == "Instance"
+					and (isA(object, "Model") or isA(object, "BasePart"))
+					and guardState.character and (object == guardState.character or isDescendantOf(object, guardState.character)) then
+					guardState.blocked += 1
+					return
+				end
+				return oldNamecall(object, ...)
+			end))
+		end)
+		if ok then
+			guardState.hooked = true
+		elseif type(warn) == "function" then
+			warn("[SUITE] Position guard hook install failed: " .. tostring(err))
+		end
+	end
+	state.ragebot.positionGuardStep = function()
+		local character = LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		guardState.character = character
+		local rage = state.ragebot
+		local phaseActive = rage.enabled == true and rage._statusActive == true
+			and rage._ragebotWasActive == true
+			and (rage._ragebotPhase == "attack" or rage._ragebotPhase == "hide")
+			and rage._ragebotRoundActive == true and rage._roundGate == true
+			and state.windowFocused == true and humanoid ~= nil and humanoid.Health > 0 and root ~= nil
+		guardState.active = phaseActive and guardState.hooked == true
+	end
+	state.ragebot.positionGuardStop = function()
+		guardState.active = false
+		guardState.character = LocalPlayer.Character
+	end
+end)()
+
 state.ragebot.resetCycle = function()
+	if state.ragebot.positionGuardStop then state.ragebot.positionGuardStop() end
 	state.ragebot.clearServerCFrame()
 	-- Clear the Ragebot override so normal Silent Aim can resume cleanly.
 	silentHookState.ragebotTarget = nil
@@ -8549,6 +8632,7 @@ RunService:BindToRenderStep("SuiteRenderStep", Enum.RenderPriority.Camera.Value 
 	visualsStep()
 	flightStep(dt)
 	state.ragebot.step()
+	if state.ragebot.positionGuardStep then state.ragebot.positionGuardStep() end
 	state.world.step()
 	if state.ragebot._statusLabel then
 		-- Keep diagnostics visible whenever Status is enabled, including while
