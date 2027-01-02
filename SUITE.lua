@@ -173,6 +173,8 @@ local state = {
 		knifeBackstab = false,
 		voidhide = false,
 		serverVoidEnabled = false,
+		_serverVoidOrigin = nil,
+		_serverVoidWasEnabled = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
 		maxDistanceEnabled = true,
@@ -5512,7 +5514,15 @@ do
 			if v == true then state.ragebot.hideDuringAttack = false end
 		end,
 		voidhide = function(v) state.ragebot.voidhide = v == true end,
-		serverVoidEnabled = function(v) state.ragebot.serverVoidEnabled = v == true end,
+		serverVoidEnabled = function(v)
+			local enabled = v == true
+			if enabled and not state.ragebot.serverVoidEnabled then
+				local character = LocalPlayer.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				state.ragebot._serverVoidOrigin = root and root.Position or nil
+			end
+			state.ragebot.serverVoidEnabled = enabled
+		end,
 		distanceFromPlayer = function(v) state.ragebot.distanceFromPlayer = math.clamp(tonumber(v) or 0, -10, 30) end,
 		maxDistanceEnabled = function(v) state.ragebot.maxDistanceEnabled = v == true end,
 		maxDistance = function(v) state.ragebot.maxDistance = math.clamp(tonumber(v) or 1000, 0, 10000) end,
@@ -6828,17 +6838,31 @@ end
 -- Independent server-only void position. Reassert every Heartbeat while enabled;
 -- the local character is never PivotTo'd by this feature.
 state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
-	if not state.ragebot.serverVoidEnabled then return end
+	if not state.ragebot.serverVoidEnabled then
+		if state.ragebot._serverVoidWasEnabled then
+			local controller = state.ragebot._serverCFrameController
+			if controller then pcall(function() controller:SetServerCFrame(nil) end) end
+			state.ragebot._serverVoidWasEnabled = false
+			state.ragebot._serverVoidOrigin = nil
+			state.ragebot._serverCFrameController = nil
+			state.ragebot._serverCFrameCharacter = nil
+		end
+		return
+	end
 	local character = LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
+	if not state.ragebot._serverVoidOrigin then
+		state.ragebot._serverVoidOrigin = root.Position
+	end
 	local characterController = state.ragebot.resolveCharacterController()
 	if not characterController then return end
-	local destination = CFrame.new(root.Position + Vector3.new(0, 5000000, 0)) * root.CFrame.Rotation
+	local destination = CFrame.new(state.ragebot._serverVoidOrigin + Vector3.new(0, 5000000, 0)) * root.CFrame.Rotation
 	local ok = pcall(function()
 		characterController:SetServerCFrame(destination)
 	end)
 	if ok then
+		state.ragebot._serverVoidWasEnabled = true
 		state.ragebot._serverCFrameController = characterController
 		state.ragebot._serverCFrameCharacter = character
 		state.ragebot._serverCFrameGeneration += 1
