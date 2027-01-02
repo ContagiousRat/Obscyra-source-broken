@@ -6938,9 +6938,7 @@ state.ragebot.fireNativeAttack = function()
 	if now < (tonumber(rage._ragebotNextNativeAttackAt) or 0) then return false end
 
 	local item = rage._equippedTool
-	if not item or type(item.Get) ~= "function" then return false end
-	local okId, objectId = pcall(function() return item:Get("ObjectID") end)
-	if not okId or objectId == nil then return false end
+	if not item then return false end
 
 	local targetPart = silentHookState.ragebotTarget
 	if not targetPart or typeof(targetPart) ~= "Instance" or not targetPart:IsA("BasePart") or not targetPart.Parent then
@@ -6950,6 +6948,52 @@ state.ragebot.fireNativeAttack = function()
 	end
 
 	local knifeMode = rage.knifeBackstab == true
+
+	-- Guns must go through the game's ClientFighter input dispatcher. The
+	-- reference build confirms that dispatching StartShooting through
+	-- ClientFighter:Input is what actually creates the native shot/ammo update;
+	-- sending StartShooting as a standalone UseItem remote action is not enough.
+	if not knifeMode then
+		local inner = item.Inner
+		local info = item.Info or (inner and inner.Info)
+		local clientFighter = item.ClientFighter or (inner and inner.ClientFighter)
+		local input = clientFighter and clientFighter.Input
+		if type(input) ~= "function" then
+			rage._nativeAttackError = "native ClientFighter:Input unavailable"
+			return false
+		end
+
+		ensureSilentHooks()
+		local previousTarget = silentHookState.target
+		silentHookState.target = targetPart
+		local okInput, inputResult = pcall(input, clientFighter, "StartShooting")
+		silentHookState.target = previousTarget
+		if not okInput then
+			rage._nativeAttackError = "native ClientFighter input failed: " .. tostring(inputResult)
+			return false
+		end
+		if inputResult == false then
+			rage._nativeAttackError = "native input dispatcher rejected StartShooting"
+			return false
+		end
+
+		rage._nativeAttackError = nil
+		local burst = math.max(tonumber(info and info.ShootBurst) or 1, 1)
+		local burstCooldown = tonumber(info and info.ShootBurstCooldown) or 0
+		local cooldown = (burst - 1) * burstCooldown
+			+ math.max(tonumber(info and info.ShootCooldown) or 0, burstCooldown)
+		if tostring(rage._equippedWeapon or item.Name or "") == "Revolver"
+			and tonumber(info and info.QuickShotCooldown) then
+			cooldown = tonumber(info.QuickShotCooldown)
+		end
+		rage._ragebotNextNativeAttackAt = now + math.max(0.04, cooldown)
+		return true
+	end
+
+	if type(item.Get) ~= "function" then return false end
+	local okId, objectId = pcall(function() return item:Get("ObjectID") end)
+	if not okId or objectId == nil then return false end
+
 	local animationGroup = knifeMode and "HeavyAttack" or "Attack"
 	local animationField = knifeMode and "_heavy_attack_num" or "_attack_num"
 	local viewModel = item.ViewModel
