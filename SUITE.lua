@@ -172,6 +172,7 @@ local state = {
 		hideDuringAttack = false,
 		knifeBackstab = false,
 		voidhide = false,
+		serverVoidEnabled = false,
 		shootAutomatically = true,
 		maxDistance = 1000,
 		maxDistanceEnabled = true,
@@ -5511,11 +5512,13 @@ do
 			if v == true then state.ragebot.hideDuringAttack = false end
 		end,
 		voidhide = function(v) state.ragebot.voidhide = v == true end,
+		serverVoidEnabled = function(v) state.ragebot.serverVoidEnabled = v == true end,
 		distanceFromPlayer = function(v) state.ragebot.distanceFromPlayer = math.clamp(tonumber(v) or 0, -10, 30) end,
 		maxDistanceEnabled = function(v) state.ragebot.maxDistanceEnabled = v == true end,
 		maxDistance = function(v) state.ragebot.maxDistance = math.clamp(tonumber(v) or 1000, 0, 10000) end,
 	}
 	addToggle(section, "Enabled", function() return state.ragebot.enabled end, state.ragebot._configSetters.enabled)
+	addToggle(section, "Server void (5M studs)", function() return state.ragebot.serverVoidEnabled end, state.ragebot._configSetters.serverVoidEnabled)
 	addToggle(section, "Status", function() return state.ragebot.statusEnabled end, state.ragebot._configSetters.statusEnabled)
 	addToggle(section, "Attack when near (HvH)", function() return state.ragebot.adapt end, state.ragebot._configSetters.adapt)
 	addKeybind(section, "Keybind", state.ragebot.bind)
@@ -6822,25 +6825,25 @@ state.ragebot.clearServerCFrame = function()
 	end)
 end
 
--- Test hotkey: submit a server-only CFrame 5,000,000 studs above the current root.
--- This deliberately does not PivotTo or otherwise move the locally rendered character.
-state.ragebot.testServerVoidTeleport = function()
-	if not state.ragebot.enabled then return false, "Ragebot is disabled" end
+-- Independent server-only void position. Reassert every Heartbeat while enabled;
+-- the local character is never PivotTo'd by this feature.
+state.ragebot._serverVoidHeartbeat = connect(RunService.Heartbeat, function()
+	if not state.ragebot.serverVoidEnabled then return end
 	local character = LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not root then return false, "Character root is unavailable" end
+	if not root then return end
 	local characterController = state.ragebot.resolveCharacterController()
-	if not characterController then return false, "CharacterController.SetServerCFrame is unavailable" end
+	if not characterController then return end
 	local destination = CFrame.new(root.Position + Vector3.new(0, 5000000, 0)) * root.CFrame.Rotation
-	local ok, err = pcall(function()
+	local ok = pcall(function()
 		characterController:SetServerCFrame(destination)
 	end)
-	if not ok then return false, tostring(err) end
-	state.ragebot._serverCFrameController = characterController
-	state.ragebot._serverCFrameCharacter = character
-	state.ragebot._serverCFrameGeneration += 1
-	return true
-end
+	if ok then
+		state.ragebot._serverCFrameController = characterController
+		state.ragebot._serverCFrameCharacter = character
+		state.ragebot._serverCFrameGeneration += 1
+	end
+end)
 
 state.ragebot.ragebotSetMouseHeld = function(held)
 	if state.ragebot._ragebotMouseHeld == held then return end
@@ -8228,15 +8231,6 @@ connect(UserInputService.InputBegan, function(input)
 	end
 
 	if UserInputService:GetFocusedTextBox() then
-		return
-	end
-
-	-- J: server-CFrame-only test teleport; Ragebot must be enabled.
-	if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.J then
-		if state.ragebot.enabled then
-			local ok, err = state.ragebot.testServerVoidTeleport()
-			if not ok then suiteLog("J server-CFrame test failed: " .. tostring(err)) end
-		end
 		return
 	end
 
